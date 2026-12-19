@@ -31,7 +31,7 @@ export default function App() {
         <p className="text-sm text-zinc-300 leading-relaxed mb-6">
           الملفات موجودة هنا محلياً ولم تُرفع إلى{' '}
           <span className="font-mono text-pink-300" dir="ltr">
-            github.com/howa870/SAFSATA
+            github.com/howa870/sanestxf
           </span>{' '}
           بعد لعدم وجود صلاحية Push مباشرة داخل هذه البيئة.
         </p>
