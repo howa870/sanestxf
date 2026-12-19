@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ (c) 2026 Muhammed Ali Bulut, All rights reserved.
+  ~
+  ~ See LICENSE file in repository root for copy file of license. For copyright
+  ~ notices, technical issues, feedback, or any other related to this code file or
+  ~ project, please contact me via mamii@mamii.dev or other ways.
+  -->
+
+<venista.app.ui.Page android:layout_width="fill_parent" android:layout_height="fill_parent"
+                       xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <venista.app.ui.PageTitle android:id="@id/ifl_page_title" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_titleText="@string/ifl_a1_01" />
+    <venista.app.ui.PageContentArea android:layout_width="fill_parent" android:layout_height="0.0dip" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintTop_toBottomOf="@id/ifl_page_title">
+        <venista.app.ui.TileLarge android:id="@+id/ifl_tile_ifl_version" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_iconRes="@drawable/ifl_venista" app:ifl_attr_ui_spaceBottom="visible" app:ifl_attr_ui_subtitleText="venistaVersion" app:ifl_attr_ui_titleText="@string/ifl_a1_02" />
+        <venista.app.ui.TileLarge android:id="@+id/ifl_tile_ig_version" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_enableSubIcon="visible" app:ifl_attr_ui_iconRes="@drawable/ifl_instagram" app:ifl_attr_ui_spaceBottom="visible" app:ifl_attr_ui_subIconRes="@drawable/ifl_copy" app:ifl_attr_ui_subtitleText="instagramVersionAndCodeBeHere" app:ifl_attr_ui_titleText="@string/ifl_a1_10" />
+        <venista.app.ui.TileLarge android:id="@+id/ifl_tile_build_info" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_iconRes="@drawable/ifl_build_info" app:ifl_attr_ui_subtitleText="@string/ifl_a1_15" app:ifl_attr_ui_titleText="@string/ifl_a1_12" />
+
+        <venista.app.ui.TileTitle android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_titleText="@string/ifl_a1_04" />
+        <venista.app.ui.TileCompact android:id="@+id/ifl_tile_website" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_iconRes="@drawable/ifl_website" app:ifl_attr_ui_spaceBottom="visible" app:ifl_attr_ui_titleText="@string/ifl_a1_19" />
+        <venista.app.ui.TileCompact android:id="@+id/ifl_tile_join_community" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_iconPadding="3" app:ifl_attr_ui_iconRes="@drawable/ifl_community_icon" app:ifl_attr_ui_spaceBottom="visible" app:ifl_attr_ui_titleText="@string/ifl_a1_20" />
+        <venista.app.ui.TileCompact android:id="@+id/ifl_tile_about_dev" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_iconRes="@drawable/ifl_dev_circle" app:ifl_attr_ui_spaceBottom="visible" app:ifl_attr_ui_titleText="@string/ifl_a1_18" />
+        <venista.app.ui.TileCompact android:id="@+id/ifl_tile_contributors" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ifl_attr_ui_iconRes="@drawable/ifl_contributors" app:ifl_attr_ui_spaceBottom="visible" app:ifl_attr_ui_titleText="@string/ifl_a1_21" />
+    </venista.app.ui.PageContentArea>
+</venista.app.ui.Page>

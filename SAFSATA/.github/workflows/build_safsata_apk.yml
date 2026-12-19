@@ -1,0 +1,78 @@
+name: Build SAFSATA Debug APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK for Patcher
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:generate-app-debug
+
+      - name: Verify Patcher compatibility contract
+        run: |
+          set -euo pipefail
+          apk="$(ls .output/ifl-app-*-debug.apk | head -n 1)"
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -s "$apk"
+
+          badging="$("$aapt" dump badging "$apk")"
+          grep -Fq "package: name='venista.app'" <<< "$badging"
+          echo "$badging" | grep -E "^(package:|application-label:|application-icon)"
+
+          resources="$("$aapt" dump resources "$apk")"
+          grep -Fq "style/ifl_theme_light" <<< "$resources"
+          grep -Fq "color/ifl_black" <<< "$resources"
+
+          # Verify key Patcher-referenced classes exist in compiled DEX
+          python3 - <<'PY' "$apk"
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              dex_bytes = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+          for marker in [
+              b"Lvenista/app/utils/AppInit;",
+              b"Lvenista/app/activity/ifl_a_menu;",
+              b"Lvenista/app/voice/VoiceBridge;",
+          ]:
+              if marker not in dex_bytes:
+                  raise SystemExit(f"Missing required class in DEX: {marker!r}")
+          print("All required Patcher marker classes verified in DEX.")
+          PY
+
+          sha256sum "$apk"
+
+      - name: Upload Patcher-ready APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SAFSATA-APK
+          path: .output/ifl-app-*-debug.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,6 @@
+{
+  "name": "SAFSATA",
+  "description": "Download and inspect the prepared SAFSATA Android Gradle project files ready for GitHub and future devvv Patcher integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

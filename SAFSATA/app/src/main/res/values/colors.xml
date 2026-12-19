@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ (c) 2026 Muhammed Ali Bulut, All rights reserved.
+  ~
+  ~ See LICENSE file in repository root for copy file of license. For copyright
+  ~ notices, technical issues, feedback, or any other related to this code file or
+  ~ project, please contact me via mamii@mamii.dev or other ways.
+  -->
+
+<resources>
+    <color name="ifl_black">#212328</color>
+    <color name="ifl_white">#FFFFFFFF</color>
+    <color name="ifl_yellow">#FFEB3B</color>
+
+    <!-- IFL DARK THEME -->
+    <color name="ifl_sub_line">#949494</color>
+    <color name="ifl_background_color">#000000</color>
+    <color name="ifl_tile_color">#1A1C1F</color>
+    <!-- IFL LIGHT THEME -->
+    <color name="ifl_sub_line_light">#12151B</color>
+    <color name="ifl_background_color_light">#FFFFFF</color>
+    <color name="ifl_tile_color_light">#DFDFDF</color>
+
+    <!-- IFL SHEET THEMES -->
+    <color name="ifl_sheet_background_dark">#222328</color>
+    <color name="ifl_sheet_text_main_dark">#fafbfd</color>
+    <color name="ifl_sheet_text_sub_dark">#a3abb2</color>
+
+    <!-- IFL SHEET THEMES -->
+    <color name="ifl_sheet_background_light">#ffffff</color>
+    <color name="ifl_sheet_text_main_light">#05060a</color>
+    <color name="ifl_sheet_text_sub_light">#767980</color>
+
+</resources>

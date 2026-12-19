@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ (c) 2026 Muhammed Ali Bulut, All rights reserved.
+  ~
+  ~ See LICENSE file in repository root for copy file of license. For copyright
+  ~ notices, technical issues, feedback, or any other related to this code file or
+  ~ project, please contact me via mamii@mamii.dev or other ways.
+  -->
+
+<venista.app.ui.Page
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context="venista.app.venista.app.activity.ifl_a_language">
+
+    <venista.app.ui.PageTitle
+        android:id="@+id/ifl_page_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:ifl_attr_ui_titleText="@string/ifl_a0_03" />
+
+    <venista.app.ui.PageContentArea
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/ifl_page_title">
+
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <LinearLayout
+                android:id="@+id/ifl_languages_layout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <venista.app.ui.TileLargeSwitch
+                    android:id="@+id/ifl_tile_lang_device"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:ifl_attr_ui_iconRes="@drawable/ifl_device"
+                    app:ifl_attr_ui_spaceBottom="visible"
+                    app:ifl_attr_ui_subtitleText="_device_language"
+                    app:ifl_attr_ui_titleText="@string/ifl_a6_01" />
+            </LinearLayout>
+        </ScrollView>
+    </venista.app.ui.PageContentArea>
+</venista.app.ui.Page>

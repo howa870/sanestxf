@@ -1,0 +1,263 @@
+package venista.app.media;
+
+import android.app.Activity;
+import android.app.Application;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.WeakHashMap;
+
+import venista.app.diag.Diag;
+import venista.app.features.Features;
+
+/**
+ * Folds Threads cards out of the feed ("Threads in feed": a row of tifu_media_layout cards with a
+ * header). Checked right before each frame is drawn, so a card never flashes and a recycled row
+ * that now holds a normal post is given its height back before it is shown.
+ */
+public final class ThreadsHider {
+    private static boolean installed;
+    private static final WeakHashMap<View, int[]> FOLDED = new WeakHashMap<>();
+
+    private ThreadsHider() {}
+
+    public static void start(Application app) {
+        if (installed) return;
+        installed = true;
+        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (!a.getClass().getName().endsWith("InstagramMainActivity")) return;
+                View decor = a.getWindow().getDecorView();
+                if (decor.getTag(0x7f0f1f01) != null) return;
+                Watcher w = new Watcher(a, decor);
+                decor.setTag(0x7f0f1f01, w);
+                decor.getViewTreeObserver().addOnPreDrawListener(w);
+            }
+            @Override public void onActivityCreated(Activity a, Bundle b) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        });
+    }
+
+    private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
+        final View decor;
+        final int tifu, list;
+        int folds;
+
+        Watcher(Activity a, View decor) {
+            this.decor = decor;
+            tifu = a.getResources().getIdentifier("tifu_media_layout", "id", a.getPackageName());
+            list = a.getResources().getIdentifier("list", "id", a.getPackageName());
+        }
+
+        @Override public boolean onPreDraw() {
+            try {
+                boolean on = Features.hideThreads();
+                boolean changed = false;
+                // give rows back their height when they no longer hold a Threads card
+                for (View row : new ArrayList<>(FOLDED.keySet())) {
+                    if (!on || !threadsUnit(row)) {
+                        unfold(row);
+                        changed = true;
+                    }
+                }
+                if (on && list != 0) {
+                    // several views carry the id "list" (other tabs keep theirs): every shown one
+                    for (View l : lists()) {
+                        ViewGroup g = (ViewGroup) l;
+                        for (int i = 0; i < g.getChildCount(); i++) {
+                            View row = g.getChildAt(i);
+                            if (!FOLDED.containsKey(row) && threadsUnit(row)) {
+                                fold(row);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                if (profilePass()) changed = true;
+                return !changed; // skip this frame; the next one is laid out without the card
+            } catch (Throwable t) {
+                Diag.fail("threads.error", t);
+                return true;
+            }
+        }
+
+        /**
+         * A feed row that is a Threads unit: it holds a Threads card (tifu), or its header says
+         * Threads ("Get Threads" / "الحصول على ثريدز" button, "Threads" title). The carousel's own
+         * cards are recycled as it scrolls, so the card alone came and went and the unit reappeared.
+         */
+        private long listsAt;
+        private final List<View> listsCache = new ArrayList<>();
+
+        private List<View> lists() {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - listsAt > 500) {
+                listsAt = now;
+                listsCache.clear();
+                findLists(decor, 0);
+            }
+            List<View> out = new ArrayList<>();
+            for (View v : listsCache) if (v.isShown()) out.add(v);
+            return out;
+        }
+
+        private void findLists(View v, int depth) {
+            if (depth > 70 || v.getVisibility() != View.VISIBLE) return;
+            if (v.getId() == list && v instanceof ViewGroup) { listsCache.add(v); return; }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) findLists(g.getChildAt(i), depth + 1);
+            }
+        }
+
+        private boolean threadsUnit(View row) {
+            if (tifu != 0 && row.findViewById(tifu) != null) return true;
+            return threadsHeader(row, 0);
+        }
+
+        private static boolean threadsHeader(View v, int depth) {
+            if (depth > 5 || v.getVisibility() != View.VISIBLE) return false;
+            if (v instanceof android.widget.TextView) {
+                android.widget.TextView t = (android.widget.TextView) v;
+                if (t.length() < 30 && threadsWord(t.getText())) return true;
+            }
+            if (v.getContentDescription() != null && v.getContentDescription().length() < 40 && threadsWord(v.getContentDescription())) return true;
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0, n = Math.min(g.getChildCount(), 8); i < n; i++) if (threadsHeader(g.getChildAt(i), depth + 1)) return true;
+            }
+            return false;
+        }
+
+        // ---- profile: Threads badge / chip / link ----------------------------------------------
+
+        private long lastProfile;
+        private final WeakHashMap<View, Boolean> gone = new WeakHashMap<>();
+
+        /** Hides every Threads entry on profiles (the chip under the bio, the Threads badge and link). */
+        private boolean profilePass() {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastProfile < 400) return false;
+            lastProfile = now;
+            boolean on = Features.get(decor.getContext(), Features.HIDE_THREADS_PROFILE);
+            boolean changed = false;
+            if (!on) {
+                for (View v : new ArrayList<>(gone.keySet())) { v.setVisibility(View.VISIBLE); changed = true; }
+                gone.clear();
+                return changed;
+            }
+            ArrayList<View> found = new ArrayList<>();
+            collect(decor, found, 0);
+            for (View v : found) {
+                if (gone.containsKey(v)) continue;
+                v.setVisibility(View.GONE);
+                gone.put(v, Boolean.TRUE);
+                changed = true;
+                String id = "-";
+                try { if (v.getId() != View.NO_ID) id = v.getResources().getResourceEntryName(v.getId()); } catch (Throwable ignored) { }
+                Diag.note("threads.profile", "hidden " + v.getClass().getSimpleName() + "#" + id);
+            }
+            return changed;
+        }
+
+        private static boolean threadsWord(CharSequence c) {
+            if (c == null) return false;
+            String s = c.toString().toLowerCase(java.util.Locale.ROOT);
+            return s.contains("threads") || s.contains("ثريدز") || s.contains("threads.net") || s.contains("threads.com");
+        }
+
+        private void collect(View v, ArrayList<View> out, int depth) {
+            if (depth > 90 || v.getVisibility() != View.VISIBLE) return;
+            String id = null;
+            try { if (v.getId() != View.NO_ID && v.getId() > 0x7f000000) id = v.getResources().getResourceEntryName(v.getId()); } catch (Throwable ignored) { }
+            boolean byId = id != null && (id.contains("threads") || id.contains("barcelona") || id.contains("text_app"))
+                    && !id.contains("thread_") && !id.startsWith("direct");
+            boolean byWord = threadsWord(v.getContentDescription())
+                    || (v instanceof android.widget.TextView && threadsWord(((android.widget.TextView) v).getText())
+                        && ((android.widget.TextView) v).length() < 40);
+            // the Threads badge under the bio is a chip in banner_row labelled with the @username
+            if (!byWord && v instanceof android.widget.TextView && "igds_prism_chip_label".equals(id) && inBanner(v)) {
+                CharSequence t = ((android.widget.TextView) v).getText();
+                String label = t == null ? "" : t.toString().trim();
+                if (label.startsWith("@") || label.startsWith("\u200f@") || label.startsWith("\u200e@")) byWord = true;
+                else if (!label.equals(lastLabel)) { lastLabel = label; Diag.note("threads.chip", "kept chip: " + label); }
+            }
+            if ((byId || byWord) && v.getHeight() > 0 && v.getHeight() < 260 && inProfile(v)) {
+                View target = v;
+                // a chip label: hide the whole chip
+                View p = v.getParent() instanceof View ? (View) v.getParent() : null;
+                if (p != null && p.getClass().getSimpleName().contains("Chip")) target = p;
+                out.add(target);
+                return;
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) collect(g.getChildAt(i), out, depth + 1);
+            }
+        }
+
+        private String lastLabel;
+
+        private static boolean inBanner(View v) {
+            for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) {
+                View pv = (View) p;
+                if (pv.getId() == View.NO_ID || pv.getId() < 0x7f000000) continue;
+                try { if ("banner_row".equals(pv.getResources().getResourceEntryName(pv.getId()))) return true; }
+                catch (Throwable ignored) { }
+            }
+            return false;
+        }
+
+        /** Only inside a profile header, never in the feed, DMs or comments. */
+        private static boolean inProfile(View v) {
+            for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) {
+                View pv = (View) p;
+                if (pv.getId() == View.NO_ID || pv.getId() < 0x7f000000) continue;
+                try {
+                    String n = pv.getResources().getResourceEntryName(pv.getId());
+                    if (n.startsWith("profile_header") || n.equals("profile_user_info_compose_view") || n.startsWith("profile_tabs")
+                            || n.equals("banner_row") || n.equals("row_profile_header")) return true;
+                } catch (Throwable ignored) { }
+            }
+            return false;
+        }
+
+        private void fold(View row) {
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            if (lp == null) return;
+            int[] old = {lp.height, 0, 0};
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
+                old[1] = m.topMargin;
+                old[2] = m.bottomMargin;
+                m.topMargin = 0;
+                m.bottomMargin = 0;
+            }
+            FOLDED.put(row, old);
+            lp.height = 0;
+            row.setLayoutParams(lp);
+            folds++;
+            Diag.note("threads.hidden", "Threads cards folded: " + folds);
+        }
+
+        private void unfold(View row) {
+            int[] old = FOLDED.remove(row);
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            if (old == null || lp == null) return;
+            lp.height = old[0];
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) lp).topMargin = old[1];
+                ((ViewGroup.MarginLayoutParams) lp).bottomMargin = old[2];
+            }
+            row.setLayoutParams(lp);
+        }
+    }
+}

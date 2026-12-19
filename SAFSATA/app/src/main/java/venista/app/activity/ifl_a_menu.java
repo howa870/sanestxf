@@ -1,0 +1,425 @@
+/*
+ * (c) 2026 Muhammed Ali Bulut, All rights reserved.
+ *
+ * See LICENSE file in repository root for copy file of license. For copyright
+ * notices, technical issues, feedback, or any other related to this code file or
+ * project, please contact me via mamii@mamii.dev or other ways.
+ */
+
+package venista.app.activity;
+
+import venista.app.ui.Txt;
+import static venista.app.utils.GeneralFn.updateIflUi;
+import static venista.app.utils.localization.LocalizationUtils.updateIflLocale;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Toast;
+
+import venista.app.AppEnv;
+import venista.app.R;
+import venista.app.activity.about.ifl_a_about;
+import venista.app.activity.admin.ifl_a_admin_dashboard;
+import venista.app.activity.admin.ifl_a_admin_login;
+import venista.app.activity.crash_manager.ifl_a_crash_reports;
+import venista.app.activity.devmode.ifl_a_devmode;
+import venista.app.activity.library.ifl_a_library_menu;
+import venista.app.call.CallRecorder;
+import venista.app.features.Features;
+import venista.app.features.Translator;
+import venista.app.font.FontManager;
+import venista.app.ghost.GhostMode;
+import venista.app.managers.PreferenceManager;
+import venista.app.ui.Icons;
+import venista.app.ui.MenuView;
+import venista.app.utils.GeneralFn;
+import venista.app.utils.AdminUser;
+import venista.app.utils.AppHomeSheet;
+import venista.app.utils.dialog.AppDialog;
+import venista.app.utils.types.PreferenceKeys;
+import venista.app.voice.VoiceBridge;
+
+public class ifl_a_menu extends AppCompatActivity {
+    private static final int REQ_FONT = 4101;
+    private static final int REQ_EMOJI = 4102;
+    private MenuView.Row fontRow;
+    private MenuView.Row emojiRow;
+    private MenuView menu;
+
+    // In-page back: inside a category, go to the settings list first; otherwise leave.
+    private boolean handleBack() {
+        if (menu != null && menu.onBack()) return true; // consumed → stay in settings
+        return false;
+    }
+
+    @Override
+    public void onBackPressed() { // used on Android < 13 (no predictive back)
+        if (handleBack()) return;
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // On Android 13+ with predictive back, onBackPressed() is never called, which used to pop
+        // straight out of settings. androidx's own dispatcher is stripped from the host app by R8,
+        // so drive navigation through the platform OnBackInvokedDispatcher (framework, no androidx).
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            try {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                        () -> { if (!handleBack()) finish(); });
+            } catch (Throwable ignored) { }
+        }
+        updateIflUi(this);
+        updateIflLocale(this, true);
+
+        PreferenceManager preferenceManager = new PreferenceManager(this);
+        boolean dark = AppEnv.IFL_THEME != 2;
+        menu = new MenuView(this, dark, "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION);
+        addPrivacy(menu);
+        addMessages(menu);
+        addDownloads(menu);
+        addReelsStories(menu);
+        addHiding(menu);
+        addAppearance(menu);
+        addTools(menu);
+        addGeneral(menu, preferenceManager);
+        menu.paginate();
+        setContentView(menu);
+        warnAboutDebugMode(preferenceManager);
+        String pf = getIntent() == null ? null : getIntent().getStringExtra("pick_font");
+        if (pf != null) pickFont("emoji".equals(pf) ? REQ_EMOJI : REQ_FONT);
+    }
+
+    private void addPrivacy(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_privacy, Icons.of(this, R.string.ifl_section_privacy));
+        s.toggle(Icons.of(this, R.string.ifl_ghost_tile_on), R.string.ifl_ui_ghost, R.string.ifl_ui_ghost_d, new MenuView.Toggle() {
+            @Override public boolean get() { return GhostMode.isStoryGhost(); }
+            @Override public void set(boolean on) { GhostMode.setStoryGhost(ifl_a_menu.this, on); }
+        });
+        feature(s, Features.HIDE_SEEN, R.string.ifl_seen_on, R.string.ifl_ui_seen, R.string.ifl_ui_seen_d);
+        feature(s, Features.HIDE_TYPING, R.string.ifl_typing_on, R.string.ifl_ui_typing, R.string.ifl_ui_typing_d);
+        feature(s, Features.SCREENSHOT_SHIELD, R.string.ifl_shield_on, R.string.ifl_ui_shield, R.string.ifl_ui_shield_d);
+        feature(s, Features.KEEP_VIEW_ONCE, R.string.ifl_viewonce_on, R.string.ifl_ui_viewonce, R.string.ifl_ui_viewonce_d);
+        feature(s, Features.LOCAL_BADGE, R.string.ifl_employee_on, R.string.ifl_ui_badge, R.string.ifl_ui_badge_d);
+    }
+
+    private void addMessages(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_messages, Icons.of(this, R.string.ifl_section_messages));
+        s.action(Icons.of(this, R.string.ifl_hidden_title), R.string.ifl_hidden_title, R.string.ifl_hidden_settings_d,
+                () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
+                () -> startActivity(new android.content.Intent(ifl_a_menu.this, ifl_a_archive.class)));
+        screen(s, R.string.ifl_dmh_tile, R.string.ifl_dmh_tile, 0, ifl_a_dm_history.class);
+        feature(s, Features.DM_SAVE, R.string.ifl_dmsave_on, R.string.ifl_ui_dmsave, R.string.ifl_ui_dmsave_d);
+        feature(s, Features.DM_ALERTS, R.string.ifl_dmsave_on, R.string.ifl_ui_dmalerts, R.string.ifl_ui_dmalerts_d);
+        feature(s, Features.DM_MEDIA_SAVE, R.string.ifl_ui_dm_media, R.string.ifl_ui_dm_media, R.string.ifl_ui_dm_media_d);
+        feature(s, Features.DM_FULL_DATES, R.string.ifl_seen_on, R.string.ifl_ui_dates, R.string.ifl_ui_dates_d);
+        feature(s, Features.VISIT_LOG, R.string.ifl_ui_visits, R.string.ifl_ui_visits, R.string.ifl_ui_visits_d);
+    }
+
+    private void addDownloads(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_media, Icons.of(this, R.string.ifl_section_media));
+        screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
+        feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
+        feature(s, Features.CONVERT_H264, R.string.ifl_ui_h264, R.string.ifl_ui_h264, R.string.ifl_ui_h264_d);
+        s.action(Icons.of(this, R.string.ifl_voice_tile_title), R.string.ifl_voice_tile_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_voice_picker.class)));
+        s.toggle(Icons.of(this, R.string.ifl_call_tile_on), R.string.ifl_ui_call, R.string.ifl_ui_call_d, new MenuView.Toggle() {
+            @Override public boolean get() { return CallRecorder.isEnabled(); }
+            @Override public void set(boolean on) { CallRecorder.setEnabled(ifl_a_menu.this, on); }
+        });
+    }
+
+    private void addReelsStories(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_reels, Icons.of(this, R.string.ifl_section_reels));
+        feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
+        feature(s, Features.MAX_VIDEO_QUALITY, R.string.ifl_autoplay_on, R.string.ifl_ui_quality, R.string.ifl_ui_quality_d);
+        feature(s, Features.NO_AUTOPLAY, R.string.ifl_autoplay_on, R.string.ifl_ui_autoplay, R.string.ifl_ui_restart_d);
+    }
+
+    private void addHiding(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_hiding, Icons.of(this, R.string.ifl_section_hiding));
+        // feed / general
+        feature(s, Features.HIDE_SUGGESTED_POSTS, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts_d);
+        feature(s, Features.HIDE_COUNTS, R.string.ifl_ui_counts, R.string.ifl_ui_counts, R.string.ifl_ui_counts_d);
+        feature(s, Features.HIDE_FOLLOW_FEED, R.string.ifl_ui_h_follow, R.string.ifl_ui_h_follow, R.string.ifl_ui_h_follow_d);
+        feature(s, Features.HIDE_COMMENT_BTN, R.string.ifl_ui_h_comment, R.string.ifl_ui_h_comment, R.string.ifl_ui_h_comment_d);
+        feature(s, Features.HIDE_LIKE_BTN, R.string.ifl_ui_h_like, R.string.ifl_ui_h_like, R.string.ifl_ui_h_like_d);
+        feature(s, Features.HIDE_SHARE_BTN, R.string.ifl_ui_h_share, R.string.ifl_ui_h_share, R.string.ifl_ui_h_share_d);
+        feature(s, Features.HIDE_LINE_UNDER_NAMES, R.string.ifl_ui_h_line, R.string.ifl_ui_h_line, R.string.ifl_ui_h_line_d);
+        feature(s, Features.HIDE_AUDIO_ICON, R.string.ifl_ui_h_audio, R.string.ifl_ui_h_audio, R.string.ifl_ui_h_audio_d);
+        feature(s, Features.HIDE_FACEPILE, R.string.ifl_ui_h_facepile, R.string.ifl_ui_h_facepile, R.string.ifl_ui_h_facepile_d);
+        feature(s, Features.HIDE_MADE_WITH_EDITS, R.string.ifl_ui_h_edits, R.string.ifl_ui_h_edits, R.string.ifl_ui_h_edits_d);
+        feature(s, Features.HIDE_CAPTION, R.string.ifl_ui_h_caption, R.string.ifl_ui_h_caption, R.string.ifl_ui_h_caption_d);
+        feature(s, Features.HIDE_META_AI, R.string.ifl_ui_h_metaai, R.string.ifl_ui_h_metaai, R.string.ifl_ui_h_metaai_d);
+        // reels
+        feature(s, Features.HIDE_REEL_LIKE, R.string.ifl_ui_h_reel_like, R.string.ifl_ui_h_reel_like, R.string.ifl_ui_h_reel_like_d);
+        feature(s, Features.HIDE_REEL_SHARE, R.string.ifl_ui_h_reel_share, R.string.ifl_ui_h_reel_share, R.string.ifl_ui_h_reel_share_d);
+        feature(s, Features.HIDE_REELS_SUGGESTED, R.string.ifl_ui_h_reel_sugg, R.string.ifl_ui_h_reel_sugg, R.string.ifl_ui_h_reel_sugg_d);
+        feature(s, Features.HIDE_LIVE_IN_REELS, R.string.ifl_ui_h_live, R.string.ifl_ui_h_live, R.string.ifl_ui_h_live_d);
+        // stories
+        feature(s, Features.HIDE_STORY_REPLY, R.string.ifl_ui_h_story_reply, R.string.ifl_ui_h_story_reply, R.string.ifl_ui_h_story_reply_d);
+        feature(s, Features.HIDE_STORY_SEEN_LIST, R.string.ifl_ui_h_seenlist, R.string.ifl_ui_h_seenlist, R.string.ifl_ui_h_seenlist_d);
+        // comments
+        feature(s, Features.HIDE_GIFS_COMMENTS, R.string.ifl_ui_h_gifs, R.string.ifl_ui_h_gifs, R.string.ifl_ui_h_gifs_d);
+        feature(s, Features.HIDE_COMMENT_EMOJI_ROW, R.string.ifl_ui_h_cemoji, R.string.ifl_ui_h_cemoji, R.string.ifl_ui_h_cemoji_d);
+        // profiles
+        feature(s, Features.HIDE_HIGHLIGHTS, R.string.ifl_ui_h_highlights, R.string.ifl_ui_h_highlights, R.string.ifl_ui_h_highlights_d);
+        feature(s, Features.HIDE_PEOPLE_SUGGESTIONS, R.string.ifl_notes_on, R.string.ifl_ui_people_sugg, R.string.ifl_ui_people_sugg_d);
+        feature(s, Features.HIDE_THREADS, R.string.ifl_notes_on, R.string.ifl_ui_threads, R.string.ifl_ui_threads_d);
+        feature(s, Features.HIDE_THREADS_PROFILE, R.string.ifl_notes_on, R.string.ifl_ui_threads_profile, R.string.ifl_ui_threads_profile_d);
+        feature(s, Features.HIDE_NOTES, R.string.ifl_notes_on, R.string.ifl_ui_notes, R.string.ifl_ui_restart_d);
+        // messages area
+        feature(s, Features.HIDE_NOTES_ROW, R.string.ifl_ui_h_notes, R.string.ifl_ui_h_notes, R.string.ifl_ui_h_notes_d);
+        feature(s, Features.HIDE_DM_SEARCH, R.string.ifl_ui_h_dmsearch, R.string.ifl_ui_h_dmsearch, R.string.ifl_ui_h_dmsearch_d);
+        // tab bar
+        s.action(Icons.of(this, R.string.ifl_ui_tabs), R.string.ifl_ui_tabs, R.string.ifl_ui_tabs_d, this::chooseTabs);
+    }
+
+    private void addAppearance(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_look, Icons.of(this, R.string.ifl_section_look));
+        fontRow = s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_ui_font, R.string.ifl_ui_font_d,
+                () -> pickFont(REQ_FONT));
+        emojiRow = s.action(Icons.of(this, R.string.ifl_emoji_tile), R.string.ifl_ui_emoji, R.string.ifl_ui_font_d,
+                () -> pickFont(REQ_EMOJI));
+        s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_sf_title, R.string.ifl_sf_desc,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_story_fonts.class)));
+        s.action(Icons.of(this, R.string.ifl_fonts_repo_title), R.string.ifl_fonts_repo_title, R.string.ifl_fonts_repo_short,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_fonts_repo.class)));
+        s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, R.string.ifl_look_d,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_look.class)));
+        s.action(Icons.of(this, R.string.ifl_font_reset), R.string.ifl_font_reset, 0, () -> {
+            FontManager.reset(ifl_a_menu.this);
+            refreshFontRows();
+            Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_font_was_reset), Toast.LENGTH_SHORT).show();
+        });
+        MenuView.Row[] lang = new MenuView.Row[1];
+        lang[0] = s.action(Icons.text(), R.string.ifl_translate_to, 0, () ->
+                new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setSingleChoiceItems(Translator.NAMES, Translator.selected(this), (d, which) -> {
+                            Translator.select(this, which);
+                            lang[0].setDescription(Translator.NAMES[which]);
+                            d.dismiss();
+                        })
+                        .show());
+        lang[0].setDescription(Translator.NAMES[Translator.selected(this)]);
+        refreshFontRows();
+    }
+
+    private void addTools(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
+        feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
+        screen(s, R.string.ifl_diag_tile, R.string.ifl_diag_title, 0, ifl_a_diag.class);
+        // activity logging is locked behind a code: turning it on asks for the code first, then
+        // records everything (taps, typing, links, screens) in deep mode so reports are complete
+        s.toggle(Icons.of(this, R.string.ifl_trace_on), R.string.ifl_ui_trace, R.string.ifl_ui_trace_d, new MenuView.Toggle() {
+            @Override public boolean get() {
+                return Features.get(ifl_a_menu.this, Features.TRACE) && venista.app.trace.TraceLock.isUnlocked(ifl_a_menu.this);
+            }
+            @Override public void set(boolean on) {
+                if (!on) { Features.set(ifl_a_menu.this, Features.TRACE, false); return; }
+                Runnable enable = () -> {
+                    Features.set(ifl_a_menu.this, Features.TRACE, true);
+                    // make it as deep and complete as possible by default
+                    Features.set(ifl_a_menu.this, Features.TRACE_TAPS, true);
+                    Features.set(ifl_a_menu.this, Features.TRACE_DEEP, true);
+                    Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_trace_unlocked), Toast.LENGTH_SHORT).show();
+                };
+                if (venista.app.trace.TraceLock.isUnlocked(ifl_a_menu.this)) enable.run();
+                else venista.app.trace.TraceLock.prompt(ifl_a_menu.this, enable);
+            }
+        });
+        feature(s, Features.TRACE_TAPS, R.string.ifl_taps_on, R.string.ifl_ui_taps, R.string.ifl_ui_restart_d);
+        feature(s, Features.TRACE_DEEP, R.string.ifl_taps_on, R.string.ifl_ui_trace_deep, R.string.ifl_ui_trace_deep_d);
+        s.action(Icons.of(this, R.string.ifl_trace_save), R.string.ifl_trace_save, 0, this::saveTrace);
+        s.action(Icons.of(this, R.string.ifl_dmscan_tile), R.string.ifl_ui_dmscan, 0, this::scanMessages);
+        s.action(Icons.of(this, R.string.ifl_usage_title), R.string.ifl_usage_title, R.string.ifl_usage_d,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_usage.class)));
+        s.action(Icons.of(this, R.string.ifl_mc_title), R.string.ifl_mc_title, R.string.ifl_mc_short,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_metaconfig.class)));
+    }
+
+    private void addGeneral(MenuView menu, PreferenceManager preferenceManager) {
+        MenuView.Section s = menu.section(R.string.ifl_ui_general, Icons.of(this, R.string.ifl_ui_general));
+        s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
+        link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);
+        link(s, menu, R.drawable.ifl_approve_backup, R.string.ifl_a0_02, ifl_a_ota.class);
+        link(s, menu, R.drawable.ifl_libraries, R.string.ifl_a0_04, ifl_a_library_menu.class);
+        link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
+        link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
+        MenuView.Row language = s.action(menu.plain(R.drawable.ifl_language), R.string.ifl_a0_03, 0,
+                () -> GeneralFn.startIntent(ifl_a_menu.this, ifl_a_language.class));
+        language.view.setOnLongClickListener(v -> {
+            new AppHomeSheet(ifl_a_menu.this).buildAndShowDialog();
+            return true;
+        });
+        if (preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_show_admin_dash_as_tile, false)) {
+            s.action(menu.plain(R.drawable.ifl_admin), R.string.ifl_ui_admin, 0, this::openAdminDashboard);
+        }
+    }
+
+    private void feature(MenuView.Section s, final String key, int iconRes, int title, int desc) {
+        s.toggle(Icons.of(this, iconRes), title, desc, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, key); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, key, on); }
+        });
+    }
+
+    private void screen(MenuView.Section s, int iconRes, int title, int desc, Class<?> target) {
+        s.action(Icons.of(this, iconRes), title, desc, () -> startActivity(new Intent(ifl_a_menu.this, target)));
+    }
+
+    private void link(MenuView.Section s, MenuView menu, int icon, int title, Class<?> target) {
+        s.action(menu.plain(icon), title, 0, () -> startActivity(new Intent(ifl_a_menu.this, target)));
+    }
+
+    private void web(MenuView.Section s, MenuView menu, int icon, int title, String url) {
+        s.action(menu.plain(icon), title, 0, () -> GeneralFn.openInWebBrowser(ifl_a_menu.this, url));
+    }
+
+    private void warnAboutDebugMode(PreferenceManager preferenceManager) {
+        if (!preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_enable_debug_mode, false)) return;
+        if (preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_debug_mode_warning_dialog, false)) return;
+        AppDialog.createSimpleDialog(ifl_a_menu.this,
+                "Warning",
+                "Debug mode enabled, this mode not designed for Instagram runtime. If you don't know what are you doing, disable this mode!",
+                "Okay",
+                null,
+                null,
+                null
+        ).show();
+        preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_debug_mode_warning_dialog, true);
+    }
+
+    private void saveTrace() {
+        if (!venista.app.trace.TraceLock.isUnlocked(this)) {
+            venista.app.trace.TraceLock.prompt(this, this::saveTrace);
+            return;
+        }
+        new Thread(() -> {
+            final String where = venista.app.trace.Trace.export(getApplicationContext());
+            runOnUiThread(() -> Toast.makeText(ifl_a_menu.this, Txt.s(where == null ? Txt.s(R.string.ifl_trace_failed) : Txt.s(R.string.ifl_trace_saved, where)),
+                    Toast.LENGTH_LONG).show());
+        }, "IflTraceExport").start();
+    }
+
+    private void scanMessages() {
+        Toast.makeText(this, Txt.s(R.string.ifl_dmscan_running), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            venista.app.dm.DmProbe.run(getApplicationContext());
+            runOnUiThread(() -> Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_dmscan_done), Toast.LENGTH_LONG).show());
+        }, "IflDmProbe").start();
+    }
+
+    private void refreshFontRows() {
+        if (fontRow != null) fontRow.setTitle(FontManager.hasText() ? R.string.ifl_ui_font_set : R.string.ifl_ui_font);
+        if (emojiRow != null) emojiRow.setTitle(FontManager.hasEmoji() ? R.string.ifl_ui_emoji_set : R.string.ifl_ui_emoji);
+    }
+
+    private void pickFont(int request) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, request);
+    }
+
+    private void applyPickedFont(final android.net.Uri uri, final boolean emoji) {
+        new Thread(() -> {
+            final FontManager.Result r = FontManager.choose(ifl_a_menu.this, uri, emoji);
+            venista.app.diag.Diag.note(emoji ? "font.emoji_pick" : "font.text_pick", r.name());
+            runOnUiThread(() -> {
+                int msg;
+                switch (r) {
+                    case OK: msg = R.string.ifl_font_applied; break;
+                    case NOT_A_FONT: msg = R.string.ifl_font_not_a_font; break;
+                    case TOO_BIG: msg = R.string.ifl_font_too_big; break;
+                    case NEEDS_TEXT_BASE: msg = R.string.ifl_font_needs_text; break;
+                    default: msg = R.string.ifl_font_error; break;
+                }
+                Toast.makeText(ifl_a_menu.this, Txt.s(msg), Toast.LENGTH_LONG).show();
+                refreshFontRows();
+            });
+        }, "IflFontImport").start();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FONT || requestCode == REQ_EMOJI) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                applyPickedFont(data.getData(), requestCode == REQ_EMOJI);
+            }
+            return;
+        }
+        VoiceBridge.handleActivityResult(this, requestCode, resultCode, data);
+    }
+
+    public void openAdminDashboard() {
+        if (!AdminUser.isUserLogged(ifl_a_menu.this)) {
+            GeneralFn.startIntent(ifl_a_menu.this, ifl_a_admin_login.class);
+        } else {
+            GeneralFn.startIntent(ifl_a_menu.this, ifl_a_admin_dashboard.class);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        PreferenceManager preferenceManager = new PreferenceManager(this);
+        boolean prefData = preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
+        if (prefData) {
+            recreate();
+            preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
+        }
+    }
+
+    /**
+     * Instagram's look for this app only (Android 12+): dark, light or as the phone. Android
+     * applies it to every screen, so no colour fights another; the app restarts its screens.
+     */
+    /** Which bottom tabs to hide (home and profile always stay). */
+    private void chooseTabs() {
+        String[] ids = venista.app.ui.FeedHider.TABS;
+        int[] names = {R.string.ifl_tab_reels, R.string.ifl_tab_messages, R.string.ifl_tab_search, R.string.ifl_tab_create, R.string.ifl_tab_camera};
+        String[] items = new String[ids.length];
+        boolean[] on = new boolean[ids.length];
+        java.util.Set<String> hidden = venista.app.ui.FeedHider.hiddenTabs(this);
+        for (int i = 0; i < ids.length; i++) { items[i] = Txt.s(names[i]); on[i] = hidden.contains(ids[i]); }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Txt.s(R.string.ifl_ui_tabs))
+                .setMultiChoiceItems(items, on, (d, w, checked) -> on[w] = checked)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    java.util.Set<String> out = new java.util.HashSet<>();
+                    for (int i = 0; i < ids.length; i++) if (on[i]) out.add(ids[i]);
+                    venista.app.ui.FeedHider.setHiddenTabs(this, out);
+                    Toast.makeText(this, Txt.s(R.string.ifl_mc_done), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void chooseTheme() {
+        String[] items = {Txt.s(R.string.ifl_theme_dark), Txt.s(R.string.ifl_theme_light), Txt.s(R.string.ifl_theme_system)};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Txt.s(R.string.ifl_theme_title))
+                .setItems(items, (d, which) -> {
+                    try {
+                        android.app.UiModeManager ui = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE);
+                        int mode = which == 0 ? android.app.UiModeManager.MODE_NIGHT_YES
+                                : which == 1 ? android.app.UiModeManager.MODE_NIGHT_NO : android.app.UiModeManager.MODE_NIGHT_AUTO;
+                        if (android.os.Build.VERSION.SDK_INT >= 31) ui.setApplicationNightMode(mode);
+                        getSharedPreferences(ifl_a_look.PREFS, MODE_PRIVATE).edit().putInt(ifl_a_look.THEME, which).apply();
+                        venista.app.trace.Trace.event("ACT", "theme set to " + items[which]);
+                        android.widget.Toast.makeText(this, Txt.s(R.string.ifl_theme_done), android.widget.Toast.LENGTH_LONG).show();
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+}

@@ -1,0 +1,6 @@
+Portions of this project adapt ideas and code from third-party projects:
+
+- FeurStagram (https://github.com/jean-voila/FeurStagram), licensed GPL-3.0.
+  The request-layer network block (telemetry cancelling via TigonServiceLayer)
+  and related approaches are adapted from it. As a result, the combined work is
+  distributed under GPL-3.0.

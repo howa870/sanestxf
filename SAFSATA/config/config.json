@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "panic": false,
+  "message": {
+    "show": false,
+    "title": "",
+    "body": "",
+    "link": "",
+    "id": ""
+  },
+  "features": {},
+  "values": {
+    "chatlayer_interval_ms": 500
+  },
+  "signatures": {},
+  "endpoints": {},
+  "min_ig_version": ""
+}

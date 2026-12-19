@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+build/
+.output/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Local configuration & secrets
+local.properties
+env.properties
+*.keystore
+*.jks
+.config/
+
+# OS
+.DS_Store
+Thumbs.db
