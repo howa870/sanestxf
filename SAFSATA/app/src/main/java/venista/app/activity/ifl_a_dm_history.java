@@ -37,7 +37,7 @@ public class ifl_a_dm_history extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#101418"));
+        root.setBackgroundColor(Color.parseColor("#000000"));
         int pad = dp(16);
         root.setPadding(pad, dp(36), pad, pad);
 
@@ -65,7 +65,7 @@ public class ifl_a_dm_history extends Activity {
 
         empty = new TextView(this);
         empty.setText(Txt.s(R.string.ifl_dmh_empty));
-        empty.setTextColor(Color.parseColor("#8A97A3"));
+        empty.setTextColor(Color.parseColor("#98989F"));
         empty.setPadding(0, dp(20), 0, 0);
         root.addView(empty);
 
@@ -77,10 +77,10 @@ public class ifl_a_dm_history extends Activity {
             @Override public long getItemId(int i) { return i; }
             @Override public View getView(int i, View convert, ViewGroup parent) {
                 TextView t = convert instanceof TextView ? (TextView) convert : new TextView(ifl_a_dm_history.this);
-                t.setTextColor(Color.parseColor("#E6EDF3"));
+                t.setTextColor(Color.parseColor("#F2F2F7"));
                 t.setTextSize(14);
                 t.setPadding(dp(12), dp(10), dp(12), dp(10));
-                t.setBackgroundColor(i % 2 == 0 ? Color.parseColor("#161B22") : Color.parseColor("#101418"));
+                t.setBackgroundColor(i % 2 == 0 ? Color.parseColor("#1C1C1E") : Color.parseColor("#000000"));
                 t.setTextIsSelectable(false);
                 t.setText(Txt.s(describe(items.get(i))));
                 return t;

@@ -48,7 +48,7 @@ import venista.app.ui.Txt;
  * remove it, then restart Instagram for it to take effect.
  */
 public class ifl_a_metaconfig extends Activity {
-    private static final int BG = 0xFF0C1014, CARD = 0xFF1A1F24, LABEL = 0xFFA8B0B8, BLUE = 0xFF0095F6, RED = 0xFFED4956;
+    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF, RED = 0xFFFF453A;
     private static final int REQ_IMPORT = 7301;
     private LinearLayout list;
 

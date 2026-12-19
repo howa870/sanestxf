@@ -14,13 +14,57 @@
         <item name="ifl_attr_subtitle_color">@color/ifl_sub_line_light</item>
         <item name="ifl_attr_title_color">@color/ifl_black</item>
         <item name="ifl_attr_iview_tint">@color/ifl_black</item>
+        <item name="colorPrimary">@color/ifl_accent_light</item>
+        <item name="android:colorAccent">@color/ifl_accent_light</item>
+        <item name="android:windowBackground">@color/ifl_background_color_light</item>
+        <item name="android:statusBarColor">@color/ifl_background_color_light</item>
+        <item name="android:navigationBarColor">@color/ifl_background_color_light</item>
+        <item name="android:fontFamily">sans-serif</item>
     </style>
 
-    <style name="ifl_theme_dark" parent="ifl_theme_light" >
+    <style name="ifl_theme_dark" parent="ifl_theme_light">
         <item name="ifl_attr_background_color">@color/ifl_background_color</item>
-        <item name="ifl_attr_tile_color">#25282D</item>
+        <item name="ifl_attr_tile_color">@color/ifl_tile_color</item>
         <item name="ifl_attr_subtitle_color">@color/ifl_sub_line</item>
         <item name="ifl_attr_title_color">@color/ifl_white</item>
         <item name="ifl_attr_iview_tint">@color/ifl_white</item>
+        <item name="colorPrimary">@color/ifl_accent_dark</item>
+        <item name="android:colorAccent">@color/ifl_accent_dark</item>
+        <item name="android:windowBackground">@color/ifl_background_color</item>
+        <item name="android:statusBarColor">@color/ifl_background_color</item>
+        <item name="android:navigationBarColor">@color/ifl_background_color</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- iOS-inspired typography styles (csrc-safe, Arabic-friendly line spacing) -->
+    <style name="ifl_text_page_title">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">?attr/ifl_attr_title_color</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+    </style>
+
+    <style name="ifl_text_section_title">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">?attr/ifl_attr_subtitle_color</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="ifl_text_row_title">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">?attr/ifl_attr_title_color</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+
+    <style name="ifl_text_row_subtitle">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">?attr/ifl_attr_subtitle_color</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingExtra">2dp</item>
     </style>
 </resources>

@@ -33,7 +33,7 @@ public class ifl_a_update extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(0xFF0C1014);
+        root.setBackgroundColor(0xFF000000);
         root.setPadding(dp(26), dp(26), dp(26), dp(26));
 
         LinearLayout card = new LinearLayout(this);
@@ -62,7 +62,7 @@ public class ifl_a_update extends Activity {
         TextView btn = text(getS("ifl_update_btn", "التحديث عبر تلجرام"), 16, Color.WHITE, true, Gravity.CENTER);
         btn.setPadding(dp(24), dp(14), dp(24), dp(14));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xFF229ED9); // telegram blue
+        bg.setColor(0xFF0A84FF); // iOS accent blue
         bg.setCornerRadius(dp(26));
         btn.setBackground(bg);
         btn.setOnClickListener(v -> openTelegram());

@@ -40,7 +40,7 @@ public class ifl_a_dm_thread extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#101418"));
+        root.setBackgroundColor(Color.parseColor("#000000"));
         int pad = dp(12);
         root.setPadding(pad, dp(36), pad, pad);
 
@@ -63,9 +63,9 @@ public class ifl_a_dm_thread extends Activity {
                 DmHistory.Entry e = items.get(i);
                 t.setTextSize(14);
                 t.setPadding(dp(12), dp(8), dp(12), dp(8));
-                t.setTextColor(Color.parseColor("#E6EDF3"));
+                t.setTextColor(Color.parseColor("#F2F2F7"));
                 int bg = e.status == DmHistory.DELETED ? Color.parseColor("#5A1E22")
-                        : e.status == DmHistory.EDITED ? Color.parseColor("#3D3418") : Color.parseColor("#1B232C");
+                        : e.status == DmHistory.EDITED ? Color.parseColor("#3D3418") : Color.parseColor("#1C1C1E");
                 t.setBackgroundColor(bg);
                 if (e.id != null && e.id.equals(focused)) t.setBackgroundColor(Color.parseColor("#1F4E79"));
                 t.setText(Txt.s(describe(e)));

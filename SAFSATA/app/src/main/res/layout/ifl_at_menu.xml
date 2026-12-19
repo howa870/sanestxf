@@ -22,52 +22,56 @@
         <Space
                 android:id="@+id/ifl_titleSpace1"
                 android:layout_width="match_parent"
-                android:layout_height="70dp"
+                android:layout_height="36dp"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintEnd_toEndOf="@id/ifl_homepageHeader"/>
         <TextView
                 android:id="@+id/ifl_homepageHeader"
-                android:textSize="43.0sp"
+                android:fontFamily="sans-serif-medium"
+                android:textSize="36sp"
                 android:textStyle="bold"
+                android:letterSpacing="-0.02"
                 android:textColor="?ifl_attr_title_color"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/ifl_titleSpace1"
-                android:text="Venista"/>
+                android:text="SAFSATA"/>
 
         <LinearLayout
                 android:id="@+id/ifl_about_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/ifl_homepageHeader">
 
             <TextView
                     android:id="@+id/ifl_developer_title"
+                    android:fontFamily="sans-serif"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Developed with ❤️ by "
                     android:textColor="?ifl_attr_subtitle_color"
-                    android:textSize="15.0sp"/>
+                    android:textSize="14sp"/>
 
             <TextView
                     android:id="@+id/ifl_developer_title_2"
+                    android:fontFamily="sans-serif-medium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="mamiiblt"
                     android:textColor="?ifl_attr_subtitle_color"
-                    android:textSize="15.0sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"/>
         </LinearLayout>
 
         <Space
                 android:id="@+id/ifl_titleSpace2"
                 android:layout_width="match_parent"
-                android:layout_height="70dp"
+                android:layout_height="28dp"
                 app:layout_constraintTop_toBottomOf="@id/ifl_about_title"
                 app:layout_constraintBottom_toBottomOf="parent"/>
 

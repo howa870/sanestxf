@@ -64,13 +64,13 @@ public class ifl_a_media_saver extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#101418"));
+        root.setBackgroundColor(Color.parseColor("#000000"));
         root.setPadding(dp(12), dp(36), dp(12), dp(8));
 
         boolean comments = getIntent().getLongExtra("comments_since", 0) > 0;
         TextView title = text(Txt.s(comments ? R.string.ifl_comment_media_title : R.string.ifl_media_title), 22, Color.WHITE, true);
         root.addView(title);
-        root.addView(text(Txt.s(R.string.ifl_media_hint), 12, Color.parseColor("#8A94A0"), false));
+        root.addView(text(Txt.s(R.string.ifl_media_hint), 12, Color.parseColor("#98989F"), false));
 
         LinearLayout chips = new LinearLayout(this);
         chips.setOrientation(LinearLayout.HORIZONTAL);
@@ -84,7 +84,7 @@ public class ifl_a_media_saver extends Activity {
         chips.addView(refresh);
         root.addView(chips);
 
-        count = text("", 12, Color.parseColor("#8A94A0"), false);
+        count = text("", 12, Color.parseColor("#98989F"), false);
         root.addView(count);
 
         ListView list = new ListView(this);
@@ -216,13 +216,13 @@ public class ifl_a_media_saver extends Activity {
                 row.setPadding(0, dp(6), 0, dp(6));
                 thumb = new ImageView(ifl_a_media_saver.this);
                 thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                thumb.setBackgroundColor(Color.parseColor("#1B232B"));
+                thumb.setBackgroundColor(Color.parseColor("#1C1C1E"));
                 row.addView(thumb, new LinearLayout.LayoutParams(dp(64), dp(64)));
                 LinearLayout col = new LinearLayout(ifl_a_media_saver.this);
                 col.setOrientation(LinearLayout.VERTICAL);
                 col.setPadding(dp(12), 0, 0, 0);
                 line1 = text("", 15, Color.WHITE, true);
-                line2 = text("", 12, Color.parseColor("#8A94A0"), false);
+                line2 = text("", 12, Color.parseColor("#98989F"), false);
                 col.addView(line1);
                 col.addView(line2);
                 row.addView(col);

@@ -24,7 +24,7 @@ import venista.app.ui.Txt;
 
 /** Venista's About page — clean and minimal: the app, and where to find it. */
 public class ifl_a_about extends Activity {
-    private static final int BG = 0xFF0C1014, CARD = 0xFF1A1F24, LABEL = 0xFFA8B0B8;
+    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F;
 
     @Override protected void onCreate(Bundle b) {
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);

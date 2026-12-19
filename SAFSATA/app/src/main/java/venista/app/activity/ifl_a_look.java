@@ -33,7 +33,7 @@ import venista.app.ui.Txt;
  * preview), the story fonts, and buttons to change each of them.
  */
 public class ifl_a_look extends Activity {
-    private static final int BG = 0xFF0C1014, CARD = 0xFF1A1F24, LABEL = 0xFFA8B0B8, BLUE = 0xFF0095F6;
+    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF;
     public static final String PREFS = "ifl_look", THEME = "theme";
     private LinearLayout list;
 

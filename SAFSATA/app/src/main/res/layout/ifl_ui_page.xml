@@ -11,5 +11,7 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:scrollbars="none"
+    android:overScrollMode="ifContentScrolls"
     android:background="?ifl_attr_background_color">
 </ScrollView>

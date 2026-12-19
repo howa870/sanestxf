@@ -26,8 +26,8 @@ import venista.app.ui.Txt;
 
 /** Time spent in Instagram: today by part, and the last seven days, as bar charts. */
 public class ifl_a_usage extends Activity {
-    private static final int BG = 0xFF0C1014, CARD = 0xFF1A1F24, LABEL = 0xFFA8B0B8, BLUE = 0xFF0095F6;
-    private static final int[] COLORS = {0xFFE1306C, 0xFFF77737, 0xFF0095F6, 0xFF2ECC71, 0xFF9B59B6, 0xFFF1C40F, 0xFF7F8C8D};
+    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF;
+    private static final int[] COLORS = {0xFFFF375F, 0xFFFF9F0A, 0xFF0A84FF, 0xFF30D158, 0xFFBF5AF2, 0xFFFFD60A, 0xFF8E8E93};
     private static final int[] NAMES = {R.string.ifl_usage_reels, R.string.ifl_usage_stories, R.string.ifl_usage_messages,
             R.string.ifl_usage_home, R.string.ifl_usage_search, R.string.ifl_usage_profiles, R.string.ifl_usage_other};
 

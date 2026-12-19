@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:padding="16dp"
-    android:shape="rectangle">
-    <stroke
-        android:width="2dp"
-        android:color="?attr/ifl_attr_title_color" />
-    <corners android:radius="50dp" />
-</shape>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/ifl_ripple_neutral">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#1A8E8E93" />
+            <stroke android:width="0.75dp" android:color="#408E8E93" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</ripple>

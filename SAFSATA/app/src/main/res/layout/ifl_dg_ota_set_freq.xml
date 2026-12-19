@@ -10,8 +10,9 @@
 <androidx.cardview.widget.CardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
-    app:cardCornerRadius="16dp"
+    app:cardBackgroundColor="?ifl_attr_tile_color"
+    app:cardCornerRadius="22dp"
+    app:cardElevation="0dp"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
 
@@ -26,27 +27,30 @@
             android:id="@+id/ifl_dialog_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
             android:text="@string/ifl_d3_01"
             android:textColor="?ifl_attr_title_color"
-            android:textSize="30sp"
+            android:textSize="22sp"
             android:textStyle="bold"
-            android:layout_marginTop="25dp"
+            android:layout_marginTop="24dp"
+            android:layout_marginHorizontal="24dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            />
+            app:layout_constraintTop_toTopOf="parent" />
 
         <Spinner
             android:id="@+id/ifl_dialog_spinner"
-            android:layout_width="310dp"
+            android:layout_width="280dp"
             android:layout_height="48dp"
             android:layout_marginStart="24dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="16dp"
             android:layout_marginEnd="24dp"
+            android:background="@drawable/ifl_edittext_background"
+            android:paddingHorizontal="12dp"
             android:textColor="?ifl_attr_title_color"
-            android:textSize="16sp"
-            app:layout_constraintEnd_toEndOf="@id/ifl_dialog_title"
-            app:layout_constraintStart_toStartOf="@+id/ifl_dialog_title"
+            android:textSize="15sp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/ifl_dialog_title" />
 
         <LinearLayout
@@ -54,7 +58,7 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginTop="22dp"
-            android:layout_marginBottom="27dp"
+            android:layout_marginBottom="24dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -65,23 +69,22 @@
                 android:id="@+id/ifl_dg_button_negative"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:layout_marginEnd="20dp">
+                android:layout_marginEnd="12dp">
 
                 <RelativeLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="@drawable/ifl_button_secondary_background_dark"
-                    android:padding="12dp">
+                    android:background="@drawable/ifl_button_secondary_background"
+                    android:paddingHorizontal="20dp"
+                    android:paddingVertical="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_alignParentLeft="true"
-                        android:layout_marginStart="13dp"
-                        android:layout_marginEnd="13dp"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/ifl_d1_03"
                         android:textColor="?ifl_attr_title_color"
-                        android:textSize="12sp" />
+                        android:textSize="14sp" />
                 </RelativeLayout>
             </LinearLayout>
 
@@ -95,21 +98,18 @@
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
                     android:background="@drawable/ifl_button_primary_background"
-                    android:padding="12dp">
+                    android:paddingHorizontal="20dp"
+                    android:paddingVertical="12dp">
 
                     <TextView
-                        android:layout_marginStart="13dp"
-                        android:layout_marginEnd="13dp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_alignParentLeft="true"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/ifl_d3_02"
                         android:textColor="?ifl_attr_background_color"
-                        android:textSize="12sp" />
+                        android:textSize="14sp" />
                 </RelativeLayout>
             </LinearLayout>
-
-
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.cardview.widget.CardView>

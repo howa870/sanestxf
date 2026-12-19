@@ -47,7 +47,7 @@ import venista.app.ui.Txt;
 public class ifl_a_fonts_repo extends Activity {
     // raw manifest in the repository; each item: {name, kind:"font"|"emoji", size, url, preview, by}
     private static String MANIFEST() { return venista.app.sec.Vt.g(5); }
-    private static final int BG = 0xFF0C1014, CARD = 0xFF1A1F24, LABEL = 0xFFA8B0B8, BLUE = 0xFF0095F6, GREEN = 0xFF2ECC71;
+    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF, GREEN = 0xFF30D158;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService NET = Executors.newFixedThreadPool(3);
 

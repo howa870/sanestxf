@@ -39,7 +39,7 @@ public class ifl_a_diag extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#101418"));
+        root.setBackgroundColor(Color.parseColor("#000000"));
         int pad = dp(16);
         root.setPadding(pad, dp(36), pad, pad);
 
@@ -69,7 +69,7 @@ public class ifl_a_diag extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         body = new TextView(this);
-        body.setTextColor(Color.parseColor("#C9D3DC"));
+        body.setTextColor(Color.parseColor("#F2F2F7"));
         body.setTextSize(13);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextIsSelectable(true);

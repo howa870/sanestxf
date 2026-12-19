@@ -55,11 +55,11 @@ public class ifl_a_story_fonts extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#101418"));
+        root.setBackgroundColor(Color.parseColor("#000000"));
         root.setPadding(dp(12), dp(36), dp(12), dp(8));
 
         root.addView(text(Txt.s(R.string.ifl_sf_title), 22, Color.WHITE, true));
-        root.addView(text(Txt.s(R.string.ifl_sf_hint), 12, Color.parseColor("#8A94A0"), false));
+        root.addView(text(Txt.s(R.string.ifl_sf_hint), 12, Color.parseColor("#98989F"), false));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -75,7 +75,7 @@ public class ifl_a_story_fonts extends Activity {
         progress.setVisibility(View.GONE);
         root.addView(progress, new LinearLayout.LayoutParams(-1, -2));
 
-        status = text("", 13, Color.parseColor("#C9D1D9"), false);
+        status = text("", 13, Color.parseColor("#F2F2F7"), false);
         root.addView(status);
 
         ListView list = new ListView(this);
@@ -252,11 +252,11 @@ public class ifl_a_story_fonts extends Activity {
             setPadding(dp(4), dp(6), dp(4), dp(6));
             preview = new Preview(c);
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(Color.parseColor("#1C232B"));
+            shape.setColor(Color.parseColor("#1C1C1E"));
             shape.setCornerRadius(dp(14));
             preview.setBackground(shape);
             addView(preview, new LayoutParams(-1, dp(64)));
-            name = text("", 11, Color.parseColor("#8A94A0"), false);
+            name = text("", 11, Color.parseColor("#98989F"), false);
             name.setSingleLine(true);
             name.setPadding(dp(8), dp(2), dp(8), 0);
             addView(name);

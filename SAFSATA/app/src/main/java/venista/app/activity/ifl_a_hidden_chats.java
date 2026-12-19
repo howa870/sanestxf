@@ -30,7 +30,7 @@ import venista.app.ui.Txt;
  * Opened only after the phone's lock check.
  */
 public class ifl_a_hidden_chats extends Activity {
-    private static final int BG = 0xFF0C1014, CARD = 0xFF1A1F24, LABEL = 0xFFA8B0B8, BLUE = 0xFF0095F6;
+    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF;
     private LinearLayout hiddenBox, allBox;
     private List<ChatList.Chat> chats = new ArrayList<>();
     private String filter = "";
@@ -113,11 +113,11 @@ public class ifl_a_hidden_chats extends Activity {
         l.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
-        g.setCornerRadius(dp(12));
+        g.setCornerRadius(dp(18));
         l.setBackground(g);
         TextView t = text(name, 15.5f, Color.WHITE, false);
         l.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView act = text(Txt.s(hidden ? R.string.ifl_hidden_show : R.string.ifl_hidden_hide_short), 14, hidden ? BLUE : 0xFFED4956, true);
+        TextView act = text(Txt.s(hidden ? R.string.ifl_hidden_show : R.string.ifl_hidden_hide_short), 14, hidden ? BLUE : 0xFFFF453A, true);
         l.addView(act);
         act.setOnClickListener(v -> {
             if (hidden) HiddenChats.unhide(this, name); else HiddenChats.hide(this, name);
