@@ -44,12 +44,15 @@ public class TileCompact extends CardView  {
         spaceBottom = findViewById(R.id.ifl_ui_space_bottom);
         if (attrs != null) {
             AttributeManager attrManager = new AttributeManager(ctx, attrs);
-            setTitleText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText, "ifl_ui"));
-            setIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_iconRes, R.drawable.ifl_android));
-            setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
-            setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
-            setIconPadding(attrManager.getInteger(AttributeManager.ifl_attr_ui_iconPadding, iconView.getPaddingBottom()));
-            attrManager.recycleTypedArray();
+            try {
+                setTitleText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText, "ifl_ui"));
+                setIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_iconRes, R.drawable.ifl_android));
+                setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
+                setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
+                setIconPadding(attrManager.getInteger(AttributeManager.ifl_attr_ui_iconPadding, iconView.getPaddingBottom()));
+            } finally {
+                attrManager.recycleTypedArray();
+            }
         }
     }
 

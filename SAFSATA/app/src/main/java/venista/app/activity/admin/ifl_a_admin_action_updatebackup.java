@@ -41,8 +41,9 @@ import venista.app.ui.PageContentArea;
 import venista.app.ui.PageTitle;
 import venista.app.ui.TileCompact;
 import venista.app.ui.TileLarge;
+import venista.app.utils.AdminUser;
 import venista.app.utils.GeneralFn;
-import venista.app.utils.types.PreferenceKeys;
+import venista.app.utils.types.Types;
 import venista.app.utils.dialog.AppDialog;
 
 public class ifl_a_admin_action_updatebackup extends AppCompatActivity implements ApiCallbackInterface {
@@ -76,11 +77,17 @@ public class ifl_a_admin_action_updatebackup extends AppCompatActivity implement
         this.buttonUpdate = findViewById(R.id.ifl_button_updatebackup);
         this.buttonUpdateText = findViewById(R.id.ifl_text_button);
 
+        Types.AdminUserData userData = AdminUser.getCurrentUserData(this);
+        if (userData == null) {
+            Toast.makeText(this, "Please log in again", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         new ApiGetAdmin(
                 this,
                 19,
-                this.preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_username, "null"),
-                this.preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_password, "null")).execute(GeneralFn.getApiUrl(this) + "/user_admin/list-user-backups");
+                GeneralFn.encodeString(userData.getUsername()),
+                GeneralFn.encodeString(userData.getPassword())).execute(GeneralFn.getApiUrl(this) + "/user_admin/list-user-backups");
     }
 
     @Override
@@ -193,7 +200,18 @@ public class ifl_a_admin_action_updatebackup extends AppCompatActivity implement
                            requestBody.getJSONObject("info").put("name", JSONObject.NULL);
                            requestBody.getJSONObject("info").put("author", JSONObject.NULL);
 
-                           ApiPostAdmin apiPostAdmin = new ApiPostAdmin(ifl_a_admin_action_updatebackup.this, 17, preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_username, "def"), preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_password, "def"), requestBody);
+                           Types.AdminUserData userData = AdminUser.getCurrentUserData(ifl_a_admin_action_updatebackup.this);
+                           if (userData == null) {
+                               Toast.makeText(ifl_a_admin_action_updatebackup.this, "Please log in again", Toast.LENGTH_SHORT).show();
+                               finish();
+                               return;
+                           }
+                           ApiPostAdmin apiPostAdmin = new ApiPostAdmin(
+                                   ifl_a_admin_action_updatebackup.this,
+                                   17,
+                                   GeneralFn.encodeString(userData.getUsername()),
+                                   GeneralFn.encodeString(userData.getPassword()),
+                                   requestBody);
                            apiPostAdmin.execute(GeneralFn.getApiUrl(ifl_a_admin_action_updatebackup.this) + "/user_admin/update-backup");
                            venistaDialogMain = new AppDialog(ifl_a_admin_action_updatebackup.this);
                            venistaDialogMain.addSpace("top_space", 25);

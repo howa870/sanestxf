@@ -34,8 +34,9 @@ import venista.app.managers.PreferenceManager;
 import venista.app.ota.IflEnvironment;
 import venista.app.ui.TileLarge;
 import venista.app.ui.TileLargeEditText;
+import venista.app.utils.AdminUser;
 import venista.app.utils.GeneralFn;
-import venista.app.utils.types.PreferenceKeys;
+import venista.app.utils.types.Types;
 import venista.app.utils.dialog.AppDialog;
 import venista.app.utils.dialog.AppDialogMargins;
 import venista.app.utils.dialog.AppDialogTextType;
@@ -85,11 +86,17 @@ public class ifl_a_admin_action_approvepreview extends AppCompatActivity impleme
         button.setOnClickListener(view -> {
             try {
                if (!clickLock) {
+                   Types.AdminUserData userData = AdminUser.getCurrentUserData(ifl_a_admin_action_approvepreview.this);
+                   if (userData == null) {
+                       Toast.makeText(ifl_a_admin_action_approvepreview.this, "Please log in again", Toast.LENGTH_SHORT).show();
+                       finish();
+                       return;
+                   }
                    ApiPostAdmin apiPostAdmin = new ApiPostAdmin(
                            ifl_a_admin_action_approvepreview.this,
                            19,
-                           preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_username, "null"),
-                           preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_password, "null"),
+                           GeneralFn.encodeString(userData.getUsername()),
+                           GeneralFn.encodeString(userData.getPassword()),
                            new JSONObject().put("gen_id", GENERATION_ID).put("clog", editText.getText().toString()));
                    apiPostAdmin.execute(GeneralFn.getApiUrl(ifl_a_admin_action_approvepreview.this) + "/user_admin/approve-preview");
                    clickLock = true;

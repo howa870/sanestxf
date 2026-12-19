@@ -42,9 +42,12 @@ public class PageTitle extends ConstraintLayout {
 
         if (attrs != null) {
             AttributeManager attrManager = new AttributeManager(ctx, attrs);
-            setText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText, "ifl_ui"));
-            setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom, "visible"));
-            attrManager.recycleTypedArray();
+            try {
+                setText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText, "ifl_ui"));
+                setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom, "visible"));
+            } finally {
+                attrManager.recycleTypedArray();
+            }
         }
     }
 

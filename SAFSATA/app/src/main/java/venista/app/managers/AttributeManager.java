@@ -26,74 +26,88 @@ public class AttributeManager {
     public static int ifl_attr_ui_iconPadding = 8;
     public static int ifl_attr_ui_enableIcon = 9;
 
-    private Context ctx;
-    private AttributeSet attrs;
+    private static final int[] ATTR_IDS = new int[] {
+            R.attr.ifl_attr_ui_titleText,
+            R.attr.ifl_attr_ui_subtitleText,
+            R.attr.ifl_attr_ui_iconRes,
+            R.attr.ifl_attr_ui_spaceBottom,
+            R.attr.ifl_attr_ui_spaceTop,
+            R.attr.ifl_attr_ui_enableSubIcon,
+            R.attr.ifl_attr_ui_subIconRes,
+            R.attr.ifl_attr_ui_iconResTint,
+            R.attr.ifl_attr_ui_iconPadding,
+            R.attr.ifl_attr_ui_enableIcon
+    };
 
-    public AttributeManager(Context ctx, AttributeSet attrs) {
-        this.ctx = ctx;
-        this.attrs = attrs;
+    private static int[] sortedAttrIds;
+    private static int[] logicalToSortedIndex;
+
+    private TypedArray typedArray;
+    private boolean recycled = false;
+
+    private static synchronized void ensureAttrTable() {
+        if (sortedAttrIds != null) return;
+        int n = ATTR_IDS.length;
+        int[] sorted = ATTR_IDS.clone();
+        java.util.Arrays.sort(sorted);
+        int[] map = new int[n];
+        for (int i = 0; i < n; i++) {
+            map[i] = java.util.Arrays.binarySearch(sorted, ATTR_IDS[i]);
+        }
+        sortedAttrIds = sorted;
+        logicalToSortedIndex = map;
     }
 
-    private TypedArray getTypedArray(int attrCode) {
-        int[] attrsArray = new int[1];
-        attrsArray[0] = 114;
-        switch (attrCode) {
-            case 0:
-                attrsArray[0] = R.attr.ifl_attr_ui_titleText;
-                break;
-            case 1:
-                attrsArray[0] = R.attr.ifl_attr_ui_subtitleText;
-                break;
-            case 2:
-                attrsArray[0] = R.attr.ifl_attr_ui_iconRes;
-                break;
-            case 3:
-                attrsArray[0] = R.attr.ifl_attr_ui_spaceBottom;
-                break;
-            case 4:
-                attrsArray[0] = R.attr.ifl_attr_ui_spaceTop;
-                break;
-            case 5:
-                attrsArray[0] = R.attr.ifl_attr_ui_enableSubIcon;
-                break;
-            case 6:
-                attrsArray[0] = R.attr.ifl_attr_ui_subIconRes;
-                break;
-            case 7:
-                attrsArray[0] = R.attr.ifl_attr_ui_iconResTint;
-                break;
-            case 8:
-                attrsArray[0] = R.attr.ifl_attr_ui_iconPadding;
-                break;
-            case 9:
-                attrsArray[0] = R.attr.ifl_attr_ui_enableIcon;
-                break;
+    public AttributeManager(Context ctx, AttributeSet attrs) {
+        if (ctx != null && attrs != null) {
+            ensureAttrTable();
+            this.typedArray = ctx.obtainStyledAttributes(attrs, sortedAttrIds);
         }
-        TypedArray a = ctx.obtainStyledAttributes(attrs, attrsArray);
-        return a;
+    }
+
+    private int resolveIndex(int attrCode) {
+        if (typedArray == null || recycled || attrCode < 0 || attrCode >= ATTR_IDS.length) {
+            return -1;
+        }
+        return logicalToSortedIndex[attrCode];
     }
 
     public void recycleTypedArray() {
-        getTypedArray(0).recycle();
+        if (typedArray != null && !recycled) {
+            typedArray.recycle();
+            recycled = true;
+            typedArray = null;
+        }
     }
 
     public String getString(int attrId) {
-        return getTypedArray(attrId).getString(0);
+        int idx = resolveIndex(attrId);
+        if (idx < 0) return null;
+        return typedArray.getString(idx);
     }
 
     public String getString(int attrId, String def) {
-        return getTypedArray(attrId).getString(0);
+        int idx = resolveIndex(attrId);
+        if (idx < 0) return def;
+        String value = typedArray.getString(idx);
+        return value != null ? value : def;
     }
 
     public int getInteger(int attrId, int def) {
-        return getTypedArray(attrId).getInteger(0, def);
+        int idx = resolveIndex(attrId);
+        if (idx < 0) return def;
+        return typedArray.getInteger(idx, def);
     }
 
     public boolean getBoolean(int attrId, boolean def) {
-        return getTypedArray(attrId).getBoolean(0, def);
+        int idx = resolveIndex(attrId);
+        if (idx < 0) return def;
+        return typedArray.getBoolean(idx, def);
     }
 
     public int getResourceId(int attrId, int def) {
-        return getTypedArray(attrId).getResourceId(0, def);
+        int idx = resolveIndex(attrId);
+        if (idx < 0) return def;
+        return typedArray.getResourceId(idx, def);
     }
 }

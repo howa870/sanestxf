@@ -44,7 +44,7 @@ public class ifl_a_hidden_chats extends Activity {
         root.setPadding(dp(16), dp(40), dp(16), dp(12));
 
         root.addView(text(Txt.s(R.string.ifl_hidden_title), 22, Color.WHITE, true));
-        TextView code = text(Txt.s(R.string.ifl_hidden_code_change, HiddenChats.code(this)), 14, BLUE, false);
+        TextView code = text(Txt.s(R.string.ifl_hidden_code_change, HiddenChats.MASKED_CODE), 14, BLUE, false);
         code.setPadding(0, dp(8), 0, dp(4));
         code.setOnClickListener(v -> HiddenChatsUi.changeCode(this));
         root.addView(code);

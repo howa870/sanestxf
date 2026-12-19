@@ -32,6 +32,7 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
     private String uname, pass;
     private Activity activity;
     private AppDialog venistaDialog;
+    private boolean refusedInsecureUrl = false;
 
     public AdminLogin(Activity activity, String username, String password, AppDialog iflDialog) {
         this.activity = activity;
@@ -44,8 +45,14 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
     protected AppResponse doInBackground(String... f_url) {
         AppResponse venistaResponse = null;
         try {
+            if (f_url == null || f_url.length == 0 || !AdminUser.isHttpsUrl(f_url[0])) {
+                refusedInsecureUrl = true;
+                Log.w("Venista", "Refused non-HTTPS admin login request");
+                return null;
+            }
             URL url = new URL(f_url[0]);
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod("GET");
             connection.setRequestProperty("ifl-admin-username", Base64.encodeToString(uname.getBytes(), Base64.NO_WRAP));
             connection.setRequestProperty("ifl-admin-password", Base64.encodeToString(pass.getBytes(), Base64.NO_WRAP));
@@ -101,6 +108,15 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
             }
         } else {
             Log.v("Venista", "venistaResponse is null on postExcute");
+            if (venistaDialog != null) {
+                venistaDialog.hide();
+            }
+            if (activity != null && !activity.isFinishing()) {
+                String msg = refusedInsecureUrl
+                        ? "Secure HTTPS endpoint is required for admin login."
+                        : "Request failed. Please check your connection and try again.";
+                AppDialog.createSimpleAlertDialog(activity, "Error", msg);
+            }
         }
 
         super.onPostExecute(venistaResponse);

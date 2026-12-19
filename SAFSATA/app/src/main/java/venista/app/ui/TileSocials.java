@@ -43,9 +43,12 @@ public class TileSocials extends CardView  {
         tileGithub = findViewById(R.id.ifl_tiles_github);
         if (attrs != null) {
             AttributeManager attrManager = new AttributeManager(ctx, attrs);
-            setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
-            setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
-            attrManager.recycleTypedArray();
+            try {
+                setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
+                setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
+            } finally {
+                attrManager.recycleTypedArray();
+            }
         }
     }
 

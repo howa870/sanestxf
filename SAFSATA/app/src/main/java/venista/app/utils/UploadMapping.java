@@ -19,6 +19,7 @@ import venista.app.api.requests.admin.AdminUploadMapping;
 import venista.app.managers.OverridesManager;
 import venista.app.managers.PreferenceManager;
 import venista.app.utils.types.PreferenceKeys;
+import venista.app.utils.types.Types;
 import org.json.JSONObject;
 
 import java.io.*;
@@ -44,8 +45,13 @@ public class UploadMapping implements ApiCallbackInterface {
         try {
             if (isUpdateNeeded()) {
                 Log.i(LOG_TAG, "Mapping file uploading into repository");
-                aUsername = preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_username, "null");
-                aPassword = preferenceManager.getPreferenceString(PreferenceKeys.ifl_admin_password, "null");
+                Types.AdminUserData userData = AdminUser.getCurrentUserData(act);
+                if (userData == null) {
+                    Log.i(LOG_TAG, "Admin credentials unavailable, skipping mapping upload.");
+                    return;
+                }
+                aUsername = GeneralFn.encodeString(userData.getUsername());
+                aPassword = GeneralFn.encodeString(userData.getPassword());
 
                 JSONObject reqBody = new JSONObject();
                 reqBody.put("ig_version", AppEnv.IG_VERSION);

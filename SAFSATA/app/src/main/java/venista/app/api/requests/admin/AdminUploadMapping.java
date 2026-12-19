@@ -39,11 +39,16 @@ public class AdminUploadMapping extends AsyncTask<String, Void, AppResponse> {
     protected AppResponse doInBackground(String... f_url) {
         AppResponse venistaResponse = null;
         try {
+            if (f_url == null || f_url.length == 0 || !venista.app.utils.AdminUser.isHttpsUrl(f_url[0])) {
+                Log.w("Venista", "Refused non-HTTPS admin upload request");
+                return null;
+            }
             String boundary = "----WebKitFormBoundary7MA4YWxkTrZu0gW";
             String LINE_FEED = "\r\n";
             URL url = new URL(f_url[0]);
 
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("ifl-admin-username", uname);
             conn.setRequestProperty("ifl-admin-password", pass);

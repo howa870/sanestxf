@@ -8,11 +8,18 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.util.Base64;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 import venista.app.diag.Diag;
 
@@ -24,9 +31,21 @@ import venista.app.diag.Diag;
  */
 public final class HiddenChats {
     private static final String PREFS = "ifl_hidden_chats";
+    private static final String KEY_LEGACY_CODE = "code";
+    private static final String KEY_CODE_HASH = "code_hash";
+    private static final String KEY_CODE_SALT = "code_salt";
+    private static final String KEY_CODE_ITERS = "code_iters";
+    private static final String KEY_CODE_VER = "code_ver";
+    private static final int CODE_VER_PBKDF2 = 1;
+    private static final int PBKDF2_ITERS = 120000;
+    private static final int PBKDF2_KEY_BITS = 256;
+    private static final int SALT_BYTES = 16;
+    private static final String PBKDF2_ALGO = "PBKDF2WithHmacSHA256";
     public static final String DEFAULT_CODE = "..سيف";
+    public static final String MASKED_CODE = "••••";
 
     private static volatile Set<String> names;
+    private static final SecureRandom RNG = new SecureRandom();
 
     private HiddenChats() {}
 
@@ -44,6 +63,93 @@ public final class HiddenChats {
 
     static String norm(String s) {
         return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+    }
+
+    /** Without spaces, direction marks and zero-width characters; Arabic and Latin dots alike. */
+    public static String clean(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[\\s\\u200b-\\u200f\\u061c\\u2066-\\u2069\\ufeff]", "")
+                .replace('\u06d4', '.').replace('\u3002', '.').replace('\u066b', '.').replace('\u066c', '.')
+                .replace('\u2024', '.').replace('\u00b7', '.').replace('\u2022', '.').replace('\uff0e', '.')
+                .replace('\u06cc', '\u064a').replace('\u0649', '\u064a').replace('\u06a9', '\u0643')
+                .toLowerCase(Locale.ROOT).replace("\u0640", "");
+    }
+
+    /**
+     * In a right-to-left field "..سيف" and "سيف.." look the same, so dots typed after the word
+     * count as well as dots typed before it.
+     */
+    public static String swapEnds(String code) {
+        int i = 0;
+        while (i < code.length() && !Character.isLetterOrDigit(code.charAt(i))) i++;
+        if (i > 0) return code.substring(i) + code.substring(0, i);
+        int j = code.length();
+        while (j > 0 && !Character.isLetterOrDigit(code.charAt(j - 1))) j--;
+        return code.substring(j) + code.substring(0, j);
+    }
+
+    private static byte[] deriveHash(String normalized, byte[] salt, int iters) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(normalized.toCharArray(), salt, iters, PBKDF2_KEY_BITS);
+        try {
+            SecretKeyFactory skf = SecretKeyFactory.getInstance(PBKDF2_ALGO);
+            return skf.generateSecret(spec).getEncoded();
+        } finally {
+            spec.clearPassword();
+        }
+    }
+
+    private static boolean verifyStored(SharedPreferences p, String candidate) {
+        if (candidate == null || candidate.isEmpty()) return false;
+        int ver = p.getInt(KEY_CODE_VER, 0);
+        String hashB64 = p.getString(KEY_CODE_HASH, null);
+        String saltB64 = p.getString(KEY_CODE_SALT, null);
+        int iters = p.getInt(KEY_CODE_ITERS, 0);
+        if (ver != CODE_VER_PBKDF2 || hashB64 == null || saltB64 == null || iters <= 0) {
+            return false;
+        }
+        try {
+            byte[] expected = Base64.decode(hashB64, Base64.NO_WRAP);
+            byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
+            byte[] actual = deriveHash(candidate, salt, iters);
+            return MessageDigest.isEqual(expected, actual);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean persistHashedCode(SharedPreferences p, String normalized) {
+        if (normalized == null || normalized.isEmpty()) return false;
+        try {
+            byte[] salt = new byte[SALT_BYTES];
+            RNG.nextBytes(salt);
+            byte[] hash = deriveHash(normalized, salt, PBKDF2_ITERS);
+            String hashB64 = Base64.encodeToString(hash, Base64.NO_WRAP);
+            String saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP);
+            boolean saved = p.edit()
+                    .putString(KEY_CODE_HASH, hashB64)
+                    .putString(KEY_CODE_SALT, saltB64)
+                    .putInt(KEY_CODE_ITERS, PBKDF2_ITERS)
+                    .putInt(KEY_CODE_VER, CODE_VER_PBKDF2)
+                    .commit();
+            return saved && verifyStored(p, normalized);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void migrateLegacyCodeIfNeeded(SharedPreferences p) {
+        if (!p.contains(KEY_LEGACY_CODE)) return;
+        String legacy = p.getString(KEY_LEGACY_CODE, null);
+        if (legacy == null || legacy.trim().isEmpty()) {
+            p.edit().remove(KEY_LEGACY_CODE).commit();
+            return;
+        }
+        String normalized = clean(legacy);
+        if (verifyStored(p, normalized) || persistHashedCode(p, normalized)) {
+            if (verifyStored(p, normalized)) {
+                p.edit().remove(KEY_LEGACY_CODE).commit();
+            }
+        }
     }
 
     public static Set<String> names() {
@@ -95,12 +201,51 @@ public final class HiddenChats {
         names = Collections.emptySet();
     }
 
+    /** Returns masked placeholder so the secret code is never exposed to UI or logs. */
     public static String code(Context c) {
-        return prefs(c).getString("code", DEFAULT_CODE);
+        migrateLegacyCodeIfNeeded(prefs(c));
+        return MASKED_CODE;
+    }
+
+    public static boolean matchesCode(Context c, String input) {
+        String typed = clean(input);
+        if (typed.length() < 3) return false;
+        SharedPreferences p = prefs(c);
+        migrateLegacyCodeIfNeeded(p);
+        String swapped = swapEnds(typed);
+
+        if (p.contains(KEY_CODE_HASH)) {
+            if (verifyStored(p, typed)) return true;
+            return !swapped.equals(typed) && verifyStored(p, swapped);
+        }
+
+        // If migration failed earlier and legacy plaintext is still preserved, keep matching safely.
+        if (p.contains(KEY_LEGACY_CODE)) {
+            String legacy = clean(p.getString(KEY_LEGACY_CODE, DEFAULT_CODE));
+            if (MessageDigest.isEqual(typed.getBytes(StandardCharsets.UTF_8), legacy.getBytes(StandardCharsets.UTF_8))) {
+                return true;
+            }
+            return !swapped.equals(typed) &&
+                    MessageDigest.isEqual(swapped.getBytes(StandardCharsets.UTF_8), legacy.getBytes(StandardCharsets.UTF_8));
+        }
+
+        // Default fallback when no custom code has been set yet.
+        String def = clean(DEFAULT_CODE);
+        if (MessageDigest.isEqual(typed.getBytes(StandardCharsets.UTF_8), def.getBytes(StandardCharsets.UTF_8))) {
+            return true;
+        }
+        return !swapped.equals(typed) &&
+                MessageDigest.isEqual(swapped.getBytes(StandardCharsets.UTF_8), def.getBytes(StandardCharsets.UTF_8));
     }
 
     public static void setCode(Context c, String code) {
-        prefs(c).edit().putString("code", code.trim()).apply();
+        if (code == null) return;
+        String normalized = clean(code.trim());
+        if (normalized.length() < 3) return;
+        SharedPreferences p = prefs(c);
+        if (persistHashedCode(p, normalized) && verifyStored(p, normalized)) {
+            p.edit().remove(KEY_LEGACY_CODE).commit();
+        }
     }
 
     /** True: hidden chats' notifications are dropped. False: shown without name and text. */

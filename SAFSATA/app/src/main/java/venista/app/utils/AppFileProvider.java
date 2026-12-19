@@ -45,18 +45,66 @@ public class AppFileProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (uriMatcher.match(uri) != FILE) {
+        if (uri == null || uriMatcher.match(uri) != FILE) {
             throw new FileNotFoundException("Unsupported URI: " + uri);
         }
 
-        String filename = uri.getLastPathSegment();
-        File file = new File(getContext().getExternalFilesDir(null), IFL_FILES_DIR + "/" + filename);
-
-        if (!file.exists()) {
-            throw new FileNotFoundException("File not found: " + file.getAbsolutePath());
+        if (mode == null || !"r".equals(mode)) {
+            throw new SecurityException("Read-only access required");
         }
 
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+        Context ctx = getContext();
+        if (ctx == null) {
+            throw new FileNotFoundException("Provider context unavailable");
+        }
+
+        File externalFilesDir = ctx.getExternalFilesDir(null);
+        if (externalFilesDir == null) {
+            throw new FileNotFoundException("External files directory unavailable");
+        }
+
+        String filename = uri.getLastPathSegment();
+        if (!isValidFileName(filename)) {
+            throw new FileNotFoundException("Invalid file name");
+        }
+
+        File baseDir = new File(externalFilesDir, IFL_FILES_DIR);
+        File target = new File(baseDir, filename);
+
+        try {
+            File canonicalBase = baseDir.getCanonicalFile();
+            File canonicalTarget = target.getCanonicalFile();
+            String basePath = canonicalBase.getPath() + File.separator;
+            if (!canonicalTarget.getPath().startsWith(basePath)) {
+                throw new SecurityException("Path traversal blocked");
+            }
+            if (!canonicalTarget.isFile()) {
+                throw new FileNotFoundException("File not found: " + canonicalTarget.getName());
+            }
+            return ParcelFileDescriptor.open(canonicalTarget, ParcelFileDescriptor.MODE_READ_ONLY);
+        } catch (FileNotFoundException | SecurityException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new FileNotFoundException("Unable to open file");
+        }
+    }
+
+    private static boolean isValidFileName(String filename) {
+        if (filename == null || filename.isEmpty()) {
+            return false;
+        }
+        if (filename.equals(".") || filename.equals("..") || filename.contains("..")) {
+            return false;
+        }
+        if (filename.indexOf('/') >= 0 || filename.indexOf('\\') >= 0 || filename.indexOf('\0') >= 0) {
+            return false;
+        }
+        for (int i = 0; i < filename.length(); i++) {
+            if (Character.isISOControl(filename.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

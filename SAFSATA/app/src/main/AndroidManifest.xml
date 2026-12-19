@@ -18,6 +18,7 @@
 
     <application
         android:name="venista.app.ExampleAppClass"
+        android:allowBackup="false"
         android:icon="@mipmap/ifl_ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ifl_ic_launcher_round"

@@ -35,9 +35,14 @@ public class ApiGetAdmin extends AsyncTask<String, Void, AppResponse> {
     protected AppResponse doInBackground(String... f_url) {
         AppResponse venistaResponse = null;
         try {
+            if (f_url == null || f_url.length == 0 || !venista.app.utils.AdminUser.isHttpsUrl(f_url[0])) {
+                Log.w("Venista", "Refused non-HTTPS admin GET request");
+                return null;
+            }
             URL url = new URL(f_url[0]);
 
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod("GET");
             connection.setRequestProperty("ifl-admin-username", uname);
             connection.setRequestProperty("ifl-admin-password", pass);

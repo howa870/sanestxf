@@ -48,14 +48,17 @@ public class TileLargeSwitch extends CardView {
         switchView = findViewById(R.id.ifl_ui_switch);
         if (attrs != null) {
             AttributeManager attrManager = new AttributeManager(ctx, attrs);
-            setTitleText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText));
-            setSubtitleText(attrManager.getString(AttributeManager.ifl_attr_ui_subtitleText));
-            setIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_iconRes, R.drawable.ifl_android));
-            setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
-            setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
-            setIconTint(attrManager.getBoolean(AttributeManager.ifl_attr_ui_iconResTint, true));
-            setIconPadding(attrManager.getInteger(AttributeManager.ifl_attr_ui_iconPadding, 4));
-            attrManager.recycleTypedArray();
+            try {
+                setTitleText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText));
+                setSubtitleText(attrManager.getString(AttributeManager.ifl_attr_ui_subtitleText));
+                setIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_iconRes, R.drawable.ifl_android));
+                setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
+                setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
+                setIconTint(attrManager.getBoolean(AttributeManager.ifl_attr_ui_iconResTint, true));
+                setIconPadding(attrManager.getInteger(AttributeManager.ifl_attr_ui_iconPadding, 4));
+            } finally {
+                attrManager.recycleTypedArray();
+            }
         }
     }
 

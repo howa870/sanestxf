@@ -49,17 +49,20 @@ public class TileLargeEditText extends CardView {
         editTextView = findViewById(R.id.ifl_edittext);
         if (attrs != null) {
             AttributeManager attrManager = new AttributeManager(ctx, attrs);
-            setTitleText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText));
-            setEditTextHint(attrManager.getString(AttributeManager.ifl_attr_ui_subtitleText));
-            setIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_iconRes, R.drawable.ifl_android));
-            setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
-            setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
-            setVisiblitySubIcon(attrManager.getString(AttributeManager.ifl_attr_ui_enableSubIcon));
-            setSubIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_subIconRes, R.drawable.ifl_android));
-            setIconTint(attrManager.getBoolean(AttributeManager.ifl_attr_ui_iconResTint, true));
-            setIconPadding(attrManager.getInteger(AttributeManager.ifl_attr_ui_iconPadding, 4));
-            setIconVisibility(attrManager.getString(AttributeManager.ifl_attr_ui_enableIcon));
-            attrManager.recycleTypedArray();
+            try {
+                setTitleText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText));
+                setEditTextHint(attrManager.getString(AttributeManager.ifl_attr_ui_subtitleText));
+                setIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_iconRes, R.drawable.ifl_android));
+                setSpaceTop(attrManager.getString(AttributeManager.ifl_attr_ui_spaceTop));
+                setSpaceBottom(attrManager.getString(AttributeManager.ifl_attr_ui_spaceBottom));
+                setVisiblitySubIcon(attrManager.getString(AttributeManager.ifl_attr_ui_enableSubIcon));
+                setSubIconRes(attrManager.getResourceId(AttributeManager.ifl_attr_ui_subIconRes, R.drawable.ifl_android));
+                setIconTint(attrManager.getBoolean(AttributeManager.ifl_attr_ui_iconResTint, true));
+                setIconPadding(attrManager.getInteger(AttributeManager.ifl_attr_ui_iconPadding, 4));
+                setIconVisibility(attrManager.getString(AttributeManager.ifl_attr_ui_enableIcon));
+            } finally {
+                attrManager.recycleTypedArray();
+            }
         }
     }
 

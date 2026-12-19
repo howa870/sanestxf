@@ -36,8 +36,11 @@ public class TileTitle extends CardView {
         textView = findViewById(R.id.ifl_ui_text);
         if (attrs != null) {
             AttributeManager attrManager = new AttributeManager(ctx, attrs);
-            setText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText, "ifl_ui"));
-            attrManager.recycleTypedArray();
+            try {
+                setText(attrManager.getString(AttributeManager.ifl_attr_ui_titleText, "ifl_ui"));
+            } finally {
+                attrManager.recycleTypedArray();
+            }
         }
     }
 
