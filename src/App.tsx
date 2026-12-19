@@ -1,17 +1,17 @@
-import { Download, FolderGit2, ShieldCheck } from 'lucide-react';
+import { ExternalLink, FolderGit2, ShieldCheck } from 'lucide-react';
 
 const SUMMARY = [
-  { label: 'عدد الملفات الجاهزة', value: '352' },
-  { label: 'حجم الأرشيف', value: '2.0 MB' },
-  { label: 'أخطاء المراجع الثابتة', value: '0' },
+  { label: 'عدد الملفات', value: '352' },
+  { label: 'أخطاء المراجع', value: '0' },
+  { label: 'المستودع المعتمد', value: 'sanestxf' },
 ];
 
 const FOLDERS = [
-  { path: 'app/src/main/java/venista/app/', note: '191 ملف Java' },
-  { path: 'app/src/main/res/', note: 'الموارد (EN + AR فقط)' },
-  { path: 'gradle/ + gradlew + *.gradle.kts', note: 'هيكل Gradle مستقل' },
-  { path: '.github/workflows/build_safsata_apk.yml', note: 'بناء APK وفحص العقد تلقائياً' },
-  { path: 'docs/', note: 'PATCHER_CONTRACT, INTEGRATION_MAP, MERGE_GUIDE' },
+  { path: 'SAFSATA/app/src/main/java/venista/app/', note: '191 ملف Java' },
+  { path: 'SAFSATA/app/src/main/res/', note: 'الموارد (EN + AR فقط)' },
+  { path: 'SAFSATA/gradle/ + gradlew + *.gradle.kts', note: 'هيكل Gradle مستقل' },
+  { path: 'SAFSATA/.github/workflows/build_safsata_apk.yml', note: 'قالب CI للبناء' },
+  { path: 'SAFSATA/docs/', note: 'PATCHER_CONTRACT, INTEGRATION_MAP, MERGE_GUIDE' },
 ];
 
 export default function App() {
@@ -24,16 +24,17 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-wide">SAFSATA</h1>
-            <p className="text-xs text-zinc-400">حزمة مشروع Android الجاهزة للرفع إلى GitHub</p>
+            <p className="text-xs text-zinc-400">المصدر الوحيد المعتمد للمزامنة مع GitHub</p>
           </div>
         </div>
 
         <p className="text-sm text-zinc-300 leading-relaxed mb-6">
-          الملفات موجودة هنا محلياً ولم تُرفع إلى{' '}
+          تم حذف النسخة المكررة <span className="font-mono text-zinc-200" dir="ltr">SAFSATA.zip</span> وبقي مجلد{' '}
+          <span className="font-mono text-zinc-200" dir="ltr">SAFSATA/</span> مرتبطاً بمستودع{' '}
           <span className="font-mono text-pink-300" dir="ltr">
             github.com/howa870/sanestxf
           </span>{' '}
-          بعد لعدم وجود صلاحية Push مباشرة داخل هذه البيئة.
+          فقط.
         </p>
 
         <div className="grid grid-cols-3 gap-3 mb-6">
@@ -49,18 +50,19 @@ export default function App() {
         </div>
 
         <a
-          href="/SAFSATA.zip"
-          download="SAFSATA.zip"
+          href="https://github.com/howa870/sanestxf/tree/main/SAFSATA"
+          target="_blank"
+          rel="noopener noreferrer"
           className="w-full inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-purple-600 via-fuchsia-600 to-pink-500 px-5 py-3.5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(168,85,247,0.3)] hover:opacity-95 active:scale-[0.99] transition"
         >
-          <Download className="h-4 w-4" />
-          تنزيل ملفات SAFSATA.zip (2.0 MB)
+          <ExternalLink className="h-4 w-4" />
+          فتح مجلد SAFSATA على GitHub
         </a>
 
         <div className="mt-6 pt-5 border-t border-white/10 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-medium text-emerald-400 mb-2">
             <ShieldCheck className="h-4 w-4" />
-            محتويات الحزمة المجهّزة (متوافقة مع Patcher في devvv)
+            محتويات المجلد المتزامن مع المستودع
           </div>
           {FOLDERS.map((f) => (
             <div
