@@ -1,4 +1,4 @@
-name: Build SAFSATA Debug APK
+name: Build SAFSATA Patcher Payload
 
 on:
   push:
@@ -42,7 +42,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK for Patcher
+      - name: Build intermediate Patcher payload (for ifl-patcher csrc)
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:generate-app-debug
@@ -79,10 +79,11 @@ jobs:
 
           sha256sum "$apk"
 
-      - name: Upload Patcher-ready APK
+      - name: Upload SAFSATA Patcher Payload
         uses: actions/upload-artifact@v4
         with:
-          name: SAFSATA-APK
+          name: SAFSATA-Patcher-Payload
           path: SAFSATA/.output/ifl-app-*-debug.apk
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
