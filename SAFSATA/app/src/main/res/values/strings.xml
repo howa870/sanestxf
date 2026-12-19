@@ -776,4 +776,22 @@
     <string name="ifl_update_title">Update required</string>
     <string name="ifl_update_body">Your version of Venista is out of date. Update via the Telegram channel to continue.</string>
     <string name="ifl_update_btn">Update via Telegram</string>
+    <string name="ifl_ui_on">On</string>
+    <string name="ifl_ui_off">Off</string>
+    <string name="ifl_ui_quick_controls">QUICK CONTROLS</string>
+    <string name="ifl_ui_grp_core">CORE</string>
+    <string name="ifl_ui_grp_exp">EXPERIENCE</string>
+    <string name="ifl_ui_grp_sys">SYSTEM</string>
+    <string name="ifl_ui_sub_privacy">Ghost mode, seen &amp; screenshots</string>
+    <string name="ifl_ui_sub_messages">Hidden chats, deleted log &amp; archive</string>
+    <string name="ifl_ui_sub_media">Post downloads, voice &amp; calls</string>
+    <string name="ifl_ui_sub_reels">Story mentions, quality &amp; autoplay</string>
+    <string name="ifl_ui_sub_hiding">Clean up feed, reels &amp; tabs</string>
+    <string name="ifl_ui_sub_look">Fonts, emojis &amp; translation</string>
+    <string name="ifl_ui_sub_tools">Diagnostics, tracing &amp; usage</string>
+    <string name="ifl_ui_sub_general">About, updates, crashes &amp; language</string>
+    <string name="ifl_ui_dock_home">Home</string>
+    <string name="ifl_ui_dock_dm">Deleted</string>
+    <string name="ifl_ui_dock_hidden">Hidden</string>
+    <string name="ifl_ui_dock_about">About</string>
 </resources>

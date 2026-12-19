@@ -11,12 +11,15 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -30,9 +33,11 @@ import java.util.Locale;
 import venista.app.R;
 
 /**
- * The settings screen: an iOS x Instagram styled header, search field, and grouped rounded cards.
- * When paginated, it shows a list of categories first; tapping one opens just that category, with
- * a back row.
+ * The redesigned SAFSATA settings screen: compact ambient hero header with geometric emblem,
+ * icon-led search field, 2x2 Quick Controls Bento Grid, 3 grouped category cards with subtitles
+ * and quiet counts, and a frosted floating bottom dock (via buildRoot()).
+ *
+ * All original public method signatures and behaviors are preserved for patcher compatibility.
  */
 public final class MenuView extends ScrollView {
     public interface Toggle {
@@ -40,16 +45,27 @@ public final class MenuView extends ScrollView {
         void set(boolean on);
     }
 
+    public interface TextProvider {
+        String get();
+    }
+
     private final boolean dark;
     private final String version;
-    private final int bgColor, textColor, subColor, cardColor, surfaceColor, dividerColor, accentColor, rippleColor, switchOnColor, switchOffColor;
+    private final int bgColor, textColor, subColor, cardColor, surfaceColor, dividerColor;
+    private final int accentColor, rippleColor, switchOnColor, switchOffColor, inactiveDotColor;
     private final Typeface tfRegular, tfMedium;
     private final LinearLayout column;
     private final List<Section> sections = new ArrayList<>();
+    private final List<QuickTile> quickTiles = new ArrayList<>();
+    private final List<DockItem> dockItems = new ArrayList<>();
+    private final List<Runnable> syncCallbacks = new ArrayList<>();
     private final TextView empty;
+    private LinearLayout searchContainer;
     private EditText search;
+    private LinearLayout quickContainer;
     private LinearLayout landing;
     private View backRow;
+    private View dockBar;
     private boolean paginated;
 
     public MenuView(Context c, boolean dark, String version) {
@@ -67,6 +83,7 @@ public final class MenuView extends ScrollView {
         rippleColor = Color.parseColor(dark ? "#26FFFFFF" : "#1A000000");
         switchOnColor = Color.parseColor(dark ? "#30D158" : "#34C759");
         switchOffColor = Color.parseColor(dark ? "#39393D" : "#E9E9EB");
+        inactiveDotColor = Color.parseColor(dark ? "#48484A" : "#C7C7CC");
 
         Typeface baseReg = Typeface.create("sans-serif", Typeface.NORMAL);
         Typeface baseMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -84,8 +101,9 @@ public final class MenuView extends ScrollView {
 
         column = new LinearLayout(c);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(16), dp(14), dp(16), dp(32));
-        addView(column, new LayoutParams(-1, -2));
+        column.setPadding(dp(16), dp(14), dp(16), dp(36));
+        addView(column, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         column.addView(header());
         column.addView(searchBox());
@@ -100,43 +118,55 @@ public final class MenuView extends ScrollView {
     private View header() {
         LinearLayout content = new LinearLayout(getContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.setPadding(dp(22), dp(26), dp(22), dp(22));
+        content.setPadding(dp(18), dp(18), dp(18), dp(15));
         content.setBackground(new GradientHeaderDrawable(dp(24)));
         content.setClipToOutline(true);
 
-        ImageView logo = new ImageView(getContext());
-        try { logo.setImageDrawable(getContext().getDrawable(R.mipmap.ifl_ic_launcher_round)); } catch (Throwable ignored) { }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(62), dp(62));
-        lp.bottomMargin = dp(10);
-        content.addView(logo, lp);
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView title = text("SAFSATA", 30, Color.WHITE, true);
+        ImageView logo = new ImageView(getContext());
+        logo.setImageDrawable(Icons.emblem());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        top.addView(logo, lp);
+
+        LinearLayout titleBox = new LinearLayout(getContext());
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tblp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tblp.setMarginStart(dp(13));
+        titleBox.setLayoutParams(tblp);
+
+        TextView title = text("SAFSATA", 22, Color.WHITE, true);
         title.setTypeface(tfMedium, Typeface.BOLD);
-        title.setLetterSpacing(-0.01f);
-        title.setGravity(Gravity.CENTER);
+        title.setLetterSpacing(0.01f);
         title.setOnClickListener(v -> openUrl(venista.app.sec.Vt.g(0)));
-        content.addView(title);
+        titleBox.addView(title);
 
         if (version != null && !version.trim().isEmpty()) {
-            TextView ver = text(version.trim(), 12, 0xE6FFFFFF, true);
-            ver.setGravity(Gravity.CENTER);
-            ver.setPadding(dp(12), dp(4), dp(12), dp(4));
-            GradientDrawable badge = new GradientDrawable();
-            badge.setColor(0x2EFFFFFF);
-            badge.setStroke(Math.max(1, dp(1) / 2), 0x40FFFFFF);
-            badge.setCornerRadius(dp(99));
-            ver.setBackground(badge);
-            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
-            vlp.topMargin = dp(8);
-            content.addView(ver, vlp);
+            TextView ver = text(version.trim(), 12, 0xD9FFFFFF, false);
+            ver.setTextDirection(View.TEXT_DIRECTION_LTR);
+            ver.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            vlp.topMargin = dp(2);
+            titleBox.addView(ver, vlp);
         }
 
-        TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 14, 0xF2FFFFFF, false);
-        salawat.setGravity(Gravity.CENTER);
+        top.addView(titleBox);
+        content.addView(top);
+
+        View line = new View(getContext());
+        line.setBackgroundColor(0x28FFFFFF);
+        LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
+        lineLp.topMargin = dp(12);
+        content.addView(line, lineLp);
+
+        TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 12, 0xEBFFFFFF, false);
         salawat.setTextDirection(View.TEXT_DIRECTION_RTL);
+        salawat.setGravity(Gravity.CENTER);
         salawat.setPadding(0, dp(10), 0, 0);
-        salawat.setLineSpacing(dp(2), 1.0f);
         content.addView(salawat);
 
         return content;
@@ -144,33 +174,50 @@ public final class MenuView extends ScrollView {
 
     private void openUrl(String url) {
         try {
-            getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Throwable ignored) { }
     }
 
     private View searchBox() {
+        searchContainer = new LinearLayout(getContext());
+        searchContainer.setOrientation(LinearLayout.HORIZONTAL);
+        searchContainer.setGravity(Gravity.CENTER_VERTICAL);
+        searchContainer.setPadding(dp(13), 0, dp(13), 0);
+        searchContainer.setMinimumHeight(dp(44));
+        GradientDrawable bg = rounded(dark ? cardColor : surfaceColor, 14);
+        bg.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)),
+                dark ? 0x26FFFFFF : Color.TRANSPARENT);
+        searchContainer.setBackground(bg);
+
+        ImageView icon = new ImageView(getContext());
+        icon.setImageDrawable(Icons.searchIcon(subColor));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        ilp.setMarginEnd(dp(10));
+        searchContainer.addView(icon, ilp);
+
         search = new EditText(getContext());
         search.setSingleLine(true);
+        search.setBackground(null);
         search.setHint(Txt.s(R.string.ifl_ui_search));
         search.setHintTextColor(subColor);
         search.setTextColor(textColor);
-        search.setTextSize(15);
+        search.setTextSize(14);
         search.setTypeface(tfRegular);
         search.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-        search.setPadding(dp(16), dp(12), dp(16), dp(12));
-        search.setMinimumHeight(dp(46));
-        GradientDrawable bg = rounded(dark ? cardColor : surfaceColor, 14);
-        bg.setStroke(Math.max(1, dp(1) / 2), dark ? dividerColor : Color.TRANSPARENT);
-        search.setBackground(bg);
+        search.setPadding(0, dp(10), 0, dp(10));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { onSearch(s.toString()); }
             @Override public void afterTextChanged(Editable s) { }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(14);
-        search.setLayoutParams(lp);
-        return search;
+        searchContainer.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        searchContainer.setLayoutParams(lp);
+        return searchContainer;
     }
 
     public Section section(int titleRes) {
@@ -183,81 +230,349 @@ public final class MenuView extends ScrollView {
         return s;
     }
 
+    /** Assigns a section to a visual group header and 1-line subtitle on the landing screen. */
+    public void setSectionMeta(Section s, int groupTitleRes, int subtitleRes) {
+        if (s == null) return;
+        s.groupTitle = groupTitleRes == 0 ? null : Txt.s(groupTitleRes);
+        s.subtitle = subtitleRes == 0 ? null : Txt.s(subtitleRes);
+    }
+
+    /** Adds a live toggle tile to the 2x2 Quick Controls Bento Grid above the category groups. */
+    public void addQuickToggle(Drawable iconOn, Drawable iconOff, int accentHex,
+                               String title, String statusOn, String statusOff, Toggle toggle) {
+        quickTiles.add(new QuickTile(iconOn, iconOff, accentHex, title, statusOn, statusOff, toggle, null, null, false));
+    }
+
+    /** Adds a quick navigation tile (e.g., Hidden Chats) to the 2x2 Quick Controls Bento Grid. */
+    public void addQuickLink(Drawable icon, int accentHex, String title,
+                             TextProvider statusProvider, boolean ltrStatus, Runnable onClick) {
+        quickTiles.add(new QuickTile(icon, icon, accentHex, title, null, null, null, statusProvider, onClick, ltrStatus));
+    }
+
+    /** Adds a destination item to the frosted floating bottom dock. */
+    public void addDockItem(String iconKey, String label, boolean active, Runnable onClick) {
+        dockItems.add(new DockItem(iconKey, label, active, onClick));
+    }
+
     /**
-     * Turns the screen into a category list: each section becomes an entry that opens on its own,
-     * with a back row to return. Call once, after every section has been added.
+     * Turns the screen into a category dashboard: renders Quick Controls (if added), then groups
+     * sections into rounded cards with subtitles and quiet row counts. Call once after setup.
      */
     public void paginate() {
         if (paginated) return;
         paginated = true;
 
+        int insertAt = column.indexOfChild(searchContainer) + 1;
+
         backRow = buildBackRow();
         backRow.setVisibility(GONE);
-        column.addView(backRow, column.indexOfChild(search) + 1);
+        column.addView(backRow, insertAt++);
 
-        landing = new LinearLayout(getContext());
-        landing.setOrientation(LinearLayout.VERTICAL);
-        landing.setBackground(cardSurface(20));
-        landing.setClipToOutline(true);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
-        llp.topMargin = dp(16);
-        column.addView(landing, column.indexOfChild(backRow) + 1, llp);
-
-        for (int i = 0; i < sections.size(); i++) {
-            final Section s = sections.get(i);
-            if (i > 0) landing.addView(divider(62));
-            landing.addView(buildLandingEntry(s));
-            s.show(false);
+        if (!quickTiles.isEmpty()) {
+            quickContainer = buildQuickGrid();
+            column.addView(quickContainer, insertAt++);
         }
+
+        landing = buildLandingGroups();
+        column.addView(landing, insertAt);
+
+        for (Section s : sections) s.show(false);
         showLanding();
+    }
+
+    /**
+     * Returns the root view hosting this ScrollView and the frosted floating bottom dock (if any
+     * dock items were added). Preserves MenuView's ScrollView inheritance for backward compatibility.
+     */
+    public View buildRoot() {
+        if (dockItems.isEmpty()) return this;
+        column.setPadding(dp(16), dp(14), dp(16), dp(104));
+
+        FrameLayout frame = new FrameLayout(getContext());
+        frame.setBackgroundColor(bgColor);
+        frame.addView(this, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        dockBar = buildDock();
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dlp.setMargins(dp(16), 0, dp(16), dp(14));
+        frame.addView(dockBar, dlp);
+        return frame;
+    }
+
+    /** Refreshes live toggle switches and Quick Control states (e.g., on Activity resume). */
+    public void syncState() {
+        for (Runnable r : syncCallbacks) {
+            try { r.run(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private LinearLayout buildQuickGrid() {
+        LinearLayout wrap = new LinearLayout(getContext());
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.topMargin = dp(16);
+        wrap.setLayoutParams(wlp);
+
+        TextView label = text(Txt.s(R.string.ifl_ui_quick_controls), 11, subColor, true);
+        label.setPadding(dp(6), 0, dp(6), dp(8));
+        label.setLetterSpacing(0.04f);
+        wrap.addView(label);
+
+        LinearLayout row = null;
+        for (int i = 0; i < quickTiles.size(); i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rlp.topMargin = dp(10);
+                wrap.addView(row, rlp);
+            }
+            View tile = buildQuickTile(quickTiles.get(i));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % 2 == 0) tlp.setMarginEnd(dp(5));
+            else tlp.setMarginStart(dp(5));
+            row.addView(tile, tlp);
+        }
+        return wrap;
+    }
+
+    private View buildQuickTile(final QuickTile q) {
+        final LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+        card.setClipToOutline(true);
+        attachPressScale(card);
+
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        final ImageView icon = new ImageView(getContext());
+        top.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+        View spacer = new View(getContext());
+        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        final View dot = new View(getContext());
+        top.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        card.addView(top);
+
+        TextView title = text(q.title, 13, textColor, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(10);
+        card.addView(title, tlp);
+
+        final TextView status = text("", 11, subColor, false);
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        if (q.ltrStatus) {
+            status.setTextDirection(View.TEXT_DIRECTION_LTR);
+            status.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        }
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(2);
+        card.addView(status, slp);
+
+        final Runnable update = () -> {
+            if (q.toggle != null) {
+                boolean on = q.toggle.get();
+                icon.setImageDrawable(on ? q.iconOn : q.iconOff);
+                status.setText(on ? q.statusOn : q.statusOff);
+                status.setTextColor(on ? q.accentHex : subColor);
+                dot.setBackground(rounded(on ? q.accentHex : inactiveDotColor, 99));
+                int tintBg = on ? blendAlpha(q.accentHex, dark ? 0x29 : 0x16) : cardColor;
+                int stroke = on ? blendAlpha(q.accentHex, dark ? 0x70 : 0x55) : (dark ? 0x26FFFFFF : 0x14000000);
+                GradientDrawable bg = rounded(tintBg, 18);
+                bg.setStroke(Math.max(1, Math.round(0.9f * getResources().getDisplayMetrics().density)), stroke);
+                card.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, rounded(Color.WHITE, 18)));
+            } else {
+                icon.setImageDrawable(q.iconOn);
+                String text = q.statusProvider != null ? q.statusProvider.get() : "";
+                status.setText(text);
+                status.setTextColor(subColor);
+                dot.setBackground(rounded(q.accentHex, 99));
+                GradientDrawable bg = rounded(cardColor, 18);
+                bg.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)),
+                        dark ? 0x26FFFFFF : 0x14000000);
+                card.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, rounded(Color.WHITE, 18)));
+            }
+        };
+        syncCallbacks.add(update);
+        update.run();
+
+        card.setOnClickListener(v -> {
+            Icons.pop(icon);
+            if (q.toggle != null) {
+                q.toggle.set(!q.toggle.get());
+                syncState();
+            } else if (q.onClick != null) {
+                q.onClick.run();
+            }
+        });
+        return card;
+    }
+
+    private LinearLayout buildLandingGroups() {
+        LinearLayout container = new LinearLayout(getContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+
+        String lastGroup = "\0";
+        LinearLayout currentCard = null;
+        int indexInGroup = 0;
+
+        for (Section s : sections) {
+            String grp = s.groupTitle;
+            if (currentCard == null || !TextUtils.equals(grp, lastGroup)) {
+                lastGroup = grp;
+                indexInGroup = 0;
+                if (grp != null && !grp.isEmpty()) {
+                    TextView header = text(grp, 11, subColor, true);
+                    header.setLetterSpacing(0.04f);
+                    header.setPadding(dp(6), dp(18), dp(6), dp(8));
+                    container.addView(header);
+                } else {
+                    View gap = new View(getContext());
+                    container.addView(gap, new LinearLayout.LayoutParams(1, dp(16)));
+                }
+                currentCard = new LinearLayout(getContext());
+                currentCard.setOrientation(LinearLayout.VERTICAL);
+                currentCard.setBackground(cardSurface(20));
+                currentCard.setClipToOutline(true);
+                container.addView(currentCard, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            if (indexInGroup > 0) currentCard.addView(divider(66));
+            currentCard.addView(buildLandingEntry(s));
+            indexInGroup++;
+        }
+        return container;
     }
 
     private View buildLandingEntry(final Section s) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(12), dp(14), dp(12));
-        row.setMinimumHeight(dp(60));
+        row.setPadding(dp(14), dp(11), dp(14), dp(11));
+        row.setMinimumHeight(dp(62));
         row.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), null, new ColorDrawable(Color.WHITE)));
         attachPressScale(row);
 
         ImageView icon = new ImageView(getContext());
         icon.setImageDrawable(s.icon != null ? s.icon : Icons.of(getContext(), R.string.ifl_ui_general));
-        row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
-        TextView t = text(s.title, 16, textColor, true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        LinearLayout texts = new LinearLayout(getContext());
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMarginStart(dp(14));
         tlp.setMarginEnd(dp(10));
-        row.addView(t, tlp);
+        row.addView(texts, tlp);
 
-        TextView count = text(String.valueOf(s.rows.size()), 12, subColor, true);
-        count.setPadding(dp(9), dp(3), dp(9), dp(3));
-        count.setBackground(rounded(surfaceColor, 99));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
-        clp.setMarginEnd(dp(8));
+        TextView t = text(s.title, 15, textColor, true);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(t);
+
+        if (s.subtitle != null && !s.subtitle.isEmpty()) {
+            TextView sub = text(s.subtitle, 12, subColor, false);
+            sub.setSingleLine(true);
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = dp(2);
+            texts.addView(sub, slp);
+        }
+
+        TextView count = text(String.valueOf(s.rows.size()), 12, subColor, false);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMarginEnd(dp(6));
         row.addView(count, clp);
 
         boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        TextView arrow = text(rtl ? "‹" : "›", 22, subColor, false);
-        row.addView(arrow);
+        ImageView arrow = new ImageView(getContext());
+        arrow.setImageDrawable(Icons.chevron(rtl, subColor));
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
 
         row.setOnClickListener(v -> { Icons.pop(icon); showSection(s); });
         return row;
+    }
+
+    private View buildDock() {
+        LinearLayout dock = new LinearLayout(getContext());
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER_VERTICAL);
+        dock.setPadding(dp(6), dp(6), dp(6), dp(6));
+        dock.setElevation(dp(10));
+
+        GradientDrawable bg = rounded(dark ? 0xEB1C1C1E : 0xF0FFFFFF, 26);
+        bg.setStroke(Math.max(1, Math.round(0.7f * getResources().getDisplayMetrics().density)),
+                dark ? 0x2EFFFFFF : 0x18000000);
+        dock.setBackground(bg);
+
+        for (final DockItem item : dockItems) {
+            LinearLayout btn = new LinearLayout(getContext());
+            btn.setOrientation(LinearLayout.VERTICAL);
+            btn.setGravity(Gravity.CENTER);
+            btn.setPadding(dp(6), dp(7), dp(6), dp(7));
+            int itemTint = item.active ? blendAlpha(accentColor, dark ? 0x33 : 0x1C) : Color.TRANSPARENT;
+            GradientDrawable pill = rounded(itemTint, 20);
+            btn.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), pill, rounded(Color.WHITE, 20)));
+            attachPressScale(btn);
+
+            int fg = item.active ? accentColor : subColor;
+            ImageView ic = new ImageView(getContext());
+            ic.setImageDrawable(Icons.dockIcon(item.iconKey, fg, item.active));
+            btn.addView(ic, new LinearLayout.LayoutParams(dp(20), dp(20)));
+
+            TextView lbl = text(item.label, 10, fg, item.active);
+            lbl.setSingleLine(true);
+            lbl.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.topMargin = dp(3);
+            btn.addView(lbl, llp);
+
+            btn.setOnClickListener(v -> {
+                Icons.pop(ic);
+                if (item.onClick != null) item.onClick.run();
+            });
+            dock.addView(btn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        return dock;
     }
 
     private View buildBackRow() {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(10), dp(10), dp(10), dp(10));
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), null, new ColorDrawable(Color.WHITE)));
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor),
+                rounded(dark ? 0x1F0A84FF : 0x14007AFF, 12), rounded(Color.WHITE, 12)));
         attachPressScale(row);
+
         boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        TextView t = text((rtl ? "›  " : "‹  ") + Txt.s(R.string.ifl_back), 16, accentColor, true);
+        ImageView arrow = new ImageView(getContext());
+        arrow.setImageDrawable(Icons.backChevron(rtl, accentColor));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        alp.setMarginEnd(dp(6));
+        row.addView(arrow, alp);
+
+        TextView t = text(Txt.s(R.string.ifl_back), 15, accentColor, true);
         row.addView(t);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(10);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
         row.setLayoutParams(lp);
         row.setOnClickListener(v -> { search.setText(""); showLanding(); });
         return row;
@@ -276,9 +591,17 @@ public final class MenuView extends ScrollView {
         return false;
     }
 
+    /** Resets search and returns to the main grouped category list. */
+    public void goHome() {
+        if (!paginated) return;
+        if (search != null && search.getText().length() > 0) search.setText("");
+        showLanding();
+    }
+
     private void showLanding() {
         if (!paginated) return;
         landing.setVisibility(VISIBLE);
+        if (quickContainer != null) quickContainer.setVisibility(VISIBLE);
         backRow.setVisibility(GONE);
         empty.setVisibility(GONE);
         for (Section s : sections) s.show(false);
@@ -288,6 +611,7 @@ public final class MenuView extends ScrollView {
     private void showSection(Section target) {
         if (!paginated) return;
         landing.setVisibility(GONE);
+        if (quickContainer != null) quickContainer.setVisibility(GONE);
         backRow.setVisibility(VISIBLE);
         empty.setVisibility(GONE);
         for (Section s : sections) s.show(s == target);
@@ -297,7 +621,11 @@ public final class MenuView extends ScrollView {
     private void onSearch(String query) {
         String q = query.trim().toLowerCase(Locale.getDefault());
         if (paginated && q.isEmpty()) { showLanding(); return; }
-        if (paginated) { landing.setVisibility(GONE); backRow.setVisibility(VISIBLE); }
+        if (paginated) {
+            landing.setVisibility(GONE);
+            if (quickContainer != null) quickContainer.setVisibility(GONE);
+            backRow.setVisibility(VISIBLE);
+        }
         int shown = 0;
         for (Section s : sections) shown += s.filter(q);
         empty.setVisibility(shown == 0 ? VISIBLE : GONE);
@@ -306,6 +634,8 @@ public final class MenuView extends ScrollView {
     public final class Section {
         private final String title;
         private final Drawable icon;
+        private String groupTitle;
+        private String subtitle;
         private final TextView label;
         private final LinearLayout card;
         private final List<Row> rows = new ArrayList<>();
@@ -313,8 +643,9 @@ public final class MenuView extends ScrollView {
         private Section(String title, Drawable icon) {
             this.title = title;
             this.icon = icon;
-            label = text(title, 13, subColor, true);
-            label.setPadding(dp(12), dp(22), dp(12), dp(8));
+            label = text(title, 12, subColor, true);
+            label.setLetterSpacing(0.03f);
+            label.setPadding(dp(8), dp(18), dp(8), dp(8));
             card = new LinearLayout(getContext());
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(cardSurface(20));
@@ -335,14 +666,15 @@ public final class MenuView extends ScrollView {
                 run.run();
             });
             boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            TextView arrow = text(rtl ? "‹" : "›", 22, subColor, false);
-            row.view.addView(arrow);
+            ImageView arrow = new ImageView(getContext());
+            arrow.setImageDrawable(Icons.chevron(rtl, subColor));
+            row.view.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
             return add(row);
         }
 
         public Row toggle(Drawable icon, int titleRes, int descRes, Toggle toggle) {
             Row row = new Row(icon, titleRes, descRes);
-            Switch sw = new Switch(getContext());
+            final Switch sw = new Switch(getContext());
             sw.setChecked(toggle.get());
             sw.setClickable(false);
             sw.setFocusable(false);
@@ -352,9 +684,10 @@ public final class MenuView extends ScrollView {
             sw.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, Color.WHITE}));
             sw.setTrackTintList(new ColorStateList(states, new int[]{switchOnColor, switchOffColor}));
             row.view.addView(sw);
+            syncCallbacks.add(() -> sw.setChecked(toggle.get()));
             row.view.setOnClickListener(v -> {
                 toggle.set(!toggle.get());
-                sw.setChecked(toggle.get());
+                syncState();
                 Icons.pop(row.icon);
             });
             return add(row);
@@ -399,7 +732,7 @@ public final class MenuView extends ScrollView {
             view.setOrientation(LinearLayout.HORIZONTAL);
             view.setGravity(Gravity.CENTER_VERTICAL);
             view.setPadding(dp(14), dp(12), dp(14), dp(12));
-            view.setMinimumHeight(dp(64));
+            view.setMinimumHeight(dp(62));
             view.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor),
                     null, new ColorDrawable(Color.WHITE)));
             attachPressScale(view);
@@ -416,12 +749,13 @@ public final class MenuView extends ScrollView {
             desc = text(descRes == 0 ? "" : Txt.s(descRes), 12, subColor, false);
             if (descRes == 0) desc.setVisibility(GONE);
             else {
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 dlp.topMargin = dp(2);
                 desc.setLayoutParams(dlp);
             }
             texts.addView(desc);
-            view.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+            view.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
         public void setDescription(String value) {
@@ -438,10 +772,11 @@ public final class MenuView extends ScrollView {
         }
     }
 
+    /** Wraps existing vector drawables in a soft rounded squircle badge matching the design system. */
     public Drawable plain(int res) {
-        Drawable d = getContext().getDrawable(res).mutate();
-        d.setTint(accentColor);
-        return d;
+        Drawable d = getContext().getDrawable(res);
+        int bgTint = dark ? 0x240A84FF : 0x16007AFF;
+        return Icons.plainIcon(d, bgTint, accentColor);
     }
 
     private void attachPressScale(View view) {
@@ -460,7 +795,9 @@ public final class MenuView extends ScrollView {
     private View divider(int startInsetDp) {
         View v = new View(getContext());
         v.setBackgroundColor(dividerColor);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)));
         lp.setMarginStart(dp(startInsetDp));
         v.setLayoutParams(lp);
         return v;
@@ -480,7 +817,8 @@ public final class MenuView extends ScrollView {
 
     private GradientDrawable cardSurface(int radius) {
         GradientDrawable g = rounded(cardColor, radius);
-        g.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)), dark ? 0x26FFFFFF : 0x14000000);
+        g.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)),
+                dark ? 0x26FFFFFF : 0x14000000);
         return g;
     }
 
@@ -491,7 +829,49 @@ public final class MenuView extends ScrollView {
         return g;
     }
 
+    private static int blendAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private static final class QuickTile {
+        final Drawable iconOn, iconOff;
+        final int accentHex;
+        final String title, statusOn, statusOff;
+        final Toggle toggle;
+        final TextProvider statusProvider;
+        final Runnable onClick;
+        final boolean ltrStatus;
+
+        QuickTile(Drawable iconOn, Drawable iconOff, int accentHex, String title,
+                  String statusOn, String statusOff, Toggle toggle,
+                  TextProvider statusProvider, Runnable onClick, boolean ltrStatus) {
+            this.iconOn = iconOn;
+            this.iconOff = iconOff;
+            this.accentHex = accentHex;
+            this.title = title;
+            this.statusOn = statusOn;
+            this.statusOff = statusOff;
+            this.toggle = toggle;
+            this.statusProvider = statusProvider;
+            this.onClick = onClick;
+            this.ltrStatus = ltrStatus;
+        }
+    }
+
+    private static final class DockItem {
+        final String iconKey, label;
+        final boolean active;
+        final Runnable onClick;
+
+        DockItem(String iconKey, String label, boolean active, Runnable onClick) {
+            this.iconKey = iconKey;
+            this.label = label;
+            this.active = active;
+            this.onClick = onClick;
+        }
     }
 }

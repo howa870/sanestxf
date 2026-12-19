@@ -748,4 +748,22 @@
     <string name="ifl_update_title">تحديث مطلوب</string>
     <string name="ifl_update_body">نسختك من Venista قديمة. حدّث التطبيق عبر قناة التلجرام للاستمرار.</string>
     <string name="ifl_update_btn">التحديث عبر تلجرام</string>
+    <string name="ifl_ui_on">مفعّل</string>
+    <string name="ifl_ui_off">متوقف</string>
+    <string name="ifl_ui_quick_controls">التحكم السريع</string>
+    <string name="ifl_ui_grp_core">الأساسيات</string>
+    <string name="ifl_ui_grp_exp">التخصيص والمحتوى</string>
+    <string name="ifl_ui_grp_sys">النظام والأدوات</string>
+    <string name="ifl_ui_sub_privacy">الشبح، المشاهدة ولقطات الشاشة</string>
+    <string name="ifl_ui_sub_messages">المحادثات المخفية، المحذوفة والأرشيف</string>
+    <string name="ifl_ui_sub_media">حفظ المنشورات، الصوت والمكالمات</string>
+    <string name="ifl_ui_sub_reels">الإشارات، الجودة والتشغيل التلقائي</string>
+    <string name="ifl_ui_sub_hiding">تنظيف الرئيسية والريلز والأزرار</string>
+    <string name="ifl_ui_sub_look">الخطوط، الإيموجي والترجمة</string>
+    <string name="ifl_ui_sub_tools">التشخيص، السجلات والإحصائيات</string>
+    <string name="ifl_ui_sub_general">حول، التحديثات، الأعطال واللغة</string>
+    <string name="ifl_ui_dock_home">الرئيسية</string>
+    <string name="ifl_ui_dock_dm">المحذوفة</string>
+    <string name="ifl_ui_dock_hidden">المخفية</string>
+    <string name="ifl_ui_dock_about">حول</string>
 </resources>

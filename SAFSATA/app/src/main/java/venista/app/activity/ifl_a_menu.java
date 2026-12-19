@@ -79,6 +79,7 @@ public class ifl_a_menu extends AppCompatActivity {
         PreferenceManager preferenceManager = new PreferenceManager(this);
         boolean dark = AppEnv.IFL_THEME != 2;
         menu = new MenuView(this, dark, "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION);
+        addQuickControls(menu);
         addPrivacy(menu);
         addMessages(menu);
         addDownloads(menu);
@@ -87,15 +88,69 @@ public class ifl_a_menu extends AppCompatActivity {
         addAppearance(menu);
         addTools(menu);
         addGeneral(menu, preferenceManager);
+        addDock(menu);
         menu.paginate();
-        setContentView(menu);
+        setContentView(menu.buildRoot());
         warnAboutDebugMode(preferenceManager);
         String pf = getIntent() == null ? null : getIntent().getStringExtra("pick_font");
         if (pf != null) pickFont("emoji".equals(pf) ? REQ_EMOJI : REQ_FONT);
     }
 
+    private void addQuickControls(MenuView menu) {
+        String on = Txt.s(R.string.ifl_ui_on);
+        String off = Txt.s(R.string.ifl_ui_off);
+        menu.addQuickToggle(
+                Icons.of(this, R.string.ifl_ghost_tile_on),
+                Icons.ofOff(this, R.string.ifl_ghost_tile_on),
+                0xFF7B5CFA,
+                Txt.s(R.string.ifl_ui_ghost),
+                on, off,
+                new MenuView.Toggle() {
+                    @Override public boolean get() { return GhostMode.isStoryGhost(); }
+                    @Override public void set(boolean v) { GhostMode.setStoryGhost(ifl_a_menu.this, v); }
+                });
+        menu.addQuickToggle(
+                Icons.of(this, R.string.ifl_seen_on),
+                Icons.ofOff(this, R.string.ifl_seen_on),
+                0xFF5E5CE6,
+                Txt.s(R.string.ifl_ui_seen),
+                on, off,
+                new MenuView.Toggle() {
+                    @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.HIDE_SEEN); }
+                    @Override public void set(boolean v) { Features.set(ifl_a_menu.this, Features.HIDE_SEEN, v); }
+                });
+        menu.addQuickToggle(
+                Icons.of(this, R.string.ifl_postbtn_on),
+                Icons.ofOff(this, R.string.ifl_postbtn_on),
+                0xFF0A84FF,
+                Txt.s(R.string.ifl_ui_postbtn),
+                on, off,
+                new MenuView.Toggle() {
+                    @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.POST_BUTTONS); }
+                    @Override public void set(boolean v) { Features.set(ifl_a_menu.this, Features.POST_BUTTONS, v); }
+                });
+        menu.addQuickLink(
+                Icons.of(this, R.string.ifl_hidden_title),
+                0xFFFF375F,
+                Txt.s(R.string.ifl_hidden_title),
+                () -> venista.app.features.HiddenChats.MASKED_CODE + " · " + venista.app.features.HiddenChats.names().size(),
+                true,
+                () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+    }
+
+    private void addDock(MenuView menu) {
+        menu.addDockItem("home", Txt.s(R.string.ifl_ui_dock_home), true, menu::goHome);
+        menu.addDockItem("dm", Txt.s(R.string.ifl_ui_dock_dm), false,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_dm_history.class)));
+        menu.addDockItem("hidden", Txt.s(R.string.ifl_ui_dock_hidden), false,
+                () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        menu.addDockItem("about", Txt.s(R.string.ifl_ui_dock_about), false,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
+    }
+
     private void addPrivacy(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_privacy, Icons.of(this, R.string.ifl_section_privacy));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_core, R.string.ifl_ui_sub_privacy);
         s.toggle(Icons.of(this, R.string.ifl_ghost_tile_on), R.string.ifl_ui_ghost, R.string.ifl_ui_ghost_d, new MenuView.Toggle() {
             @Override public boolean get() { return GhostMode.isStoryGhost(); }
             @Override public void set(boolean on) { GhostMode.setStoryGhost(ifl_a_menu.this, on); }
@@ -109,6 +164,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addMessages(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_messages, Icons.of(this, R.string.ifl_section_messages));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_core, R.string.ifl_ui_sub_messages);
         s.action(Icons.of(this, R.string.ifl_hidden_title), R.string.ifl_hidden_title, R.string.ifl_hidden_settings_d,
                 () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
         s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
@@ -123,6 +179,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addDownloads(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_media, Icons.of(this, R.string.ifl_section_media));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_core, R.string.ifl_ui_sub_media);
         screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
         feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
         feature(s, Features.CONVERT_H264, R.string.ifl_ui_h264, R.string.ifl_ui_h264, R.string.ifl_ui_h264_d);
@@ -136,6 +193,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addReelsStories(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_reels, Icons.of(this, R.string.ifl_section_reels));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_exp, R.string.ifl_ui_sub_reels);
         feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
         feature(s, Features.MAX_VIDEO_QUALITY, R.string.ifl_autoplay_on, R.string.ifl_ui_quality, R.string.ifl_ui_quality_d);
         feature(s, Features.NO_AUTOPLAY, R.string.ifl_autoplay_on, R.string.ifl_ui_autoplay, R.string.ifl_ui_restart_d);
@@ -143,6 +201,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addHiding(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_hiding, Icons.of(this, R.string.ifl_section_hiding));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_exp, R.string.ifl_ui_sub_hiding);
         // feed / general
         feature(s, Features.HIDE_SUGGESTED_POSTS, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts_d);
         feature(s, Features.HIDE_COUNTS, R.string.ifl_ui_counts, R.string.ifl_ui_counts, R.string.ifl_ui_counts_d);
@@ -182,6 +241,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addAppearance(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_look, Icons.of(this, R.string.ifl_section_look));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_exp, R.string.ifl_ui_sub_look);
         fontRow = s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_ui_font, R.string.ifl_ui_font_d,
                 () -> pickFont(REQ_FONT));
         emojiRow = s.action(Icons.of(this, R.string.ifl_emoji_tile), R.string.ifl_ui_emoji, R.string.ifl_ui_font_d,
@@ -212,6 +272,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addTools(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_sys, R.string.ifl_ui_sub_tools);
         feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
         screen(s, R.string.ifl_diag_tile, R.string.ifl_diag_title, 0, ifl_a_diag.class);
         // activity logging is locked behind a code: turning it on asks for the code first, then
@@ -245,6 +306,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addGeneral(MenuView menu, PreferenceManager preferenceManager) {
         MenuView.Section s = menu.section(R.string.ifl_ui_general, Icons.of(this, R.string.ifl_ui_general));
+        menu.setSectionMeta(s, R.string.ifl_ui_grp_sys, R.string.ifl_ui_sub_general);
         s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
         link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);
@@ -375,6 +437,8 @@ public class ifl_a_menu extends AppCompatActivity {
         if (prefData) {
             recreate();
             preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
+        } else if (menu != null) {
+            menu.syncState();
         }
     }
 
