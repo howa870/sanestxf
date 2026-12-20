@@ -143,14 +143,17 @@ public final class MenuView extends ScrollView {
         title.setOnClickListener(v -> openUrl(venista.app.sec.Vt.g(0)));
         titleBox.addView(title);
 
-        if (version != null && !version.trim().isEmpty()) {
-            TextView ver = text(version.trim(), 12, 0xD9FFFFFF, false);
-            ver.setTextDirection(View.TEXT_DIRECTION_LTR);
-            ver.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            vlp.topMargin = dp(2);
-            titleBox.addView(ver, vlp);
+        if (version != null) {
+            String vt = version.trim();
+            if (!vt.isEmpty() && !vt.contains("_iflver_") && !vt.contains("_igver_")) {
+                TextView ver = text(vt, 12, 0xD9FFFFFF, false);
+                ver.setTextDirection(View.TEXT_DIRECTION_LTR);
+                ver.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                vlp.topMargin = dp(2);
+                titleBox.addView(ver, vlp);
+            }
         }
 
         top.addView(titleBox);
@@ -166,6 +169,7 @@ public final class MenuView extends ScrollView {
         TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 12, 0xEBFFFFFF, false);
         salawat.setTextDirection(View.TEXT_DIRECTION_RTL);
         salawat.setGravity(Gravity.CENTER);
+        salawat.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         salawat.setPadding(0, dp(10), 0, 0);
         content.addView(salawat);
 
@@ -235,6 +239,31 @@ public final class MenuView extends ScrollView {
         if (s == null) return;
         s.groupTitle = groupTitleRes == 0 ? null : Txt.s(groupTitleRes);
         s.subtitle = subtitleRes == 0 ? null : Txt.s(subtitleRes);
+    }
+
+    /** Direct string overload so labels never vanish when host resources lack new IDs. */
+    public void setSectionMeta(Section s, String groupTitle, String subtitle) {
+        if (s == null) return;
+        s.groupTitle = (groupTitle == null || groupTitle.isEmpty()) ? null : groupTitle;
+        s.subtitle = (subtitle == null || subtitle.isEmpty()) ? null : subtitle;
+    }
+
+    private static boolean isArabic() {
+        try {
+            return "ar".equals(Locale.getDefault().getLanguage());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String safeUiText(int res, String en, String ar) {
+        try {
+            if (TxtTable.has(res)) {
+                String v = Txt.s(res);
+                if (v != null && !v.isEmpty()) return v;
+            }
+        } catch (Throwable ignored) { }
+        return isArabic() ? ar : en;
     }
 
     /** Adds a live toggle tile to the 2x2 Quick Controls Bento Grid above the category groups. */
@@ -317,7 +346,7 @@ public final class MenuView extends ScrollView {
         wlp.topMargin = dp(16);
         wrap.setLayoutParams(wlp);
 
-        TextView label = text(Txt.s(R.string.ifl_ui_quick_controls), 11, subColor, true);
+        TextView label = text(safeUiText(R.string.ifl_ui_quick_controls, "QUICK CONTROLS", "التحكم السريع"), 11, subColor, true);
         label.setPadding(dp(6), 0, dp(6), dp(8));
         label.setLetterSpacing(0.04f);
         wrap.addView(label);
@@ -514,9 +543,9 @@ public final class MenuView extends ScrollView {
         dock.setPadding(dp(6), dp(6), dp(6), dp(6));
         dock.setElevation(dp(10));
 
-        GradientDrawable bg = rounded(dark ? 0xEB1C1C1E : 0xF0FFFFFF, 26);
+        GradientDrawable bg = rounded(dark ? 0xF21C1C1E : 0xF5FFFFFF, 26);
         bg.setStroke(Math.max(1, Math.round(0.7f * getResources().getDisplayMetrics().density)),
-                dark ? 0x2EFFFFFF : 0x18000000);
+                dark ? 0x33FFFFFF : 0x1A000000);
         dock.setBackground(bg);
 
         for (final DockItem item : dockItems) {
@@ -537,6 +566,7 @@ public final class MenuView extends ScrollView {
             TextView lbl = text(item.label, 10, fg, item.active);
             lbl.setSingleLine(true);
             lbl.setGravity(Gravity.CENTER);
+            lbl.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             llp.topMargin = dp(3);

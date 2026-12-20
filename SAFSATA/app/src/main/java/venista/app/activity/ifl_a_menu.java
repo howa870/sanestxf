@@ -96,9 +96,26 @@ public class ifl_a_menu extends AppCompatActivity {
         if (pf != null) pickFont("emoji".equals(pf) ? REQ_EMOJI : REQ_FONT);
     }
 
+    private String ui(int res, String en, String ar) {
+        try {
+            if (venista.app.ui.TxtTable.has(res)) {
+                String v = Txt.s(res);
+                if (v != null && !v.isEmpty()) return v;
+            }
+        } catch (Throwable ignored) { }
+        boolean arabic;
+        try {
+            arabic = "ar".equals(java.util.Locale.getDefault().getLanguage())
+                    || getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            arabic = true;
+        }
+        return arabic ? ar : en;
+    }
+
     private void addQuickControls(MenuView menu) {
-        String on = Txt.s(R.string.ifl_ui_on);
-        String off = Txt.s(R.string.ifl_ui_off);
+        String on = ui(R.string.ifl_ui_on, "On", "مفعّل");
+        String off = ui(R.string.ifl_ui_off, "Off", "متوقف");
         menu.addQuickToggle(
                 Icons.of(this, R.string.ifl_ghost_tile_on),
                 Icons.ofOff(this, R.string.ifl_ghost_tile_on),
@@ -139,18 +156,19 @@ public class ifl_a_menu extends AppCompatActivity {
     }
 
     private void addDock(MenuView menu) {
-        menu.addDockItem("home", Txt.s(R.string.ifl_ui_dock_home), true, menu::goHome);
-        menu.addDockItem("dm", Txt.s(R.string.ifl_ui_dock_dm), false,
+        menu.addDockItem("home", ui(R.string.ifl_ui_dock_home, "Home", "الرئيسية"), true, menu::goHome);
+        menu.addDockItem("dm", ui(R.string.ifl_ui_dock_dm, "Deleted", "المحذوفة"), false,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_dm_history.class)));
-        menu.addDockItem("hidden", Txt.s(R.string.ifl_ui_dock_hidden), false,
+        menu.addDockItem("hidden", ui(R.string.ifl_ui_dock_hidden, "Hidden", "المخفية"), false,
                 () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
-        menu.addDockItem("about", Txt.s(R.string.ifl_ui_dock_about), false,
+        menu.addDockItem("about", ui(R.string.ifl_ui_dock_about, "About", "حول"), false,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
     }
 
     private void addPrivacy(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_privacy, Icons.of(this, R.string.ifl_section_privacy));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_core, R.string.ifl_ui_sub_privacy);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
+                ui(R.string.ifl_ui_sub_privacy, "Ghost mode, seen & screenshots", "الشبح، المشاهدة ولقطات الشاشة"));
         s.toggle(Icons.of(this, R.string.ifl_ghost_tile_on), R.string.ifl_ui_ghost, R.string.ifl_ui_ghost_d, new MenuView.Toggle() {
             @Override public boolean get() { return GhostMode.isStoryGhost(); }
             @Override public void set(boolean on) { GhostMode.setStoryGhost(ifl_a_menu.this, on); }
@@ -164,7 +182,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addMessages(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_messages, Icons.of(this, R.string.ifl_section_messages));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_core, R.string.ifl_ui_sub_messages);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
+                ui(R.string.ifl_ui_sub_messages, "Hidden chats, deleted log & archive", "المحادثات المخفية، المحذوفة والأرشيف"));
         s.action(Icons.of(this, R.string.ifl_hidden_title), R.string.ifl_hidden_title, R.string.ifl_hidden_settings_d,
                 () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
         s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
@@ -179,7 +198,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addDownloads(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_media, Icons.of(this, R.string.ifl_section_media));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_core, R.string.ifl_ui_sub_media);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
+                ui(R.string.ifl_ui_sub_media, "Post downloads, voice & calls", "حفظ المنشورات، الصوت والمكالمات"));
         screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
         feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
         feature(s, Features.CONVERT_H264, R.string.ifl_ui_h264, R.string.ifl_ui_h264, R.string.ifl_ui_h264_d);
@@ -193,7 +213,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addReelsStories(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_reels, Icons.of(this, R.string.ifl_section_reels));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_exp, R.string.ifl_ui_sub_reels);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
+                ui(R.string.ifl_ui_sub_reels, "Story mentions, quality & autoplay", "الإشارات، الجودة والتشغيل التلقائي"));
         feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
         feature(s, Features.MAX_VIDEO_QUALITY, R.string.ifl_autoplay_on, R.string.ifl_ui_quality, R.string.ifl_ui_quality_d);
         feature(s, Features.NO_AUTOPLAY, R.string.ifl_autoplay_on, R.string.ifl_ui_autoplay, R.string.ifl_ui_restart_d);
@@ -201,7 +222,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addHiding(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_hiding, Icons.of(this, R.string.ifl_section_hiding));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_exp, R.string.ifl_ui_sub_hiding);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
+                ui(R.string.ifl_ui_sub_hiding, "Clean up feed, reels & tabs", "تنظيف الرئيسية والريلز والأزرار"));
         // feed / general
         feature(s, Features.HIDE_SUGGESTED_POSTS, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts_d);
         feature(s, Features.HIDE_COUNTS, R.string.ifl_ui_counts, R.string.ifl_ui_counts, R.string.ifl_ui_counts_d);
@@ -241,7 +263,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addAppearance(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_look, Icons.of(this, R.string.ifl_section_look));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_exp, R.string.ifl_ui_sub_look);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
+                ui(R.string.ifl_ui_sub_look, "Fonts, emojis & translation", "الخطوط، الإيموجي والترجمة"));
         fontRow = s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_ui_font, R.string.ifl_ui_font_d,
                 () -> pickFont(REQ_FONT));
         emojiRow = s.action(Icons.of(this, R.string.ifl_emoji_tile), R.string.ifl_ui_emoji, R.string.ifl_ui_font_d,
@@ -272,7 +295,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addTools(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_sys, R.string.ifl_ui_sub_tools);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_sys, "SYSTEM", "النظام والأدوات"),
+                ui(R.string.ifl_ui_sub_tools, "Diagnostics, tracing & usage", "التشخيص، السجلات والإحصائيات"));
         feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
         screen(s, R.string.ifl_diag_tile, R.string.ifl_diag_title, 0, ifl_a_diag.class);
         // activity logging is locked behind a code: turning it on asks for the code first, then
@@ -306,7 +330,8 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addGeneral(MenuView menu, PreferenceManager preferenceManager) {
         MenuView.Section s = menu.section(R.string.ifl_ui_general, Icons.of(this, R.string.ifl_ui_general));
-        menu.setSectionMeta(s, R.string.ifl_ui_grp_sys, R.string.ifl_ui_sub_general);
+        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_sys, "SYSTEM", "النظام والأدوات"),
+                ui(R.string.ifl_ui_sub_general, "About, updates, crashes & language", "حول، التحديثات، الأعطال واللغة"));
         s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
         link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);

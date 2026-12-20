@@ -563,6 +563,15 @@ public final class HiddenChatsUi {
             return;
         }
         try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                BiometricManager bm = a.getSystemService(BiometricManager.class);
+                int auth = BiometricManager.Authenticators.BIOMETRIC_WEAK
+                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+                if (bm == null || bm.canAuthenticate(auth) != BiometricManager.BIOMETRIC_SUCCESS) {
+                    promptCode(a, ok);
+                    return;
+                }
+            }
             BiometricPrompt.Builder b = new BiometricPrompt.Builder(a).setTitle(Txt.s(R.string.ifl_hidden_title));
             if (Build.VERSION.SDK_INT >= 30) {
                 b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -576,14 +585,42 @@ public final class HiddenChatsUi {
                 }
 
                 @Override public void onAuthenticationError(int code, CharSequence msg) {
-                    if (code != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED && code != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
-                        Toast.makeText(a, String.valueOf(msg), Toast.LENGTH_SHORT).show();
+                    if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                            || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                        return;
                     }
+                    promptCode(a, ok);
                 }
             });
         } catch (Throwable t) {
             Diag.fail("hidden.lock", t);
-            Toast.makeText(a, Txt.s(R.string.ifl_hidden_lock_failed), Toast.LENGTH_LONG).show();
+            promptCode(a, ok);
         }
+    }
+
+    /** Secure masked secret-code fallback when system biometrics are unavailable in the host app. */
+    private static void promptCode(Activity a, Runnable ok) {
+        boolean ar = "ar".equals(java.util.Locale.getDefault().getLanguage());
+        EditText e = new EditText(a);
+        e.setHint(HiddenChats.MASKED_CODE);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
+        FrameLayout box = new FrameLayout(a);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(e);
+        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(Txt.s(R.string.ifl_hidden_title))
+                .setMessage(ar ? "أدخل الرمز السري للمتابعة" : "Enter your secret code to continue")
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String input = e.getText().toString().trim();
+                    if (HiddenChats.matchesCode(a, input)) {
+                        ok.run();
+                    } else {
+                        Toast.makeText(a, ar ? "الرمز السري غير صحيح" : "Incorrect secret code", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 }
