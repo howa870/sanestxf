@@ -140,6 +140,10 @@ public final class Icons {
         return new Spec(glyph, a, b);
     }
 
+    private static Spec spec(String glyph, String a, String b, float strokeW) {
+        return new Spec(glyph, a, b, strokeW);
+    }
+
     /** Cohesive iOS 18 squircle palette matched to the approved design preview. */
     private static Map<String, Spec> table(Context c) {
         Map<String, Spec> m = new HashMap<>();
