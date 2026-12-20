@@ -47,7 +47,7 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
         try {
             if (f_url == null || f_url.length == 0 || !AdminUser.isHttpsUrl(f_url[0])) {
                 refusedInsecureUrl = true;
-                Log.w("Venista", "Refused non-HTTPS admin login request");
+                Log.w("SAFSATA", "Refused non-HTTPS admin login request");
                 return null;
             }
             URL url = new URL(f_url[0]);
@@ -67,7 +67,7 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
                 in.close();
                 venistaResponse = new AppResponse(response.toString());
             } else {
-                Log.v("Venista", "Request failed with code " + responseCode);
+                Log.v("SAFSATA", "Request failed with code " + responseCode);
                 venistaDialog.hide();
             }
         } catch (Exception e) {
@@ -79,7 +79,7 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
     @Override
     protected void onPostExecute(AppResponse venistaResponse) {
         if (venistaResponse != null) {
-            Log.v("Venista", venistaResponse.getStatus());
+            Log.v("SAFSATA", venistaResponse.getStatus());
             
             if (venistaResponse.getStatus().equals("SUCCESS")) {
                 AdminUser.login(activity, uname, pass);
@@ -107,7 +107,7 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
                 AppDialog.createSimpleAlertDialog(activity, "Error", "Authentication rejected, please check your credentials");
             }
         } else {
-            Log.v("Venista", "venistaResponse is null on postExcute");
+            Log.v("SAFSATA", "venistaResponse is null on postExcute");
             if (venistaDialog != null) {
                 venistaDialog.hide();
             }

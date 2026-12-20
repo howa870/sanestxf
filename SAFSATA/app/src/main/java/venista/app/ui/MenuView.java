@@ -3,7 +3,15 @@ package venista.app.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -140,7 +148,7 @@ public final class MenuView extends ScrollView {
         TextView title = text("SAFSATA", 22, Color.WHITE, true);
         title.setTypeface(tfMedium, Typeface.BOLD);
         title.setLetterSpacing(0.01f);
-        title.setOnClickListener(v -> openUrl(venista.app.sec.Vt.g(0)));
+        title.setOnClickListener(v -> openTelegram());
         titleBox.addView(title);
 
         if (version != null) {
@@ -483,7 +491,303 @@ public final class MenuView extends ScrollView {
             currentCard.addView(buildLandingEntry(s));
             indexInGroup++;
         }
+        container.addView(buildTelegramCard());
+        container.addView(buildInstagramCard());
         return container;
+    }
+
+    /** Opens @llllllz0 directly in Telegram when installed, otherwise falls back to Vt.g(0). */
+    private void openTelegram() {
+        try {
+            Intent tg = new Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=llllllz0"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (tg.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(tg);
+                return;
+            }
+        } catch (Throwable ignored) { }
+        openUrl(venista.app.sec.Vt.g(0));
+    }
+
+    /** Styled Telegram channel card matching SAFSATA's dark UI, blue accents, and SF-style font. */
+    private View buildTelegramCard() {
+        boolean ar = isArabic()
+                || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        int[] gradColors = dark ? new int[]{0xFF0E1D31, 0xFF0A1424} : new int[]{0xFFEBF5FF, 0xFFDCEEFF};
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, gradColors);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(Math.max(1, Math.round(0.9f * getResources().getDisplayMetrics().density)),
+                dark ? 0x552AABEE : 0x440088CC);
+        card.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(dark ? 0x262AABEE : 0x1A0088CC), bg, rounded(Color.WHITE, 20)));
+        card.setClipToOutline(true);
+        attachPressScale(card);
+
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        final ImageView icon = new ImageView(getContext());
+        icon.setImageDrawable(telegramBadgeIcon());
+        top.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout meta = new LinearLayout(getContext());
+        meta.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        mlp.setMarginStart(dp(13));
+        meta.setLayoutParams(mlp);
+
+        TextView title = text(
+                ar ? "قناة Telegram الرسمية" : "Official Telegram Channel",
+                15, dark ? Color.WHITE : 0xFF0B192C, true);
+        title.setTypeface(tfMedium, Typeface.BOLD);
+        meta.addView(title);
+
+        TextView handle = text("@llllllz0", 12, dark ? 0xFF58C4FF : 0xFF0077B6, false);
+        handle.setTextDirection(View.TEXT_DIRECTION_LTR);
+        handle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = dp(2);
+        meta.addView(handle, hlp);
+
+        top.addView(meta);
+        card.addView(top);
+
+        TextView desc = text(
+                ar ? "تابع آخر التحديثات والإصدارات الجديدة مباشرة" : "Follow the latest updates and releases directly",
+                12, dark ? 0xFFB8CDE0 : 0xFF425B76, false);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = dp(10);
+        card.addView(desc, dlp);
+
+        TextView btn = text(
+                ar ? "انضم إلى قناتنا على Telegram" : "Join our Telegram Channel",
+                14, Color.WHITE, true);
+        btn.setTypeface(tfMedium, Typeface.BOLD);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable btnBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF2AABEE, 0xFF007AFF});
+        btnBg.setCornerRadius(dp(14));
+        btn.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x33FFFFFF), btnBg, rounded(Color.WHITE, 14)));
+        attachPressScale(btn);
+        btn.setOnClickListener(v -> { Icons.pop(icon); openTelegram(); });
+
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(14);
+        card.addView(btn, blp);
+
+        card.setOnClickListener(v -> { Icons.pop(icon); openTelegram(); });
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(18);
+        card.setLayoutParams(clp);
+        return card;
+    }
+
+    /** Opens @_eufx inside the host app when possible, else falls back to full Vt.g(1) URL. */
+    private void openInstagram() {
+        String url = venista.app.sec.Vt.g(1); // https://www.instagram.com/_eufx?jplx=YTB5NXE2bGppMmQ=
+        String pkg = getContext().getPackageName();
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .setPackage(pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            return;
+        } catch (Throwable ignored) { }
+        try {
+            String path = url;
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            String user = path.substring(path.lastIndexOf('/') + 1);
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("instagram://user?username=" + user))
+                    .setPackage(pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            return;
+        } catch (Throwable ignored) { }
+        openUrl(url);
+    }
+
+    /** Styled Instagram card matching buildTelegramCard() dimensions, spacing, radius, and font. */
+    private View buildInstagramCard() {
+        boolean ar = isArabic()
+                || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        int[] gradColors = dark ? new int[]{0xFF231326, 0xFF140D1B} : new int[]{0xFFFFF1F6, 0xFFF7E9FF};
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, gradColors);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(Math.max(1, Math.round(0.9f * getResources().getDisplayMetrics().density)),
+                dark ? 0x55DD2A7B : 0x44C13584);
+        card.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(dark ? 0x26DD2A7B : 0x1AC13584), bg, rounded(Color.WHITE, 20)));
+        card.setClipToOutline(true);
+        attachPressScale(card);
+
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        final ImageView icon = new ImageView(getContext());
+        icon.setImageDrawable(instagramBadgeIcon());
+        top.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout meta = new LinearLayout(getContext());
+        meta.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        mlp.setMarginStart(dp(13));
+        meta.setLayoutParams(mlp);
+
+        TextView title = text("Instagram", 15, dark ? Color.WHITE : 0xFF2B1126, true);
+        title.setTypeface(tfMedium, Typeface.BOLD);
+        meta.addView(title);
+
+        TextView handle = text("@_eufx", 12, dark ? 0xFFFF8BB3 : 0xFFB02266, false);
+        handle.setTextDirection(View.TEXT_DIRECTION_LTR);
+        handle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = dp(2);
+        meta.addView(handle, hlp);
+
+        top.addView(meta);
+        card.addView(top);
+
+        TextView desc = text(
+                ar ? "تواصل وتابع حسابنا الرسمي على Instagram" : "Follow our official Instagram account",
+                12, dark ? 0xFFD9C0CE : 0xFF6B4157, false);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = dp(10);
+        card.addView(desc, dlp);
+
+        TextView btn = text(
+                ar ? "تابعنا على Instagram" : "Follow on Instagram",
+                14, Color.WHITE, true);
+        btn.setTypeface(tfMedium, Typeface.BOLD);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable btnBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFF58529, 0xFFDD2A7B, 0xFF8134AF});
+        btnBg.setCornerRadius(dp(14));
+        btn.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x33FFFFFF), btnBg, rounded(Color.WHITE, 14)));
+        attachPressScale(btn);
+        btn.setOnClickListener(v -> { Icons.pop(icon); openInstagram(); });
+
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(14);
+        card.addView(btn, blp);
+
+        card.setOnClickListener(v -> { Icons.pop(icon); openInstagram(); });
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(12);
+        card.setLayoutParams(clp);
+        return card;
+    }
+
+    private static Drawable instagramBadgeIcon() {
+        return new Drawable() {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            {
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setColor(Color.WHITE);
+                dot.setColor(Color.WHITE);
+            }
+            @Override public void draw(Canvas c) {
+                int w = getBounds().width(), h = getBounds().height();
+                float s = Math.min(w, h);
+                android.graphics.RadialGradient g = new android.graphics.RadialGradient(
+                        w * 0.30f, h * 0.82f, s * 0.95f,
+                        new int[]{0xFFFEDA77, 0xFFF58529, 0xFFDD2A7B, 0xFF8134AF, 0xFF515BD4},
+                        new float[]{0f, 0.25f, 0.50f, 0.75f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP);
+                p.setShader(g);
+                c.drawRoundRect(new RectF(w * 0.04f, h * 0.04f, w * 0.96f, h * 0.96f),
+                        s * 0.28f, s * 0.28f, p);
+                stroke.setStrokeWidth(s * 0.075f);
+                c.drawRoundRect(new RectF(w * 0.25f, h * 0.25f, w * 0.75f, h * 0.75f),
+                        s * 0.16f, s * 0.16f, stroke);
+                c.drawCircle(w / 2f, h / 2f, s * 0.145f, stroke);
+                c.drawCircle(w * 0.70f, h * 0.30f, s * 0.045f, dot);
+            }
+            @Override public void setAlpha(int a) { }
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) { }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    /** Crisp circular Telegram paper-plane icon with blue gradient and subtle sheen. */
+    private static Drawable telegramBadgeIcon() {
+        return new Drawable() {
+            private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint fg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path plane = new Path();
+            private final Path wing = new Path();
+            private float lastSize = -1f;
+
+            {
+                fg.setColor(Color.WHITE);
+                shadow.setColor(0x30000000);
+            }
+
+            @Override public void draw(Canvas c) {
+                int w = getBounds().width(), h = getBounds().height();
+                float s = Math.min(w, h), cx = w / 2f, cy = h / 2f, r = s / 2f;
+                if (s <= 0) return;
+                if (s != lastSize) {
+                    lastSize = s;
+                    bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF37BBFE, 0xFF0088CC, Shader.TileMode.CLAMP));
+                    sheen.setShader(new LinearGradient(0, 0, 0, h * 0.55f,
+                            new int[]{0x40FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+                    plane.reset();
+                    float R = s * 0.77f, T = s * 0.30f;
+                    plane.moveTo(R, T);
+                    plane.lineTo(s * 0.21f, s * 0.52f);
+                    plane.lineTo(s * 0.39f, s * 0.59f);
+                    plane.lineTo(s * 0.41f, s * 0.74f);
+                    plane.lineTo(s * 0.50f, s * 0.65f);
+                    plane.lineTo(s * 0.66f, s * 0.76f);
+                    plane.close();
+                    wing.reset();
+                    wing.moveTo(R, T);
+                    wing.lineTo(s * 0.39f, s * 0.59f);
+                    wing.lineTo(s * 0.50f, s * 0.65f);
+                    wing.close();
+                }
+                c.drawCircle(cx, cy, r, bg);
+                c.drawCircle(cx, cy, r, sheen);
+                c.drawPath(plane, fg);
+                c.drawPath(wing, shadow);
+            }
+
+            @Override public void setAlpha(int a) { bg.setAlpha(a); sheen.setAlpha(a); fg.setAlpha(a); shadow.setAlpha(a); }
+            @Override public void setColorFilter(ColorFilter cf) { fg.setColorFilter(cf); }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
     }
 
     private View buildLandingEntry(final Section s) {

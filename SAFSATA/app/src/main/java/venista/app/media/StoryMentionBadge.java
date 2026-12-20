@@ -175,7 +175,7 @@ public final class StoryMentionBadge {
                 bg.setStroke(dp(1), 0x99FFFFFF);
                 badge.setBackground(bg);
                 badge.setOnClickListener(v -> {
-                    venista.app.trace.Trace.event("ACT", "Venista button: story mentions (" + names.size() + ")");
+                    venista.app.trace.Trace.event("ACT", "SAFSATA button: story mentions (" + names.size() + ")");
                     if (names.isEmpty()) MediaGrab.toast(a, venista.app.R.string.ifl_story_no_mentions);
                     else StoryTools.showNames(a, names);
                 });
@@ -226,7 +226,7 @@ public final class StoryMentionBadge {
                 save.setElevation(dp(3));
                 save.setContentDescription(venista.app.ui.Txt.s(venista.app.R.string.ifl_story_save));
                 save.setOnClickListener(v -> {
-                    venista.app.trace.Trace.event("ACT", "Venista button: story/highlight download");
+                    venista.app.trace.Trace.event("ACT", "SAFSATA button: story/highlight download");
                     View dv = a.getWindow().getDecorView();
                     int mc = a.getResources().getIdentifier("reel_viewer_media_container", "id", a.getPackageName());
                     int ml = a.getResources().getIdentifier("reel_viewer_media_layout", "id", a.getPackageName());

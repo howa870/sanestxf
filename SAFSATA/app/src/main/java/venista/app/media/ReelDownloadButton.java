@@ -81,7 +81,7 @@ public final class ReelDownloadButton {
                     button.setLayerType(View.LAYER_TYPE_SOFTWARE, null); // for the icon's shadow
                     button.setContentDescription(venista.app.ui.Txt.s(venista.app.R.string.ifl_reel_save));
                     button.setOnClickListener(v -> {
-                        Trace.event("ACT", "Venista button: reel download (Arabic side)");
+                        Trace.event("ACT", "SAFSATA button: reel download (Arabic side)");
                         MediaGrab.chooseVideo(a, "CLIPS");
                     });
                     decor.addView(button, new FrameLayout.LayoutParams(size, size));

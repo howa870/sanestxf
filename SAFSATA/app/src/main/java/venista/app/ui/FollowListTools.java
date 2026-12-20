@@ -87,7 +87,7 @@ public final class FollowListTools {
                     pill.setBackground(bg);
                     pill.setElevation(InfoSheet.dp(a, 6));
                     pill.setOnClickListener(v -> {
-                        Trace.event("ACT", "Venista button: follow list hidden info");
+                        Trace.event("ACT", "SAFSATA button: follow list hidden info");
                         show(a, names(decor));
                     });
                     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,

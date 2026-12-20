@@ -192,8 +192,8 @@ export default function App() {
             {/* Quiet honest footer note */}
             <p className="text-xs leading-relaxed text-zinc-500">
               {isAr
-                ? 'هذه التعديلات معروضة في المعاينة الحية حالياً لتراجعها أولاً (لم يُلمس مجلد SAFSATA/ بعد). إذا أعجبك الترتيب والأيقونات، وافق لأطبقها داخل ملفات المشروع الفعلية.'
-                : 'These layout and icon upgrades are shown in the live preview first for your review (SAFSATA/ has not been modified yet). Once approved, I can apply them to the actual Android files.'}
+                ? 'تم تطبيق هوية SAFSATA وروابط Telegram (@llllllz0) وInstagram (@_eufx) في كل من المعاينة الحية وملفات المشروع الفعلية داخل SAFSATA/.'
+                : 'The SAFSATA rebrand, Telegram (@llllllz0), and Instagram (@_eufx) cards are applied in both the live preview and the actual SAFSATA/ Android project files.'}
             </p>
           </div>
 

@@ -114,17 +114,17 @@ public final class DmMedia {
             Uri col = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : audio ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                     : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
             ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, "Venista_deleted_" + name);
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, "SAFSATA_deleted_" + name);
             v.put(MediaStore.MediaColumns.MIME_TYPE, video ? "video/mp4" : audio ? "audio/mp4" : ext.equals("webp") ? "image/webp" : ext.equals("heic") ? "image/heic" : "image/jpeg");
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, root + "/Venista/Deleted");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, root + "/SAFSATA/Deleted");
             Uri uri = c.getContentResolver().insert(col, v);
             try (OutputStream o = c.getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(f)) {
                 byte[] buf = new byte[65536];
                 int n;
                 while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
             }
-            Trace.step("dm.media", "deleted message's media saved to " + root + "/Venista/Deleted");
-            return root + "/Venista/Deleted/Venista_deleted_" + name;
+            Trace.step("dm.media", "deleted message's media saved to " + root + "/SAFSATA/Deleted");
+            return root + "/SAFSATA/Deleted/SAFSATA_deleted_" + name;
         } catch (Throwable t) {
             Trace.step("dm.media", "saving deleted media failed: " + t);
             return null;

@@ -30,7 +30,7 @@ public class AppCrashHandler implements Thread.UncaughtExceptionHandler {
         String exported = CrashExporter.export(mContext, t, e);
         try {
             Toast.makeText(mContext,
-                    exported != null ? "Venista crashed. Log saved to " + exported : "Venista crashed, crash log saved.",
+                    exported != null ? "SAFSATA crashed. Log saved to " + exported : "SAFSATA crashed, crash log saved.",
                     Toast.LENGTH_LONG).show();
         } catch (Throwable ignored) {
             // The crashing thread may have no Looper; the log is already written.

@@ -38,11 +38,8 @@ public class ifl_a_about extends Activity {
         setContentView(sv);
 
         col.addView(hero());
-
-        LinearLayout links = card(col, Txt.s(R.string.ifl_about_find));
-        links.addView(linkRow(telegramIcon(), "Telegram", "@Venista", v -> openExternal(venista.app.sec.Vt.g(0))));
-        links.addView(divider());
-        links.addView(linkRow(instaIcon(), "Instagram", "@ni_7u", v -> openInstagram()));
+        col.addView(telegramCard());
+        col.addView(instagramCard());
 
         TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 16, 0xFFC4B5FD, true);
         salawat.setGravity(Gravity.CENTER);
@@ -74,7 +71,7 @@ public class ifl_a_about extends Activity {
         lp.bottomMargin = dp(12);
         content.addView(logo, lp);
 
-        TextView name = text("Venista", 34, Color.WHITE, true);
+        TextView name = text("SAFSATA", 34, Color.WHITE, true);
         name.setGravity(Gravity.CENTER);
         content.addView(name);
 
@@ -115,24 +112,232 @@ public class ifl_a_about extends Activity {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) { }
     }
 
-    /** Opens the Instagram profile inside this same app, not a web browser. */
+    /** Opens the Telegram channel directly in Telegram when installed, else via Vt.g(0). */
+    private void openTelegram() {
+        try {
+            Intent tg = new Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=llllllz0"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (tg.resolveActivity(getPackageManager()) != null) {
+                startActivity(tg);
+                return;
+            }
+        } catch (Throwable ignored) { }
+        openExternal(venista.app.sec.Vt.g(0));
+    }
+
+    /** SAFSATA-styled dark blue Telegram channel card with crisp icon and Join button. */
+    private View telegramCard() {
+        boolean ar;
+        try {
+            ar = "ar".equals(java.util.Locale.getDefault().getLanguage())
+                    || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            ar = true;
+        }
+
+        Typeface reg = Typeface.create("sans-serif", Typeface.NORMAL);
+        Typeface med = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        try {
+            Typeface mr = venista.app.font.FontManager.map(reg);
+            if (mr != null) reg = mr;
+        } catch (Throwable ignored) { }
+        try {
+            Typeface mm = venista.app.font.FontManager.map(med);
+            if (mm != null) med = mm;
+        } catch (Throwable ignored) { }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF0E1D31, 0xFF0A1424});
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(Math.max(1, dp(1)), 0x552AABEE);
+        card.setBackground(bg);
+        card.setClipToOutline(true);
+        card.setOnClickListener(v -> openTelegram());
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(telegramIcon());
+        top.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout meta = new LinearLayout(this);
+        meta.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        mlp.setMarginStart(dp(13));
+        meta.setLayoutParams(mlp);
+
+        TextView title = text(ar ? "قناة Telegram الرسمية" : "Official Telegram Channel", 16, Color.WHITE, true);
+        title.setTypeface(med, Typeface.BOLD);
+        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        meta.addView(title);
+
+        TextView handle = text("@llllllz0", 12.5f, 0xFF58C4FF, false);
+        handle.setTypeface(reg);
+        handle.setTextDirection(View.TEXT_DIRECTION_LTR);
+        handle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-2, -2);
+        hlp.topMargin = dp(2);
+        meta.addView(handle, hlp);
+
+        top.addView(meta);
+        card.addView(top);
+
+        TextView desc = text(
+                ar ? "تابع آخر التحديثات والإصدارات الجديدة مباشرة" : "Follow the latest updates and releases directly",
+                12.5f, 0xFFB8CDE0, false);
+        desc.setTypeface(reg);
+        desc.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+        dlp.topMargin = dp(10);
+        card.addView(desc, dlp);
+
+        TextView btn = text(
+                ar ? "انضم إلى قناتنا على Telegram" : "Join our Telegram Channel",
+                14, Color.WHITE, true);
+        btn.setTypeface(med, Typeface.BOLD);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable btnBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF2AABEE, 0xFF007AFF});
+        btnBg.setCornerRadius(dp(14));
+        btn.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF), btnBg, btnBg));
+        btn.setOnClickListener(v -> openTelegram());
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = dp(14);
+        card.addView(btn, blp);
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = dp(16);
+        card.setLayoutParams(clp);
+        return card;
+    }
+
+    /** SAFSATA-styled dark Instagram card matching telegramCard() dimensions, radius, and SF-style font. */
+    private View instagramCard() {
+        boolean ar;
+        try {
+            ar = "ar".equals(java.util.Locale.getDefault().getLanguage())
+                    || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            ar = true;
+        }
+
+        Typeface reg = Typeface.create("sans-serif", Typeface.NORMAL);
+        Typeface med = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        try {
+            Typeface mr = venista.app.font.FontManager.map(reg);
+            if (mr != null) reg = mr;
+        } catch (Throwable ignored) { }
+        try {
+            Typeface mm = venista.app.font.FontManager.map(med);
+            if (mm != null) med = mm;
+        } catch (Throwable ignored) { }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF231326, 0xFF140D1B});
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(Math.max(1, dp(1)), 0x55DD2A7B);
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x26DD2A7B), bg, bg));
+        card.setClipToOutline(true);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> openInstagram());
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(instaIcon());
+        top.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout meta = new LinearLayout(this);
+        meta.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        mlp.setMarginStart(dp(13));
+        meta.setLayoutParams(mlp);
+
+        TextView title = text("Instagram", 16, Color.WHITE, true);
+        title.setTypeface(med, Typeface.BOLD);
+        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        meta.addView(title);
+
+        TextView handle = text("@_eufx", 12.5f, 0xFFFF8BB3, false);
+        handle.setTypeface(reg);
+        handle.setTextDirection(View.TEXT_DIRECTION_LTR);
+        handle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-2, -2);
+        hlp.topMargin = dp(2);
+        meta.addView(handle, hlp);
+
+        top.addView(meta);
+        card.addView(top);
+
+        TextView desc = text(
+                ar ? "تواصل وتابع حسابنا الرسمي على Instagram" : "Follow our official Instagram account",
+                12.5f, 0xFFD9C0CE, false);
+        desc.setTypeface(reg);
+        desc.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+        dlp.topMargin = dp(10);
+        card.addView(desc, dlp);
+
+        TextView btn = text(
+                ar ? "تابعنا على Instagram" : "Follow on Instagram",
+                14, Color.WHITE, true);
+        btn.setTypeface(med, Typeface.BOLD);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable btnBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFF58529, 0xFFDD2A7B, 0xFF8134AF});
+        btnBg.setCornerRadius(dp(14));
+        btn.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF), btnBg, btnBg));
+        btn.setOnClickListener(v -> openInstagram());
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.topMargin = dp(14);
+        card.addView(btn, blp);
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = dp(16);
+        card.setLayoutParams(clp);
+        return card;
+    }
+
+    /** Opens the Instagram profile directly via Vt.g(1) (strips query only for username fallback). */
     private void openInstagram() {
-        String url = venista.app.sec.Vt.g(1); // https://instagram.com/ni_7u
+        String url = venista.app.sec.Vt.g(1); // https://www.instagram.com/_eufx?jplx=YTB5NXE2bGppMmQ=
         String pkg = getPackageName();
-        // 1) hand the profile URL to this very app so it opens in-app
+        // 1) hand the full profile URL to this very app so it opens in-app
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
             return;
         } catch (Throwable ignored) { }
-        // 2) Instagram's own deep link, still inside this app
+        // 2) Instagram's own deep link, still inside this app (username without query string)
         try {
-            String user = url.substring(url.lastIndexOf('/') + 1);
+            String path = url;
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            String user = path.substring(path.lastIndexOf('/') + 1);
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("instagram://user?username=" + user)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
             return;
         } catch (Throwable ignored) { }
-        // 3) last resort
+        // 3) last resort: full URL externally
         openExternal(url);
     }
 

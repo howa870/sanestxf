@@ -20,8 +20,12 @@ import { useMemo, useState } from 'react';
 import {
   DEMO_CHATS,
   DEMO_DM_ENTRIES,
+  INSTAGRAM_HANDLE,
+  INSTAGRAM_URL,
   SAFSATA_SECTIONS,
   SECTION_GROUPS,
+  TELEGRAM_HANDLE,
+  TELEGRAM_URL,
   UI_COPY,
   type IconKey,
   type PreviewLang,
@@ -244,9 +248,14 @@ export function PhonePreview({ theme, lang, screen, onScreenChange }: PhonePrevi
                     </svg>
                   </div>
                   <div className="min-w-0 flex-1 text-start">
-                    <div className="text-[22px] font-bold leading-none tracking-[-0.02em]">
+                    <a
+                      href={TELEGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-[22px] font-bold leading-none tracking-[-0.02em] text-white hover:opacity-90"
+                    >
                       SAFSATA
-                    </div>
+                    </a>
                     <div className="mt-1.5 text-[11.5px] font-medium text-white/80">
                       <span dir="ltr">{copy.versionText}</span>
                     </div>
@@ -458,6 +467,119 @@ export function PhonePreview({ theme, lang, screen, onScreenChange }: PhonePrevi
                       </div>
                     );
                   })}
+
+                  {/* Official Telegram Channel Card */}
+                  <div
+                    className="mt-4 rounded-[22px] p-3.5"
+                    style={{
+                      background: isDark
+                        ? 'linear-gradient(145deg, #0D1E33 0%, #0A2540 58%, #0E3459 100%)'
+                        : 'linear-gradient(145deg, #E8F4FD 0%, #DCEEFF 100%)',
+                      border: isDark
+                        ? '1px solid rgba(56,189,248,0.28)'
+                        : '1px solid rgba(0,136,204,0.24)',
+                      boxShadow: isDark
+                        ? 'inset 0 1px 0 rgba(255,255,255,0.08), 0 10px 24px -14px rgba(14,165,233,0.45)'
+                        : '0 6px 18px -12px rgba(0,136,204,0.35)',
+                    }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#37BBFE] to-[#007DBB] text-white shadow-[0_4px_12px_-3px_rgba(0,136,204,0.65)]">
+                        <Send size={19} strokeWidth={2.2} />
+                      </div>
+                      <div className="min-w-0 flex-1 text-start">
+                        <div
+                          className="truncate text-[14.5px] font-bold leading-tight"
+                          style={{ color: isDark ? '#FFFFFF' : '#0B2545' }}
+                        >
+                          {copy.tgTitle}
+                        </div>
+                        <div
+                          className="mt-0.5 text-[12px] font-medium"
+                          style={{ color: isDark ? '#58C4FF' : '#0077B6' }}
+                          dir="ltr"
+                        >
+                          {TELEGRAM_HANDLE}
+                        </div>
+                      </div>
+                    </div>
+                    <a
+                      href={TELEGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tap-scale mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] px-3.5 py-2.5 text-[13px] font-bold text-white transition-opacity hover:opacity-95"
+                      style={{
+                        background: 'linear-gradient(90deg, #0088CC 0%, #2AABEE 100%)',
+                        boxShadow: '0 6px 14px -6px rgba(42,171,238,0.6)',
+                      }}
+                    >
+                      <Send size={14} strokeWidth={2.3} />
+                      <span>{copy.tgJoin}</span>
+                    </a>
+                  </div>
+
+                  {/* Official Instagram Card (unified with Telegram card) */}
+                  <a
+                    href={INSTAGRAM_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tap-scale mt-3 block rounded-[22px] p-3.5 transition-opacity hover:opacity-95"
+                    style={{
+                      background: isDark
+                        ? 'linear-gradient(145deg, #231326 0%, #1B1022 58%, #140D1B 100%)'
+                        : 'linear-gradient(145deg, #FFF1F6 0%, #F7E9FF 100%)',
+                      border: isDark
+                        ? '1px solid rgba(221,42,123,0.34)'
+                        : '1px solid rgba(193,53,132,0.24)',
+                      boxShadow: isDark
+                        ? 'inset 0 1px 0 rgba(255,255,255,0.08), 0 10px 24px -14px rgba(221,42,123,0.45)'
+                        : '0 6px 18px -12px rgba(193,53,132,0.3)',
+                    }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] text-white shadow-[0_4px_12px_-3px_rgba(221,42,123,0.65)]"
+                        style={{
+                          background: 'radial-gradient(circle at 30% 107%, #feda77 0%, #f58529 25%, #dd2a7b 50%, #8134af 75%, #515bd4 100%)',
+                        }}
+                      >
+                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                          <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+                          <circle cx="12" cy="12" r="3.8" />
+                          <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
+                        </svg>
+                      </div>
+                      <div className="min-w-0 flex-1 text-start">
+                        <div
+                          className="truncate text-[14.5px] font-bold leading-tight"
+                          style={{ color: isDark ? '#FFFFFF' : '#2B1126' }}
+                        >
+                          {copy.igTitle}
+                        </div>
+                        <div
+                          className="mt-0.5 text-[12px] font-medium"
+                          style={{ color: isDark ? '#FF8BB3' : '#B02266' }}
+                          dir="ltr"
+                        >
+                          {INSTAGRAM_HANDLE}
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className="mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] px-3.5 py-2.5 text-[13px] font-bold text-white"
+                      style={{
+                        background: 'linear-gradient(90deg, #F58529 0%, #DD2A7B 52%, #8134AF 100%)',
+                        boxShadow: '0 6px 14px -6px rgba(221,42,123,0.6)',
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                        <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+                        <circle cx="12" cy="12" r="3.8" />
+                        <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
+                      </svg>
+                      <span>{copy.igJoin}</span>
+                    </div>
+                  </a>
                 </div>
               )}
 
@@ -860,48 +982,126 @@ export function PhonePreview({ theme, lang, screen, onScreenChange }: PhonePrevi
                     />
                   </svg>
                 </div>
-                <div className="text-[28px] font-bold leading-tight tracking-[-0.02em]">Venista</div>
+                <div className="text-[28px] font-bold leading-tight tracking-[-0.02em]">SAFSATA</div>
                 <div className="mt-1 text-[13.5px] text-white/85">{copy.aboutTagline}</div>
               </div>
 
-              <div className="mt-4 px-1.5 text-[11.5px] font-semibold tracking-wide" style={{ color: palette.sub }}>
-                {copy.aboutFind}
-              </div>
               <div
-                className="mt-1.5 overflow-hidden rounded-[20px]"
-                style={{ backgroundColor: cardBg, border: `0.7px solid ${cardBorder}` }}
+                className="mt-4 rounded-[22px] p-4"
+                style={{
+                  background: isDark
+                    ? 'linear-gradient(145deg, #0D1E33 0%, #0A2540 58%, #0E3459 100%)'
+                    : 'linear-gradient(145deg, #E8F4FD 0%, #DCEEFF 100%)',
+                  border: isDark
+                    ? '1px solid rgba(56,189,248,0.32)'
+                    : '1px solid rgba(0,136,204,0.24)',
+                  boxShadow: isDark
+                    ? 'inset 0 1px 0 rgba(255,255,255,0.08), 0 12px 26px -14px rgba(14,165,233,0.48)'
+                    : '0 6px 18px -12px rgba(0,136,204,0.35)',
+                }}
               >
-                <div className="flex items-center gap-3.5 px-3.5 py-3">
-                  <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-b from-[#37BBFE] to-[#007DBB] text-white shadow-[0_4px_10px_-3px_rgba(0,125,187,0.6)]">
-                    <Send size={18} strokeWidth={2.2} />
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#37BBFE] to-[#007DBB] text-white shadow-[0_6px_14px_-4px_rgba(0,136,204,0.7)]">
+                    <Send size={21} strokeWidth={2.2} />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[14.5px] font-semibold" style={{ color: palette.text }}>Telegram</div>
-                    <div className="text-[12px]" style={{ color: palette.sub }} dir="ltr">@Venista</div>
+                  <div className="min-w-0 flex-1 text-start">
+                    <div
+                      className="truncate text-[15.5px] font-bold leading-tight"
+                      style={{ color: isDark ? '#FFFFFF' : '#0B2545' }}
+                    >
+                      {copy.tgTitle}
+                    </div>
+                    <div
+                      className="mt-0.5 text-[12.5px] font-medium"
+                      style={{ color: isDark ? '#58C4FF' : '#0077B6' }}
+                      dir="ltr"
+                    >
+                      {TELEGRAM_HANDLE}
+                    </div>
                   </div>
-                  <ChevronIcon size={17} style={{ color: palette.sub }} />
                 </div>
-                <div className="h-[0.7px]" style={{ backgroundColor: subtleDivider, marginInlineStart: '66px' }} />
-                <div className="flex items-center gap-3.5 px-3.5 py-3">
+                <a
+                  href={TELEGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tap-scale mt-3.5 flex w-full items-center justify-center gap-2 rounded-[14px] px-4 py-2.5 text-[13.5px] font-bold text-white transition-opacity hover:opacity-95"
+                  style={{
+                    background: 'linear-gradient(90deg, #0088CC 0%, #2AABEE 100%)',
+                    boxShadow: '0 6px 16px -6px rgba(42,171,238,0.65)',
+                  }}
+                >
+                  <Send size={15} strokeWidth={2.3} />
+                  <span>{copy.tgJoin}</span>
+                </a>
+              </div>
+
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tap-scale mt-4 block rounded-[22px] p-4 transition-opacity hover:opacity-95"
+                style={{
+                  background: isDark
+                    ? 'linear-gradient(145deg, #231326 0%, #1B1022 58%, #140D1B 100%)'
+                    : 'linear-gradient(145deg, #FFF1F6 0%, #F7E9FF 100%)',
+                  border: isDark
+                    ? '1px solid rgba(221,42,123,0.34)'
+                    : '1px solid rgba(193,53,132,0.24)',
+                  boxShadow: isDark
+                    ? 'inset 0 1px 0 rgba(255,255,255,0.08), 0 12px 26px -14px rgba(221,42,123,0.48)'
+                    : '0 6px 18px -12px rgba(193,53,132,0.3)',
+                }}
+              >
+                <div className="flex items-center gap-3.5">
                   <div
-                    className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] text-white shadow-[0_4px_10px_-3px_rgba(221,42,123,0.6)]"
+                    className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-[14px] text-white shadow-[0_6px_14px_-4px_rgba(221,42,123,0.7)]"
                     style={{
                       background: 'radial-gradient(circle at 30% 107%, #feda77 0%, #f58529 25%, #dd2a7b 50%, #8134af 75%, #515bd4 100%)',
                     }}
                   >
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                      <rect x="4" y="4" width="16" height="16" rx="5" />
-                      <circle cx="12" cy="12" r="3.5" />
-                      <circle cx="17" cy="7" r="0.8" fill="currentColor" />
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                      <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+                      <circle cx="12" cy="12" r="3.8" />
+                      <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
                     </svg>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[14.5px] font-semibold" style={{ color: palette.text }}>Instagram</div>
-                    <div className="text-[12px]" style={{ color: palette.sub }} dir="ltr">@ni_7u</div>
+                  <div className="min-w-0 flex-1 text-start">
+                    <div
+                      className="truncate text-[15.5px] font-bold leading-tight"
+                      style={{ color: isDark ? '#FFFFFF' : '#2B1126' }}
+                    >
+                      {copy.igTitle}
+                    </div>
+                    <div
+                      className="mt-0.5 text-[12.5px] font-medium"
+                      style={{ color: isDark ? '#FF8BB3' : '#B02266' }}
+                      dir="ltr"
+                    >
+                      {INSTAGRAM_HANDLE}
+                    </div>
                   </div>
-                  <ChevronIcon size={17} style={{ color: palette.sub }} />
                 </div>
-              </div>
+                <div
+                  className="mt-2.5 text-start text-[12.5px]"
+                  style={{ color: isDark ? '#D9C0CE' : '#6B4157' }}
+                >
+                  {copy.igDesc}
+                </div>
+                <div
+                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-[14px] px-4 py-2.5 text-[13.5px] font-bold text-white"
+                  style={{
+                    background: 'linear-gradient(90deg, #F58529 0%, #DD2A7B 52%, #8134AF 100%)',
+                    boxShadow: '0 6px 16px -6px rgba(221,42,123,0.65)',
+                  }}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+                    <circle cx="12" cy="12" r="3.8" />
+                    <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
+                  </svg>
+                  <span>{copy.igJoin}</span>
+                </div>
+              </a>
 
               <div className="mt-6 text-center text-[15px] font-semibold text-[#A78BFA]" dir="rtl">
                 {copy.salawat}

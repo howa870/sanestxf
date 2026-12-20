@@ -76,7 +76,7 @@ public class DownloadUpdateTask extends AsyncTask<String, Integer, String> {
         if (downloadMethod) {
             notificationManager = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
             notificationBuilder = new Notification.Builder(activity, NotificationOtaManager.notification_channel_id)
-                    .setContentTitle("Venista Update")
+                    .setContentTitle("SAFSATA Update")
                     .setContentText("Waiting server connection..")
                     .setSmallIcon(android.R.drawable.stat_sys_download)
                     .setOnlyAlertOnce(true)

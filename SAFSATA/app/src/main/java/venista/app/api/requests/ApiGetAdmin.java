@@ -36,7 +36,7 @@ public class ApiGetAdmin extends AsyncTask<String, Void, AppResponse> {
         AppResponse venistaResponse = null;
         try {
             if (f_url == null || f_url.length == 0 || !venista.app.utils.AdminUser.isHttpsUrl(f_url[0])) {
-                Log.w("Venista", "Refused non-HTTPS admin GET request");
+                Log.w("SAFSATA", "Refused non-HTTPS admin GET request");
                 return null;
             }
             URL url = new URL(f_url[0]);
@@ -59,7 +59,7 @@ public class ApiGetAdmin extends AsyncTask<String, Void, AppResponse> {
                 in.close();
                 venistaResponse = new AppResponse(response.toString());
             } else {
-                Log.v("Venista", "Request failed with code " + responseCode);
+                Log.v("SAFSATA", "Request failed with code " + responseCode);
             }
         } catch (Exception e) {
             e.printStackTrace();

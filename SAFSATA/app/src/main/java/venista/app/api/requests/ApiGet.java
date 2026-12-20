@@ -52,7 +52,7 @@ public class ApiGet extends AsyncTask<String, Void, AppResponse> {
                 in.close();
                 venistaResponse = new AppResponse(response.toString());
             } else {
-                Log.v("Venista", "Request failed with code " + responseCode);
+                Log.v("SAFSATA", "Request failed with code " + responseCode);
             }
         } catch (Exception e) {
             e.printStackTrace();

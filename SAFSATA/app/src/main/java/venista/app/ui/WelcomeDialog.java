@@ -34,7 +34,7 @@ import venista.app.diag.Diag;
 public final class WelcomeDialog {
     private static final String PREFS = "ifl_welcome";
     private static final String KEY = "shown";
-    private static final String CHANNEL = "Venista";
+    private static final String CHANNEL = "llllllz0";
 
     private WelcomeDialog() {}
 

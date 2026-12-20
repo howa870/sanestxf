@@ -125,6 +125,11 @@ export const UI_COPY = {
     hiddenEmpty: 'لا توجد محادثات مخفية',
     aboutFind: 'تابعنا',
     aboutTagline: 'شيء مرتب، من الإبداع.',
+    tgTitle: 'قناة Telegram الرسمية',
+    tgJoin: 'انضم إلى قناتنا على Telegram',
+    igTitle: 'Instagram',
+    igDesc: 'تواصل وتابع حسابنا الرسمي على Instagram',
+    igJoin: 'تابعنا على Instagram',
     compTitle: 'نظام الأزرار والمكونات',
     compButtons: 'الأزرار الرئيسية والثانوية',
     compPrimaryBtn: 'تطبيق الإعدادات',
@@ -172,6 +177,11 @@ export const UI_COPY = {
     hiddenEmpty: 'No hidden chats',
     aboutFind: 'Find us',
     aboutTagline: 'Something tidy, from creativity.',
+    tgTitle: 'Official Telegram Channel',
+    tgJoin: 'Join our Telegram Channel',
+    igTitle: 'Instagram',
+    igDesc: 'Follow our official Instagram account',
+    igJoin: 'Follow on Instagram',
     compTitle: 'Buttons & Components',
     compButtons: 'Primary, Secondary & Destructive',
     compPrimaryBtn: 'Apply Settings',
@@ -184,6 +194,11 @@ export const UI_COPY = {
     compCardSub: 'Refined icon badge with tactile press',
   },
 } as const;
+
+export const TELEGRAM_HANDLE = '@llllllz0';
+export const TELEGRAM_URL = 'https://t.me/llllllz0';
+export const INSTAGRAM_HANDLE = '@_eufx';
+export const INSTAGRAM_URL = 'https://www.instagram.com/_eufx?jplx=YTB5NXE2bGppMmQ=';
 
 export const SAFSATA_SECTIONS: PreviewSection[] = [
   {
@@ -211,7 +226,7 @@ export const SAFSATA_SECTIONS: PreviewSection[] = [
     subtitle: { ar: 'المخفية، المحذوفة، الأرشيف والتنبيهات', en: 'Hidden chats, deleted log, alerts' },
     rows: [
       { id: 'hidden_chats', kind: 'action', icon: 'lock', gradient: ['#E05279', '#B92F57'], title: { ar: 'المحادثات المخفية', en: 'Hidden chats' }, desc: { ar: 'الرمز السري، الإشعارات، إلغاء الإخفاء', en: 'Secret code, notifications, unhide' }, targetScreen: 'hidden_chats' },
-      { id: 'archive', kind: 'action', icon: 'save', gradient: ['#566CD6', '#3B4DA8'], title: { ar: 'أرشيف Venista', en: 'Venista archive' }, desc: { ar: 'سجل التحميلات والرسائل المحذوفة وبيانات الحسابات', en: 'Downloads log, deleted messages & data' } },
+      { id: 'archive', kind: 'action', icon: 'save', gradient: ['#566CD6', '#3B4DA8'], title: { ar: 'أرشيف SAFSATA', en: 'SAFSATA archive' }, desc: { ar: 'سجل التحميلات والرسائل المحذوفة وبيانات الحسابات', en: 'Downloads log, deleted messages & data' } },
       { id: 'dm_history', kind: 'action', icon: 'history', gradient: ['#F05D6C', '#C93849'], title: { ar: 'الرسائل المحذوفة والمعدّلة', en: 'Deleted and edited messages' }, targetScreen: 'dm_history' },
       { id: 'dmsave', kind: 'toggle', icon: 'chat', gradient: ['#26B5E8', '#0D86B8'], title: { ar: 'الاحتفاظ بالرسائل المحذوفة', en: 'Keep deleted messages' }, desc: { ar: 'المحذوفة والمعدلة، تُحفظ على هذا الهاتف فقط', en: 'Stored on this phone only' }, defaultOn: true },
       { id: 'dmalerts', kind: 'toggle', icon: 'bell', gradient: ['#3B9EFF', '#1570EF'], title: { ar: 'إشعار الرسائل المحذوفة والمعدّلة', en: 'Deleted/edited message alerts' }, desc: { ar: 'إشعار عند حذف أو تعديل رسالة', en: 'Alert when someone deletes or edits' }, defaultOn: true },
@@ -304,7 +319,7 @@ export const SAFSATA_SECTIONS: PreviewSection[] = [
     title: { ar: 'عام', en: 'General' },
     subtitle: { ar: 'النسخ الاحتياطي، التحديثات، اللغة', en: 'Backups, updates, language, about' },
     rows: [
-      { id: 'about', kind: 'action', icon: 'info', gradient: ['#6E6CF6', '#4845D2'], title: { ar: 'حول Venista', en: 'About Venista' }, targetScreen: 'about' },
+      { id: 'about', kind: 'action', icon: 'info', gradient: ['#6E6CF6', '#4845D2'], title: { ar: 'حول SAFSATA', en: 'About SAFSATA' }, targetScreen: 'about' },
       { id: 'backup', kind: 'action', icon: 'tune', gradient: ['#3B9EFF', '#006EE6'], title: { ar: 'خيارات النسخة الاحتياطية', en: 'Backup Options' } },
       { id: 'ota', kind: 'action', icon: 'download', gradient: ['#34C779', '#1D9A58'], title: { ar: 'تحديث الإعدادات', en: 'Update Settings' } },
       { id: 'library', kind: 'action', icon: 'grid', gradient: ['#8B66E8', '#623CC2'], title: { ar: 'المكتبة', en: 'Library' } },

@@ -143,7 +143,7 @@ final class SheetExtras {
         b.setBackground(shape);
         b.setElevation(dp(a, 6));
         b.setOnClickListener(v -> {
-            venista.app.trace.Trace.event("ACT", "Venista button: " + Txt.s(label));
+            venista.app.trace.Trace.event("ACT", "SAFSATA button: " + Txt.s(label));
             Icons.pop(v);
             try {
                 action.run();

@@ -193,7 +193,7 @@ public final class MenuExtras {
         tint.setColor(TINT);
         row.setBackground(tint);
         row.setOnClickListener(v -> {
-            venista.app.trace.Trace.event("ACT", "Venista menu row: " + Txt.s(label));
+            venista.app.trace.Trace.event("ACT", "SAFSATA menu row: " + Txt.s(label));
             click.onClick(v);
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(options.getWidth(), dp(160)), dp(44));
@@ -214,7 +214,7 @@ public final class MenuExtras {
         shape.setCornerRadius(dp(22));
         b.setBackground(shape);
         b.setOnClickListener(v -> {
-            venista.app.trace.Trace.event("ACT", "Venista button: " + b.getText());
+            venista.app.trace.Trace.event("ACT", "SAFSATA button: " + b.getText());
             click.onClick(v);
         });
         popup = new PopupWindow(b, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);

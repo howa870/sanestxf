@@ -177,13 +177,13 @@ public class ifl_a_archive extends Activity {
         String[] names = {"downloads", "messages", "people", "visits"};
         StringBuilder h = new StringBuilder();
         h.append("<!DOCTYPE html><html dir='auto'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
-                .append("<title>Venista ").append(names[tab]).append("</title><style>")
+                .append("<title>SAFSATA ").append(names[tab]).append("</title><style>")
                 .append("body{background:#0c1014;color:#f5f5f5;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;margin:0;padding:24px}")
                 .append("h1{font-size:22px;margin:0 0 4px}.meta{color:#a8b0b8;font-size:13px;margin-bottom:18px}")
                 .append(".card{background:#1a1f24;border-radius:14px;padding:14px 16px;margin:10px 0}")
                 .append(".t{font-weight:700;font-size:15px;word-break:break-word}.s{color:#a8b0b8;font-size:12.5px;margin-top:4px;white-space:pre-wrap}")
                 .append("details{margin-top:8px}summary{color:#0095f6;cursor:pointer;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;font-size:12px;color:#d7dde3}")
-                .append("</style></head><body><h1>Venista · ").append(esc(Txt.s(new int[]{R.string.ifl_archive_downloads, R.string.ifl_archive_messages, R.string.ifl_archive_people, R.string.ifl_archive_visits}[tab])))
+                .append("</style></head><body><h1>SAFSATA · ").append(esc(Txt.s(new int[]{R.string.ifl_archive_downloads, R.string.ifl_archive_messages, R.string.ifl_archive_people, R.string.ifl_archive_visits}[tab])))
                 .append("</h1><div class='meta'>").append(when(System.currentTimeMillis())).append(" · ").append(all.size()).append("</div>");
         for (Item i : all) {
             h.append("<div class='card'><div class='t'>").append(esc(i.title)).append("</div><div class='s'>").append(esc(i.sub))
@@ -191,20 +191,20 @@ public class ifl_a_archive extends Activity {
         }
         h.append("</body></html>");
         try {
-            String name = "Venista_" + names[tab] + "_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".html";
+            String name = "SAFSATA_" + names[tab] + "_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".html";
             Uri uri;
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, "text/html");
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Venista");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/SAFSATA");
                 uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 try (OutputStream o = getContentResolver().openOutputStream(uri)) { o.write(h.toString().getBytes(StandardCharsets.UTF_8)); }
             } else {
                 Toast.makeText(this, "Android 10+", Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, Txt.s(R.string.ifl_archive_exported, "Download/Venista/" + name), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Txt.s(R.string.ifl_archive_exported, "Download/SAFSATA/" + name), Toast.LENGTH_LONG).show();
             Intent s = new Intent(Intent.ACTION_SEND).setType("text/html").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(s, null));
         } catch (Throwable t) {

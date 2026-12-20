@@ -408,7 +408,7 @@ public class AppDialog {
 
     private void addComponentsIntoDialog() {
         for (int i = 0; i < dialogItems.size(); i++) {
-            Log.v("Venista", "Added " + dialogItems.get(i).getName() + " view into dialog.");
+            Log.v("SAFSATA", "Added " + dialogItems.get(i).getName() + " view into dialog.");
             dialogMainArea.addView(dialogItems.get(i).getView());
         }
         dialogRoot.addView(dialogMainArea);
@@ -452,7 +452,7 @@ public class AppDialog {
 
         dialogThemeMode = themeMode;
 
-        Log.v("Venista", "Content view'in teması " + themeMode + " olarak ayarlandi.");
+        Log.v("SAFSATA", "Content view'in teması " + themeMode + " olarak ayarlandi.");
     }
 
     public int convertToDp(int val) {

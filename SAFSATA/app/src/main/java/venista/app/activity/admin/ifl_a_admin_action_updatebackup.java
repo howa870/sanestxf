@@ -132,7 +132,7 @@ public class ifl_a_admin_action_updatebackup extends AppCompatActivity implement
                 if (venistaResponse.getStatus().equals("SUCCESS")) {
                     AppDialog venistaDialog = AppDialog.createSimpleDialog(ifl_a_admin_action_updatebackup.this,
                             "Request Send",
-                            "Request send to Venista API, you can check TG Admin group for more details.",
+                            "Request send to SAFSATA API, you can check TG Admin group for more details.",
                             "Okay",
                             null,
                             new View.OnClickListener() {

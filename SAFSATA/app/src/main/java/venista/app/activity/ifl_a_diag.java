@@ -60,7 +60,7 @@ public class ifl_a_diag extends Activity {
         copy.setText(Txt.s(R.string.ifl_diag_copy));
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Venista diagnostics", body.getText()));
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("SAFSATA diagnostics", body.getText()));
             Toast.makeText(this, Txt.s(R.string.ifl_diag_copied), Toast.LENGTH_SHORT).show();
         });
         buttons.addView(refresh);

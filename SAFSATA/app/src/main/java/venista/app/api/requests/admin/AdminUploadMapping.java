@@ -40,7 +40,7 @@ public class AdminUploadMapping extends AsyncTask<String, Void, AppResponse> {
         AppResponse venistaResponse = null;
         try {
             if (f_url == null || f_url.length == 0 || !venista.app.utils.AdminUser.isHttpsUrl(f_url[0])) {
-                Log.w("Venista", "Refused non-HTTPS admin upload request");
+                Log.w("SAFSATA", "Refused non-HTTPS admin upload request");
                 return null;
             }
             String boundary = "----WebKitFormBoundary7MA4YWxkTrZu0gW";
@@ -103,7 +103,7 @@ public class AdminUploadMapping extends AsyncTask<String, Void, AppResponse> {
                 resp = response.toString();
                 venistaResponse = new AppResponse(response.toString());
             } else {
-                Log.v("Venista", "Request failed with code " + responseCode);
+                Log.v("SAFSATA", "Request failed with code " + responseCode);
             }
         } catch (Exception e) {
             e.printStackTrace();

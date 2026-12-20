@@ -150,7 +150,7 @@ public class ifl_a_library_backup_info extends AppCompatActivity implements ApiC
                         areaContent.setVisibility(View.VISIBLE);
                         areaLoading.setVisibility(View.GONE);
                     } else {
-                        Toast.makeText(this, "This backup requires newer version of Venista (manifest: " + backup.getManifestVersion() + ")", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "This backup requires newer version of SAFSATA (manifest: " + backup.getManifestVersion() + ")", Toast.LENGTH_LONG).show();
                     }
                 } catch (Exception e) {
                     Toast.makeText(this, this.getString(R.string.ifl_a11_17), Toast.LENGTH_SHORT).show();

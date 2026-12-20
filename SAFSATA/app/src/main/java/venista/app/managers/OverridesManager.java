@@ -253,7 +253,7 @@ public class OverridesManager {
                     ParseResult map = convertMappingIntoObject(mappingRaw);
                     mappingObjects.put(map.getFlagId(), map.getMappingObject());
                 }
-                Log.v("Venista", "Parsed " + mappingContent.length() + " item");
+                Log.v("SAFSATA", "Parsed " + mappingContent.length() + " item");
                 return mappingObjects;
             } else {
                 return null;

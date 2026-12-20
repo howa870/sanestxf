@@ -81,7 +81,7 @@ public final class ChatTrash {
 
     /** The deleted (and edited) messages of this chat in a sheet. */
     public static void show(Activity a, String chat) {
-        Trace.event("ACT", "Venista button: chat trash (" + chat + ")");
+        Trace.event("ACT", "SAFSATA button: chat trash (" + chat + ")");
         new Thread(() -> {
             ChatList.Chat c = ChatList.named(a, chat);
             List<DmHistory.Entry> gone = new ArrayList<>(), changed = new ArrayList<>();

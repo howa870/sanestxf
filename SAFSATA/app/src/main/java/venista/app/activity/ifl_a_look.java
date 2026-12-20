@@ -152,7 +152,7 @@ public class ifl_a_look extends Activity {
                     {"Emoji 😀", "😀"}, {"Emoji ❤️", "❤️"}, {"Emoji 🫨 (15)", "🫨"}, {"Emoji 🫩 (16)", "🫩"}};
             for (String[] t : tests) can.append(p.hasGlyph(t[1]) ? "✓ " : "✗ ").append(t[0]).append('\n');
             row(card, Txt.s(R.string.ifl_look_draws), can.toString().trim());
-            TextView preview = text(emoji ? "😀 😂 ❤️ 🔥 👍🏽 🇮🇶 🥺 🫨" : "أبجد هوز حطي كلمن ١٢٣ — Venista 123", 20, Color.WHITE, false);
+            TextView preview = text(emoji ? "😀 😂 ❤️ 🔥 👍🏽 🇮🇶 🥺 🫨" : "أبجد هوز حطي كلمن ١٢٣ — SAFSATA 123", 20, Color.WHITE, false);
             preview.setTypeface(tf);
             preview.setPadding(0, dp(8), 0, dp(4));
             card.addView(preview);

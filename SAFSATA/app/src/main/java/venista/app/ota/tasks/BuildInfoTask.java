@@ -66,7 +66,7 @@ public class BuildInfoTask extends AsyncTask<String, Void, String> {
             return sendGetRequest(urls[0]);
         } catch (IOException e) {
             e.printStackTrace();
-            Log.e("Venista", e.getMessage());
+            Log.e("SAFSATA", e.getMessage());
             return "Error: " + e.getMessage();
         }
     }

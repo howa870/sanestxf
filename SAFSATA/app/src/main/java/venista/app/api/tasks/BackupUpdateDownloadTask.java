@@ -67,7 +67,7 @@ public class BackupUpdateDownloadTask extends AsyncTask<String, Void, String> {
                 in.close();
                 responseString = response.toString();
             } else {
-                Log.v("Venista", "Request failed with code " + responseCode);
+                Log.v("SAFSATA", "Request failed with code " + responseCode);
             }
         } catch (Exception e) {
             e.printStackTrace();

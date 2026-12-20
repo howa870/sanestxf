@@ -165,7 +165,7 @@ public class ifl_a_devmode_import extends AppCompatActivity {
 
                             contentOverrides.remove("_qe_overrides_");
                             for (String key : setDifferent) {
-                                Log.v("Venista", key + " : " + contentBackup.getJSONObject("backup").get(key));
+                                Log.v("SAFSATA", key + " : " + contentBackup.getJSONObject("backup").get(key));
                                 contentOverrides.put(key, contentBackup.getJSONObject("backup").get(key));
                             }
                             contentOverrides.put("_qe_overrides_", new JSONArray().toString());
