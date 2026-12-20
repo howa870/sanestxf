@@ -6,6 +6,7 @@ import {
   Lock,
   MessageSquareWarning,
   Moon,
+  Palette,
   Sun,
   Type,
 } from 'lucide-react';
@@ -13,6 +14,11 @@ import { useState } from 'react';
 import { PaletteInspector } from './components/PaletteInspector';
 import { PhonePreview } from './components/PhonePreview';
 import type { PreviewLang, PreviewScreen, PreviewTheme } from './data/safsataData';
+import {
+  getSafsataTheme,
+  SAFSATA_THEME_STORAGE_KEY,
+  type SafsataThemeSpec,
+} from './data/safsataThemes';
 
 const SCREEN_OPTIONS: {
   id: PreviewScreen;
@@ -21,9 +27,10 @@ const SCREEN_OPTIONS: {
   Icon: typeof LayoutGrid;
 }[] = [
   { id: 'menu', ar: 'الرئيسية', en: 'Home', Icon: LayoutGrid },
+  { id: 'themes', ar: 'السمات', en: 'Themes', Icon: Palette },
+  { id: 'fonts_repo', ar: 'الخطوط والإيموجي', en: 'Fonts Store', Icon: Type },
   { id: 'dm_history', ar: 'المحذوفة', en: 'DM History', Icon: MessageSquareWarning },
   { id: 'hidden_chats', ar: 'المخفية', en: 'Hidden', Icon: Lock },
-  { id: 'fonts_repo', ar: 'الخطوط والإيموجي', en: 'Fonts Store', Icon: Type },
   { id: 'about', ar: 'حول التطبيق', en: 'About', Icon: Info },
   { id: 'components', ar: 'الأزرار والأيقونات', en: 'Buttons & Icons', Icon: Layers },
 ];
@@ -32,6 +39,23 @@ export default function App() {
   const [theme, setTheme] = useState<PreviewTheme>('dark');
   const [lang, setLang] = useState<PreviewLang>('ar');
   const [screen, setScreen] = useState<PreviewScreen>('menu');
+  const [activeThemeId, setActiveThemeId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(SAFSATA_THEME_STORAGE_KEY) || 'default';
+    } catch {
+      return 'default';
+    }
+  });
+  const activeTheme = getSafsataTheme(activeThemeId);
+
+  const handleSelectTheme = (next: SafsataThemeSpec) => {
+    setActiveThemeId(next.id);
+    try {
+      window.localStorage.setItem(SAFSATA_THEME_STORAGE_KEY, next.id);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const isAr = lang === 'ar';
 
@@ -206,6 +230,8 @@ export default function App() {
               lang={lang}
               screen={screen}
               onScreenChange={setScreen}
+              activeTheme={activeTheme}
+              onSelectTheme={handleSelectTheme}
             />
           </div>
         </div>

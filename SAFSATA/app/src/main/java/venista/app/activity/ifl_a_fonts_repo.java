@@ -121,16 +121,15 @@ public class ifl_a_fonts_repo extends Activity {
             ar = true;
         }
         initTypefaces();
-
         if (Build.VERSION.SDK_INT >= 21) {
             try {
-                getWindow().setStatusBarColor(BG);
-                getWindow().setNavigationBarColor(BG);
+                getWindow().setStatusBarColor(0xFF000000);
+                getWindow().setNavigationBarColor(0xFF000000);
             } catch (Throwable ignored) { }
         }
 
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
+        sv.setBackgroundColor(0xFF000000);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
 

@@ -81,17 +81,31 @@ public final class MenuView extends ScrollView {
         this.dark = dark;
         this.version = version;
 
-        bgColor = Color.parseColor(dark ? "#000000" : "#F2F2F7");
-        cardColor = Color.parseColor(dark ? "#1C1C1E" : "#FFFFFF");
-        surfaceColor = Color.parseColor(dark ? "#2C2C2E" : "#E5E5EA");
-        dividerColor = Color.parseColor(dark ? "#38383A" : "#C6C6C8");
-        textColor = Color.parseColor(dark ? "#FFFFFF" : "#000000");
-        subColor = Color.parseColor(dark ? "#98989F" : "#6C6C70");
-        accentColor = Color.parseColor(dark ? "#0A84FF" : "#007AFF");
-        rippleColor = Color.parseColor(dark ? "#26FFFFFF" : "#1A000000");
-        switchOnColor = Color.parseColor(dark ? "#30D158" : "#34C759");
-        switchOffColor = Color.parseColor(dark ? "#39393D" : "#E9E9EB");
-        inactiveDotColor = Color.parseColor(dark ? "#48484A" : "#C7C7CC");
+        if (dark) {
+            bgColor = Color.parseColor("#000000");
+            cardColor = Color.parseColor("#18181B");
+            surfaceColor = Color.parseColor("#242428");
+            dividerColor = Color.parseColor("#2C2C30");
+            textColor = Color.parseColor("#FFFFFF");
+            subColor = Color.parseColor("#98989F");
+            accentColor = Color.parseColor("#0A84FF");
+            rippleColor = Color.parseColor("#2E0A84FF");
+            switchOnColor = Color.parseColor("#30D158");
+            switchOffColor = Color.parseColor("#39393D");
+            inactiveDotColor = Color.parseColor("#48484A");
+        } else {
+            bgColor = Color.parseColor("#F2F2F7");
+            cardColor = Color.parseColor("#FFFFFF");
+            surfaceColor = Color.parseColor("#E5E5EA");
+            dividerColor = Color.parseColor("#C6C6C8");
+            textColor = Color.parseColor("#000000");
+            subColor = Color.parseColor("#6C6C70");
+            accentColor = Color.parseColor("#007AFF");
+            rippleColor = Color.parseColor("#1A000000");
+            switchOnColor = Color.parseColor("#34C759");
+            switchOffColor = Color.parseColor("#E9E9EB");
+            inactiveDotColor = Color.parseColor("#C7C7CC");
+        }
 
         Typeface baseReg = Typeface.create("sans-serif", Typeface.NORMAL);
         Typeface baseMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -323,7 +337,9 @@ public final class MenuView extends ScrollView {
      */
     public View buildRoot() {
         if (dockItems.isEmpty()) return this;
-        column.setPadding(dp(16), dp(14), dp(16), dp(104));
+        setFitsSystemWindows(false);
+        final int basePadH = dp(16), basePadTop = dp(14), basePadBot = dp(120), baseDockBot = dp(14);
+        column.setPadding(basePadH, basePadTop, basePadH, basePadBot);
 
         FrameLayout frame = new FrameLayout(getContext());
         frame.setBackgroundColor(bgColor);
@@ -331,11 +347,29 @@ public final class MenuView extends ScrollView {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         dockBar = buildDock();
-        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+        final FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        dlp.setMargins(dp(16), 0, dp(16), dp(14));
+        dlp.setMargins(dp(16), 0, dp(16), baseDockBot);
         frame.addView(dockBar, dlp);
+
+        frame.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0, bot = 0;
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets sb = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                    top = sb.top;
+                    bot = sb.bottom;
+                } else {
+                    top = insets.getSystemWindowInsetTop();
+                    bot = insets.getSystemWindowInsetBottom();
+                }
+            } catch (Throwable ignored) { }
+            column.setPadding(basePadH, basePadTop + top, basePadH, basePadBot + bot);
+            dlp.bottomMargin = baseDockBot + bot;
+            dockBar.setLayoutParams(dlp);
+            return insets;
+        });
         return frame;
     }
 

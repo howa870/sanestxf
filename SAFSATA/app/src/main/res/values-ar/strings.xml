@@ -590,8 +590,8 @@
     <string name="ifl_visit_stayed">البقاء %1$s</string>
     <string name="ifl_ui_visits">سجل الزيارات والبحث</string>
     <string name="ifl_ui_visits_d">يحفظ الحسابات التي تفتحها وما تكتبه في البحث بكل التفاصيل داخل الأرشيف</string>
-    <string name="ifl_look_title">السمات والخطوط</string>
-    <string name="ifl_look_d">السمة وخط النص وخط الإيموجي وخطوط الستوري مع كل التفاصيل</string>
+    <string name="ifl_look_title">السمات</string>
+    <string name="ifl_look_d">24 سمة احترافية لواجهة SAFSATA ووضع إنستغرام</string>
     <string name="ifl_look_chosen">المختارة لإنستجرام</string>
     <string name="ifl_look_now">المستخدمة الآن</string>
     <string name="ifl_look_phone">سمة الهاتف</string>

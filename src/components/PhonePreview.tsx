@@ -32,16 +32,23 @@ import {
   type PreviewScreen,
   type PreviewTheme,
 } from '../data/safsataData';
+import {
+  getSafsataTheme,
+  type SafsataThemeSpec,
+} from '../data/safsataThemes';
 import { filterDmEntries, filterSections, getPalette } from '../utils/previewFilter';
 import { FontsStorePreview } from './FontsStorePreview';
 import { IosSwitch } from './IosSwitch';
 import { SquircleIcon } from './SquircleIcon';
+import { ThemesStorePreview } from './ThemesStorePreview';
 
 interface PhonePreviewProps {
   theme: PreviewTheme;
   lang: PreviewLang;
   screen: PreviewScreen;
   onScreenChange: (screen: PreviewScreen) => void;
+  activeTheme?: SafsataThemeSpec;
+  onSelectTheme?: (theme: SafsataThemeSpec) => void;
 }
 
 interface QuickTileDef {
@@ -85,11 +92,19 @@ const QUICK_TILES: QuickTileDef[] = [
   },
 ];
 
-export function PhonePreview({ theme, lang, screen, onScreenChange }: PhonePreviewProps) {
+export function PhonePreview({
+  theme,
+  lang,
+  screen,
+  onScreenChange,
+  activeTheme: activeThemeProp,
+  onSelectTheme,
+}: PhonePreviewProps) {
   const palette = getPalette(theme);
   const copy = UI_COPY[lang];
   const isRtl = lang === 'ar';
   const isDark = theme === 'dark';
+  const activeTheme = activeThemeProp ?? getSafsataTheme('default');
 
   // MenuView state
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
@@ -970,6 +985,26 @@ export function PhonePreview({ theme, lang, screen, onScreenChange }: PhonePrevi
               lang={lang}
               onBack={() => onScreenChange('menu')}
               onToast={showToast}
+            />
+          )}
+
+          {screen === 'themes' && (
+            <ThemesStorePreview
+              lang={lang}
+              activeTheme={activeTheme}
+              onSelectTheme={(t) => {
+                onSelectTheme?.(t);
+                showToast(
+                  t.isDefault
+                    ? isRtl
+                      ? 'تمت استعادة ألوان Instagram الأصلية'
+                      : 'Restored original Instagram colors'
+                    : isRtl
+                      ? `تم تطبيق ${t.nameAr} على Instagram`
+                      : `Applied ${t.nameEn} to Instagram`,
+                );
+              }}
+              onBack={() => onScreenChange('menu')}
             />
           )}
 

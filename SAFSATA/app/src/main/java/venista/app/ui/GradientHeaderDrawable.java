@@ -16,9 +16,6 @@ import android.os.SystemClock;
  * rim stroke. Reuses its shader without per-frame allocations.
  */
 public final class GradientHeaderDrawable extends Drawable implements Runnable {
-    private static final int[] COLORS = {
-            0xFF141427, 0xFF20245C, 0xFF4F3AD6, 0xFF0A84FF, 0xFF7B4AE2, 0xFF20245C, 0xFF141427
-    };
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -26,6 +23,10 @@ public final class GradientHeaderDrawable extends Drawable implements Runnable {
     private final RectF rect = new RectF();
     private final RectF strokeRect = new RectF();
     private final float radius;
+    private static final int[] HERO_GRADIENT = {
+            0xFF1E1F3A, 0xFF1F3C88, 0xFF5B3FA3, 0xFF0A84FF, 0xFF1F3C88, 0xFF1E1F3A
+    };
+
     private LinearGradient shader;
     private float cachedW = -1f, cachedH = -1f;
     private float phase;
@@ -48,7 +49,7 @@ public final class GradientHeaderDrawable extends Drawable implements Runnable {
             cachedW = w;
             cachedH = h;
             float span = w * 1.95f;
-            shader = new LinearGradient(0f, 0f, span, h, COLORS, null, Shader.TileMode.MIRROR);
+            shader = new LinearGradient(0f, 0f, span, h, HERO_GRADIENT, null, Shader.TileMode.MIRROR);
             paint.setShader(shader);
             sheenPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right * 0.7f, rect.top + h * 0.65f,
                     new int[]{0x2EFFFFFF, 0x0AFFFFFF, 0x00FFFFFF},

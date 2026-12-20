@@ -1,6 +1,6 @@
 export type PreviewLang = 'ar' | 'en';
 export type PreviewTheme = 'dark' | 'light';
-export type PreviewScreen = 'menu' | 'dm_history' | 'hidden_chats' | 'fonts_repo' | 'about' | 'components';
+export type PreviewScreen = 'menu' | 'dm_history' | 'hidden_chats' | 'fonts_repo' | 'themes' | 'about' | 'components';
 
 export type IconKey =
   | 'ghost'
@@ -291,7 +291,7 @@ export const SAFSATA_SECTIONS: PreviewSection[] = [
       { id: 'app_emoji', kind: 'action', icon: 'emoji', gradient: ['#F5B82E', '#CC8800'], title: { ar: 'إيموجي التطبيق', en: 'App emoji' }, desc: { ar: 'اختر ملف خط إيموجي مخصص', en: 'Choose an emoji font file' } },
       { id: 'story_fonts', kind: 'action', icon: 'font', gradient: ['#9F6CE8', '#7340C2'], title: { ar: 'خطوط الستوري', en: 'Story fonts' }, desc: { ar: 'خطوطك بجانب خطوط الستوري الأصلية', en: 'Your fonts next to Instagram fonts' } },
       { id: 'fonts_repo', kind: 'action', icon: 'download', gradient: ['#3B9EFF', '#006EE6'], title: { ar: 'متجر الخطوط والإيموجي', en: 'Fonts & emoji store' }, desc: { ar: 'تصفح وحمّل وطبّق مع معاينة', en: 'Preview, download and apply' }, targetScreen: 'fonts_repo' },
-      { id: 'look_page', kind: 'action', icon: 'palette', gradient: ['#B066E8', '#833AC2'], title: { ar: 'السمات والخطوط', en: 'Theme & fonts' }, desc: { ar: 'تفاصيل السمة والخطوط المفعّلة', en: 'Active theme and font details' } },
+      { id: 'look_page', kind: 'action', icon: 'palette', gradient: ['#B066E8', '#833AC2'], title: { ar: 'سمات Instagram', en: 'Instagram Themes' }, desc: { ar: '24 سمة تُطبّق على واجهة Instagram مباشرة', en: '24 live themes applied to Instagram UI' }, targetScreen: 'themes' },
       { id: 'font_reset', kind: 'action', icon: 'reset', gradient: ['#6E7A8A', '#4B5563'], title: { ar: 'إعادة الخط والإيموجي إلى الافتراضي', en: 'Reset font and emoji to defaults' } },
       { id: 'translate_lang', kind: 'action', icon: 'translate', gradient: ['#23A89A', '#137A70'], title: { ar: 'لغة الترجمة', en: 'Translate to' }, desc: { ar: 'العربية', en: 'Arabic' } },
     ],

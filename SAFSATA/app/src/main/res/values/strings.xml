@@ -618,8 +618,8 @@
     <string name="ifl_visit_stayed">stayed %1$s</string>
     <string name="ifl_ui_visits">Visits and searches log</string>
     <string name="ifl_ui_visits_d">Keeps the profiles you open and what you type in search, with all details, in the archive</string>
-    <string name="ifl_look_title">Theme &amp; fonts</string>
-    <string name="ifl_look_d">Theme, text font, emoji font and story fonts with all their details</string>
+    <string name="ifl_look_title">Themes</string>
+    <string name="ifl_look_d">24 SAFSATA UI themes &amp; Instagram night mode</string>
     <string name="ifl_look_chosen">Chosen for Instagram</string>
     <string name="ifl_look_now">In use now</string>
     <string name="ifl_look_phone">Phone theme</string>
