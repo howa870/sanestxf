@@ -1,6 +1,6 @@
 export type PreviewLang = 'ar' | 'en';
 export type PreviewTheme = 'dark' | 'light';
-export type PreviewScreen = 'menu' | 'dm_history' | 'hidden_chats' | 'about' | 'components';
+export type PreviewScreen = 'menu' | 'dm_history' | 'hidden_chats' | 'fonts_repo' | 'about' | 'components';
 
 export type IconKey =
   | 'ghost'
@@ -290,7 +290,7 @@ export const SAFSATA_SECTIONS: PreviewSection[] = [
       { id: 'app_font', kind: 'action', icon: 'font', gradient: ['#B066E8', '#833AC2'], title: { ar: 'خط التطبيق', en: 'App font' }, desc: { ar: 'اختر ملف ‎.ttf أو ‎.otf', en: 'Choose a .ttf or .otf file' } },
       { id: 'app_emoji', kind: 'action', icon: 'emoji', gradient: ['#F5B82E', '#CC8800'], title: { ar: 'إيموجي التطبيق', en: 'App emoji' }, desc: { ar: 'اختر ملف خط إيموجي مخصص', en: 'Choose an emoji font file' } },
       { id: 'story_fonts', kind: 'action', icon: 'font', gradient: ['#9F6CE8', '#7340C2'], title: { ar: 'خطوط الستوري', en: 'Story fonts' }, desc: { ar: 'خطوطك بجانب خطوط الستوري الأصلية', en: 'Your fonts next to Instagram fonts' } },
-      { id: 'fonts_repo', kind: 'action', icon: 'download', gradient: ['#3B9EFF', '#006EE6'], title: { ar: 'متجر الخطوط والإيموجي', en: 'Fonts & emoji store' }, desc: { ar: 'تصفح وحمّل وطبّق مع معاينة', en: 'Preview, download and apply' } },
+      { id: 'fonts_repo', kind: 'action', icon: 'download', gradient: ['#3B9EFF', '#006EE6'], title: { ar: 'متجر الخطوط والإيموجي', en: 'Fonts & emoji store' }, desc: { ar: 'تصفح وحمّل وطبّق مع معاينة', en: 'Preview, download and apply' }, targetScreen: 'fonts_repo' },
       { id: 'look_page', kind: 'action', icon: 'palette', gradient: ['#B066E8', '#833AC2'], title: { ar: 'السمات والخطوط', en: 'Theme & fonts' }, desc: { ar: 'تفاصيل السمة والخطوط المفعّلة', en: 'Active theme and font details' } },
       { id: 'font_reset', kind: 'action', icon: 'reset', gradient: ['#6E7A8A', '#4B5563'], title: { ar: 'إعادة الخط والإيموجي إلى الافتراضي', en: 'Reset font and emoji to defaults' } },
       { id: 'translate_lang', kind: 'action', icon: 'translate', gradient: ['#23A89A', '#137A70'], title: { ar: 'لغة الترجمة', en: 'Translate to' }, desc: { ar: 'العربية', en: 'Arabic' } },
@@ -384,3 +384,55 @@ export const DEMO_CHATS: DemoChat[] = [
   { id: 'c3', name: 'سارة علي', handle: '@sara.design', initialHidden: false },
   { id: 'c4', name: 'أحمد حسن', handle: '@ahmed.dev', initialHidden: false },
 ];
+
+export interface DemoStoreItem {
+  id: string;
+  name: string;
+  kind: 'font' | 'emoji';
+  format: string;
+  sizeMb: string;
+  source: string;
+  previewFont: string;
+  initialDownloaded?: boolean;
+}
+
+export const DEMO_STORE_ITEMS: DemoStoreItem[] = [
+  {
+    id: 'f_sf_arabic',
+    name: 'SF Arabic Rounded',
+    kind: 'font',
+    format: 'TTF',
+    sizeMb: '1.8 MB',
+    source: 'SAFSATA Repo',
+    previewFont: "'IBM Plex Sans Arabic', 'Plus Jakarta Sans', sans-serif",
+    initialDownloaded: true,
+  },
+  {
+    id: 'f_cairo_pro',
+    name: 'IBM Plex Sans Arabic',
+    kind: 'font',
+    format: 'OTF',
+    sizeMb: '2.3 MB',
+    source: 'SAFSATA Repo',
+    previewFont: "'IBM Plex Sans Arabic', sans-serif",
+  },
+  {
+    id: 'e_ios18',
+    name: 'iOS 18 Emoji Set',
+    kind: 'emoji',
+    format: 'TTF',
+    sizeMb: '24.6 MB',
+    source: 'SAFSATA Repo',
+    previewFont: 'inherit',
+  },
+  {
+    id: 'f_jakarta',
+    name: 'Plus Jakarta Display',
+    kind: 'font',
+    format: 'TTF',
+    sizeMb: '1.1 MB',
+    source: 'SAFSATA Repo',
+    previewFont: "'Plus Jakarta Sans', sans-serif",
+  },
+];
+

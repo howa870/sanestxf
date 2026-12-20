@@ -33,6 +33,7 @@ import {
   type PreviewTheme,
 } from '../data/safsataData';
 import { filterDmEntries, filterSections, getPalette } from '../utils/previewFilter';
+import { FontsStorePreview } from './FontsStorePreview';
 import { IosSwitch } from './IosSwitch';
 import { SquircleIcon } from './SquircleIcon';
 
@@ -961,6 +962,15 @@ export function PhonePreview({ theme, lang, screen, onScreenChange }: PhonePrevi
                 ))}
               </div>
             </div>
+          )}
+
+          {screen === 'fonts_repo' && (
+            <FontsStorePreview
+              theme={theme}
+              lang={lang}
+              onBack={() => onScreenChange('menu')}
+              onToast={showToast}
+            />
           )}
 
           {screen === 'about' && (

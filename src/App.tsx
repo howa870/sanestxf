@@ -7,6 +7,7 @@ import {
   MessageSquareWarning,
   Moon,
   Sun,
+  Type,
 } from 'lucide-react';
 import { useState } from 'react';
 import { PaletteInspector } from './components/PaletteInspector';
@@ -22,6 +23,7 @@ const SCREEN_OPTIONS: {
   { id: 'menu', ar: 'الرئيسية', en: 'Home', Icon: LayoutGrid },
   { id: 'dm_history', ar: 'المحذوفة', en: 'DM History', Icon: MessageSquareWarning },
   { id: 'hidden_chats', ar: 'المخفية', en: 'Hidden', Icon: Lock },
+  { id: 'fonts_repo', ar: 'الخطوط والإيموجي', en: 'Fonts Store', Icon: Type },
   { id: 'about', ar: 'حول التطبيق', en: 'About', Icon: Info },
   { id: 'components', ar: 'الأزرار والأيقونات', en: 'Buttons & Icons', Icon: Layers },
 ];
