@@ -1,0 +1,57 @@
+{
+  "jobId": "918633576ccb7bcd",
+  "sourceMode": "build_repo",
+  "apkName": "ifl-app-9dbe481-debug.apk",
+  "apkSizeBytes": 17618974,
+  "apkSha256": "4430fd2f49a4cb185045b794cc6235c61bc7517921d9de6a82ceec989e46f735",
+  "patcherTag": "v4.7.0",
+  "patcherAsset": "ifl-patcher-v4.7.0-release.jar",
+  "sourceBuildRunId": "",
+  "files": [
+    {
+      "name": "ifl_sources.zip",
+      "sizeBytes": 18330,
+      "sha256": "b213d6f96a6be0d9f7c8fc0a41044731d4f88446ec84317430da706794cf2bad",
+      "valid": true,
+      "details": "15 entries"
+    },
+    {
+      "name": "ifl_resources.zip",
+      "sizeBytes": 64413,
+      "sha256": "6898dd78d879a805e5e473c415602ec5253ca9e486b18bfd2b38c98b2acf5a6a",
+      "valid": true,
+      "details": "123 entries"
+    },
+    {
+      "name": "ifl_data.xml",
+      "sizeBytes": 136440,
+      "sha256": "2078ce4f1110b144184d37e48345b3b1b7296bbf895578cf205cbf1945c79793",
+      "valid": true,
+      "details": "Valid XML (<instafel>, 1 children)"
+    }
+  ],
+  "bundleSizeBytes": 85470,
+  "bundleSha256": "58973d5d424600ac7c7156eb1610360c0636b122b250ca8d6398a921287425e3",
+  "markerChecks": [
+    {
+      "name": "AppInit",
+      "found": false
+    },
+    {
+      "name": "ifl_a_menu",
+      "found": false
+    },
+    {
+      "name": "ifl_a_look",
+      "found": false
+    },
+    {
+      "name": "VoiceBridge",
+      "found": false
+    },
+    {
+      "name": "InstagramThemeEngine",
+      "found": false
+    }
+  ]
+}

@@ -1,0 +1,2042 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<instafel xmlns:android="http://schemas.android.com/apk/res/android">
+    <values>
+        <vcategory name="providers">
+            <provider android:authorities="venista.app.fileprovider" android:exported="false" android:grantUriPermissions="true" android:name="venista.app.utils.AppFileProvider"/>
+        </vcategory>
+        <vcategory name="activities">
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_menu"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_voice_picker" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_chat_bg" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_diag" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_dm_history" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_dm_thread" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_media_saver" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_story_fonts" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_hidden_chats" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_archive" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_look" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_metaconfig" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_usage" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_fonts_repo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_ota"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_language"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_misc"/>
+            <activity android:exported="false" android:name="venista.app.activity.about.ifl_a_about"/>
+            <activity android:exported="false" android:launchMode="singleTask" android:name="venista.app.activity.update.ifl_a_update" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.about.ifl_a_build_info"/>
+            <activity android:exported="false" android:name="venista.app.activity.about.ifl_a_patches_info"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.comparator.ifl_a_devmode_backup_comparator"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.comparator.ifl_a_devmode_backup_comparator_menu"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.backup.ifl_a_export_backup"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.ifl_a_devmode"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.ifl_a_devmode_import"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.analyzer.ifl_a_devmode_backup_analyzer"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.analyzer.ifl_a_devmode_backup_analyzer_menu"/>
+            <activity android:exported="false" android:name="venista.app.activity.crash_manager.ifl_a_crash_viewer"/>
+            <activity android:exported="false" android:name="venista.app.activity.crash_manager.ifl_a_crash_reports"/>
+            <activity android:exported="false" android:name="venista.app.activity.library.ifl_a_library_menu"/>
+            <activity android:exported="false" android:name="venista.app.activity.library.backup.ifl_a_library_backup"/>
+            <activity android:exported="false" android:name="venista.app.activity.library.backup.ifl_a_library_backup_info"/>
+            <activity android:exported="false" android:name="venista.app.activity.library.backup.ifl_a_library_backup_info_author"/>
+            <activity android:exported="false" android:name="venista.app.activity.admin.ifl_a_admin_login"/>
+            <activity android:exported="false" android:name="venista.app.activity.admin.ifl_a_admin_dashboard"/>
+            <activity android:exported="false" android:name="venista.app.activity.admin.ifl_a_admin_action_updatebackup"/>
+            <activity android:exported="false" android:name="venista.app.activity.admin.ifl_a_admin_action_approvepreview"/>
+            <activity android:exported="false" android:name="venista.app.activity.admin.ifl_a_admin_pref_manager"/>
+        </vcategory>
+        <vcategory name="styles">
+            <style name="ifl_text_page_title">
+                        
+                <item name="android:textSize">28.0sp</item>
+                        
+                <item name="android:textColor">?ifl_attr_title_color</item>
+                        
+                <item name="android:includeFontPadding">false</item>
+                        
+                <item name="android:lineSpacingExtra">3.0dp</item>
+                        
+                <item name="android:fontFamily">sans-serif-medium</item>
+                    
+                <item name="igds_color_primary_background">@color/ifl_black</item>
+                <item name="igds_color_secondary_background">@color/ifl_black</item>
+                <item name="igds_color_primary_text">@color/ifl_black</item>
+                <item name="igds_color_secondary_text">@color/ifl_black</item>
+                <item name="igds_color_primary_icon">@color/ifl_black</item>
+                <item name="igds_color_secondary_icon">@color/ifl_black</item>
+                <item name="igds_color_selected_text_background">@color/ifl_black</item>
+                <item name="igds_color_link">@color/ifl_black</item>
+                <item name="igds_color_secondary_text_on_media">@color/ifl_black</item>
+            </style>
+            <style name="ifl_text_row_subtitle">
+                        
+                <item name="android:textSize">13.0sp</item>
+                        
+                <item name="android:textColor">?ifl_attr_subtitle_color</item>
+                        
+                <item name="android:includeFontPadding">false</item>
+                        
+                <item name="android:lineSpacingExtra">2.0dp</item>
+                        
+                <item name="android:fontFamily">sans-serif</item>
+                    
+                <item name="igds_color_primary_background">@color/ifl_black</item>
+                <item name="igds_color_secondary_background">@color/ifl_black</item>
+                <item name="igds_color_primary_text">@color/ifl_black</item>
+                <item name="igds_color_secondary_text">@color/ifl_black</item>
+                <item name="igds_color_primary_icon">@color/ifl_black</item>
+                <item name="igds_color_secondary_icon">@color/ifl_black</item>
+                <item name="igds_color_selected_text_background">@color/ifl_black</item>
+                <item name="igds_color_link">@color/ifl_black</item>
+                <item name="igds_color_secondary_text_on_media">@color/ifl_black</item>
+            </style>
+            <style name="ifl_text_row_title">
+                        
+                <item name="android:textSize">16.0sp</item>
+                        
+                <item name="android:textColor">?ifl_attr_title_color</item>
+                        
+                <item name="android:includeFontPadding">false</item>
+                        
+                <item name="android:lineSpacingExtra">2.0dp</item>
+                        
+                <item name="android:fontFamily">sans-serif-medium</item>
+                    
+                <item name="igds_color_primary_background">@color/ifl_black</item>
+                <item name="igds_color_secondary_background">@color/ifl_black</item>
+                <item name="igds_color_primary_text">@color/ifl_black</item>
+                <item name="igds_color_secondary_text">@color/ifl_black</item>
+                <item name="igds_color_primary_icon">@color/ifl_black</item>
+                <item name="igds_color_secondary_icon">@color/ifl_black</item>
+                <item name="igds_color_selected_text_background">@color/ifl_black</item>
+                <item name="igds_color_link">@color/ifl_black</item>
+                <item name="igds_color_secondary_text_on_media">@color/ifl_black</item>
+            </style>
+            <style name="ifl_text_section_title">
+                        
+                <item name="android:textSize">13.0sp</item>
+                        
+                <item name="android:textColor">?ifl_attr_subtitle_color</item>
+                        
+                <item name="android:includeFontPadding">false</item>
+                        
+                <item name="android:fontFamily">sans-serif-medium</item>
+                    
+                <item name="igds_color_primary_background">@color/ifl_black</item>
+                <item name="igds_color_secondary_background">@color/ifl_black</item>
+                <item name="igds_color_primary_text">@color/ifl_black</item>
+                <item name="igds_color_secondary_text">@color/ifl_black</item>
+                <item name="igds_color_primary_icon">@color/ifl_black</item>
+                <item name="igds_color_secondary_icon">@color/ifl_black</item>
+                <item name="igds_color_selected_text_background">@color/ifl_black</item>
+                <item name="igds_color_link">@color/ifl_black</item>
+                <item name="igds_color_secondary_text_on_media">@color/ifl_black</item>
+            </style>
+            <style name="ifl_theme_dark" parent="@style/ifl_theme_light">
+                        
+                <item name="android:windowBackground">@color/ifl_background_color</item>
+                        
+                <item name="android:fontFamily">sans-serif</item>
+                        
+                <item name="android:colorAccent">@color/ifl_accent_dark</item>
+                        
+                <item name="android:statusBarColor">@color/ifl_background_color</item>
+                        
+                <item name="android:navigationBarColor">@color/ifl_background_color</item>
+                        
+                <item name="colorPrimary">@color/ifl_accent_dark</item>
+                        
+                <item name="ifl_attr_background_color">@color/ifl_background_color</item>
+                        
+                <item name="ifl_attr_iview_tint">@color/ifl_white</item>
+                        
+                <item name="ifl_attr_subtitle_color">@color/ifl_sub_line</item>
+                        
+                <item name="ifl_attr_tile_color">@color/ifl_tile_color</item>
+                        
+                <item name="ifl_attr_title_color">@color/ifl_white</item>
+                    
+                <item name="igds_color_primary_background">@color/ifl_black</item>
+                <item name="igds_color_secondary_background">@color/ifl_black</item>
+                <item name="igds_color_primary_text">@color/ifl_black</item>
+                <item name="igds_color_secondary_text">@color/ifl_black</item>
+                <item name="igds_color_primary_icon">@color/ifl_black</item>
+                <item name="igds_color_secondary_icon">@color/ifl_black</item>
+                <item name="igds_color_selected_text_background">@color/ifl_black</item>
+                <item name="igds_color_link">@color/ifl_black</item>
+                <item name="igds_color_secondary_text_on_media">@color/ifl_black</item>
+            </style>
+            <style name="ifl_theme_light">
+                        
+                <item name="android:windowBackground">@color/ifl_background_color_light</item>
+                        
+                <item name="android:fontFamily">sans-serif</item>
+                        
+                <item name="android:colorAccent">@color/ifl_accent_light</item>
+                        
+                <item name="android:statusBarColor">@color/ifl_background_color_light</item>
+                        
+                <item name="android:navigationBarColor">@color/ifl_background_color_light</item>
+                        
+                <item name="colorPrimary">@color/ifl_accent_light</item>
+                        
+                <item name="ifl_attr_background_color">@color/ifl_background_color_light</item>
+                        
+                <item name="ifl_attr_iview_tint">@color/ifl_black</item>
+                        
+                <item name="ifl_attr_subtitle_color">@color/ifl_sub_line_light</item>
+                        
+                <item name="ifl_attr_tile_color">@color/ifl_tile_color_light</item>
+                        
+                <item name="ifl_attr_title_color">@color/ifl_black</item>
+                    
+                <item name="igds_color_primary_background">@color/ifl_black</item>
+                <item name="igds_color_secondary_background">@color/ifl_black</item>
+                <item name="igds_color_primary_text">@color/ifl_black</item>
+                <item name="igds_color_secondary_text">@color/ifl_black</item>
+                <item name="igds_color_primary_icon">@color/ifl_black</item>
+                <item name="igds_color_secondary_icon">@color/ifl_black</item>
+                <item name="igds_color_selected_text_background">@color/ifl_black</item>
+                <item name="igds_color_link">@color/ifl_black</item>
+                <item name="igds_color_secondary_text_on_media">@color/ifl_black</item>
+            </style>
+        </vcategory>
+        <vcategory name="public">
+            <public name="ifl_attr_background_color" type="attr"/>
+            <public name="ifl_attr_iview_tint" type="attr"/>
+            <public name="ifl_attr_subtitle_color" type="attr"/>
+            <public name="ifl_attr_tile_color" type="attr"/>
+            <public name="ifl_attr_title_color" type="attr"/>
+            <public name="ifl_attr_ui_enableIcon" type="attr"/>
+            <public name="ifl_attr_ui_enableSubIcon" type="attr"/>
+            <public name="ifl_attr_ui_iconPadding" type="attr"/>
+            <public name="ifl_attr_ui_iconRes" type="attr"/>
+            <public name="ifl_attr_ui_iconResTint" type="attr"/>
+            <public name="ifl_attr_ui_spaceBottom" type="attr"/>
+            <public name="ifl_attr_ui_spaceTop" type="attr"/>
+            <public name="ifl_attr_ui_subIconRes" type="attr"/>
+            <public name="ifl_attr_ui_subtitleText" type="attr"/>
+            <public name="ifl_attr_ui_titleText" type="attr"/>
+            <public name="ifl_accent_dark" type="color"/>
+            <public name="ifl_accent_light" type="color"/>
+            <public name="ifl_background_color" type="color"/>
+            <public name="ifl_background_color_light" type="color"/>
+            <public name="ifl_black" type="color"/>
+            <public name="ifl_danger" type="color"/>
+            <public name="ifl_divider_dark" type="color"/>
+            <public name="ifl_divider_light" type="color"/>
+            <public name="ifl_ripple_neutral" type="color"/>
+            <public name="ifl_sheet_background_dark" type="color"/>
+            <public name="ifl_sheet_background_light" type="color"/>
+            <public name="ifl_sheet_text_main_dark" type="color"/>
+            <public name="ifl_sheet_text_main_light" type="color"/>
+            <public name="ifl_sheet_text_sub_dark" type="color"/>
+            <public name="ifl_sheet_text_sub_light" type="color"/>
+            <public name="ifl_sub_line" type="color"/>
+            <public name="ifl_sub_line_light" type="color"/>
+            <public name="ifl_success" type="color"/>
+            <public name="ifl_surface_elevated_dark" type="color"/>
+            <public name="ifl_surface_elevated_light" type="color"/>
+            <public name="ifl_switch_track_off_dark" type="color"/>
+            <public name="ifl_switch_track_off_light" type="color"/>
+            <public name="ifl_tile_color" type="color"/>
+            <public name="ifl_tile_color_light" type="color"/>
+            <public name="ifl_white" type="color"/>
+            <public name="ifl_yellow" type="color"/>
+            <public name="ifl_about" type="drawable"/>
+            <public name="ifl_action" type="drawable"/>
+            <public name="ifl_admin" type="drawable"/>
+            <public name="ifl_android" type="drawable"/>
+            <public name="ifl_applied_patches" type="drawable"/>
+            <public name="ifl_approve_backup" type="drawable"/>
+            <public name="ifl_arch" type="drawable"/>
+            <public name="ifl_author" type="drawable"/>
+            <public name="ifl_backup" type="drawable"/>
+            <public name="ifl_backup_analyzer" type="drawable"/>
+            <public name="ifl_backup_comp" type="drawable"/>
+            <public name="ifl_backup_export" type="drawable"/>
+            <public name="ifl_backup_import" type="drawable"/>
+            <public name="ifl_base" type="drawable"/>
+            <public name="ifl_build_info" type="drawable"/>
+            <public name="ifl_button_background" type="drawable"/>
+            <public name="ifl_button_primary_background" type="drawable"/>
+            <public name="ifl_button_primary_background_dark" type="drawable"/>
+            <public name="ifl_button_primary_background_light" type="drawable"/>
+            <public name="ifl_button_secondary_background" type="drawable"/>
+            <public name="ifl_button_secondary_background_dark" type="drawable"/>
+            <public name="ifl_button_secondary_background_light" type="drawable"/>
+            <public name="ifl_card_ripple_bg" type="drawable"/>
+            <public name="ifl_changelog" type="drawable"/>
+            <public name="ifl_chat" type="drawable"/>
+            <public name="ifl_check_frequency" type="drawable"/>
+            <public name="ifl_community_icon" type="drawable"/>
+            <public name="ifl_contributors" type="drawable"/>
+            <public name="ifl_copy" type="drawable"/>
+            <public name="ifl_crashlog" type="drawable"/>
+            <public name="ifl_deletelog" type="drawable"/>
+            <public name="ifl_deleteov" type="drawable"/>
+            <public name="ifl_dev_circle" type="drawable"/>
+            <public name="ifl_developer" type="drawable"/>
+            <public name="ifl_device" type="drawable"/>
+            <public name="ifl_dg_ota_background" type="drawable"/>
+            <public name="ifl_edittext_background" type="drawable"/>
+            <public name="ifl_enable_updates" type="drawable"/>
+            <public name="ifl_export_devfile" type="drawable"/>
+            <public name="ifl_export_path" type="drawable"/>
+            <public name="ifl_filename" type="drawable"/>
+            <public name="ifl_generation_id" type="drawable"/>
+            <public name="ifl_genid" type="drawable"/>
+            <public name="ifl_github" type="drawable"/>
+            <public name="ifl_guide" type="drawable"/>
+            <public name="ifl_handbook" type="drawable"/>
+            <public name="ifl_heart" type="drawable"/>
+            <public name="ifl_ic_launcher_art" type="drawable"/>
+            <public name="ifl_import_devopt" type="drawable"/>
+            <public name="ifl_instagram" type="drawable"/>
+            <public name="ifl_installation_type" type="drawable"/>
+            <public name="ifl_language" type="drawable"/>
+            <public name="ifl_libraries" type="drawable"/>
+            <public name="ifl_library_backup" type="drawable"/>
+            <public name="ifl_library_flags" type="drawable"/>
+            <public name="ifl_menu" type="drawable"/>
+            <public name="ifl_metaoverrides" type="drawable"/>
+            <public name="ifl_misc" type="drawable"/>
+            <public name="ifl_notifications" type="drawable"/>
+            <public name="ifl_open_in_browser" type="drawable"/>
+            <public name="ifl_ota" type="drawable"/>
+            <public name="ifl_ota_expand" type="drawable"/>
+            <public name="ifl_ota_refresh" type="drawable"/>
+            <public name="ifl_ota_refresh_2" type="drawable"/>
+            <public name="ifl_patch" type="drawable"/>
+            <public name="ifl_patcher_commit" type="drawable"/>
+            <public name="ifl_progress_background_dark" type="drawable"/>
+            <public name="ifl_progress_background_light" type="drawable"/>
+            <public name="ifl_progress_circle_drawable" type="drawable"/>
+            <public name="ifl_remove_ads" type="drawable"/>
+            <public name="ifl_share" type="drawable"/>
+            <public name="ifl_sheet_devopts" type="drawable"/>
+            <public name="ifl_sheet_reload" type="drawable"/>
+            <public name="ifl_social_github" type="drawable"/>
+            <public name="ifl_social_instagram" type="drawable"/>
+            <public name="ifl_social_medium" type="drawable"/>
+            <public name="ifl_social_x" type="drawable"/>
+            <public name="ifl_switch_thumb" type="drawable"/>
+            <public name="ifl_switch_track" type="drawable"/>
+            <public name="ifl_tag" type="drawable"/>
+            <public name="ifl_telegram" type="drawable"/>
+            <public name="ifl_tick" type="drawable"/>
+            <public name="ifl_translate" type="drawable"/>
+            <public name="ifl_venista" type="drawable"/>
+            <public name="ifl_version" type="drawable"/>
+            <public name="ifl_website" type="drawable"/>
+            <public name="ifl_about_title" type="id"/>
+            <public name="ifl_backup_editText" type="id"/>
+            <public name="ifl_backups_layout" type="id"/>
+            <public name="ifl_button_approvepreview" type="id"/>
+            <public name="ifl_button_exportbackup" type="id"/>
+            <public name="ifl_button_text" type="id"/>
+            <public name="ifl_button_updatebackup" type="id"/>
+            <public name="ifl_constraintLayout" type="id"/>
+            <public name="ifl_content_area" type="id"/>
+            <public name="ifl_developer_title" type="id"/>
+            <public name="ifl_developer_title_2" type="id"/>
+            <public name="ifl_dg_button_negative" type="id"/>
+            <public name="ifl_dg_button_okay" type="id"/>
+            <public name="ifl_dg_button_pozitive" type="id"/>
+            <public name="ifl_dialog_desc" type="id"/>
+            <public name="ifl_dialog_spinner" type="id"/>
+            <public name="ifl_dialog_title" type="id"/>
+            <public name="ifl_edittext" type="id"/>
+            <public name="ifl_flag_editText" type="id"/>
+            <public name="ifl_flags_layout" type="id"/>
+            <public name="ifl_homepageHeader" type="id"/>
+            <public name="ifl_languages_layout" type="id"/>
+            <public name="ifl_loading_area" type="id"/>
+            <public name="ifl_loading_page" type="id"/>
+            <public name="ifl_logs_layout" type="id"/>
+            <public name="ifl_page1" type="id"/>
+            <public name="ifl_pageContentArea" type="id"/>
+            <public name="ifl_page_area" type="id"/>
+            <public name="ifl_page_area_backup" type="id"/>
+            <public name="ifl_page_area_edit" type="id"/>
+            <public name="ifl_page_area_pinfo" type="id"/>
+            <public name="ifl_page_title" type="id"/>
+            <public name="ifl_patches_layout" type="id"/>
+            <public name="ifl_prefs_layout" type="id"/>
+            <public name="ifl_search_layout" type="id"/>
+            <public name="ifl_start_analyze" type="id"/>
+            <public name="ifl_start_compare" type="id"/>
+            <public name="ifl_text_button" type="id"/>
+            <public name="ifl_tile_about_dev" type="id"/>
+            <public name="ifl_tile_admin_action_export_mapping" type="id"/>
+            <public name="ifl_tile_admin_action_logout" type="id"/>
+            <public name="ifl_tile_admin_action_sharedpref_manager" type="id"/>
+            <public name="ifl_tile_admin_login" type="id"/>
+            <public name="ifl_tile_admin_password" type="id"/>
+            <public name="ifl_tile_admin_update_approve_preview" type="id"/>
+            <public name="ifl_tile_admin_update_update_backup" type="id"/>
+            <public name="ifl_tile_admin_username" type="id"/>
+            <public name="ifl_tile_applied_patches" type="id"/>
+            <public name="ifl_tile_backup_1" type="id"/>
+            <public name="ifl_tile_backup_2" type="id"/>
+            <public name="ifl_tile_backup_library" type="id"/>
+            <public name="ifl_tile_backup_library_aboutAuthor" type="id"/>
+            <public name="ifl_tile_backup_library_applyBackup" type="id"/>
+            <public name="ifl_tile_backup_library_author_name" type="id"/>
+            <public name="ifl_tile_backup_library_changelog" type="id"/>
+            <public name="ifl_tile_backup_library_desc" type="id"/>
+            <public name="ifl_tile_backup_library_enableAutoUpdates" type="id"/>
+            <public name="ifl_tile_backup_library_lastUpdated" type="id"/>
+            <public name="ifl_tile_backup_library_name" type="id"/>
+            <public name="ifl_tile_backup_library_social_github" type="id"/>
+            <public name="ifl_tile_backup_library_social_ig" type="id"/>
+            <public name="ifl_tile_backup_library_social_medium" type="id"/>
+            <public name="ifl_tile_backup_library_social_x" type="id"/>
+            <public name="ifl_tile_backup_library_version" type="id"/>
+            <public name="ifl_tile_build_info" type="id"/>
+            <public name="ifl_tile_commit" type="id"/>
+            <public name="ifl_tile_contributors" type="id"/>
+            <public name="ifl_tile_crashlog_delete_logs" type="id"/>
+            <public name="ifl_tile_crashviewer_aver" type="id"/>
+            <public name="ifl_tile_crashviewer_copy" type="id"/>
+            <public name="ifl_tile_crashviewer_crashDate" type="id"/>
+            <public name="ifl_tile_crashviewer_iflIgVersion" type="id"/>
+            <public name="ifl_tile_crashviewer_msg" type="id"/>
+            <public name="ifl_tile_crashviewer_share" type="id"/>
+            <public name="ifl_tile_crashviewer_stacktrace" type="id"/>
+            <public name="ifl_tile_exp_analyzer" type="id"/>
+            <public name="ifl_tile_exp_comperator" type="id"/>
+            <public name="ifl_tile_exp_develeov" type="id"/>
+            <public name="ifl_tile_exp_export" type="id"/>
+            <public name="ifl_tile_exp_import" type="id"/>
+            <public name="ifl_tile_export_author_name" type="id"/>
+            <public name="ifl_tile_export_backup_changelog" type="id"/>
+            <public name="ifl_tile_export_backup_name" type="id"/>
+            <public name="ifl_tile_export_backup_version" type="id"/>
+            <public name="ifl_tile_flag_library" type="id"/>
+            <public name="ifl_tile_generation_id" type="id"/>
+            <public name="ifl_tile_ifl_version" type="id"/>
+            <public name="ifl_tile_ig_version" type="id"/>
+            <public name="ifl_tile_import_full" type="id"/>
+            <public name="ifl_tile_import_merge" type="id"/>
+            <public name="ifl_tile_import_old_backups" type="id"/>
+            <public name="ifl_tile_installation_type" type="id"/>
+            <public name="ifl_tile_join_community" type="id"/>
+            <public name="ifl_tile_lang_device" type="id"/>
+            <public name="ifl_tile_menu_about" type="id"/>
+            <public name="ifl_tile_menu_adminmenu" type="id"/>
+            <public name="ifl_tile_menu_crashlogs" type="id"/>
+            <public name="ifl_tile_menu_devopt" type="id"/>
+            <public name="ifl_tile_menu_lang" type="id"/>
+            <public name="ifl_tile_menu_library" type="id"/>
+            <public name="ifl_tile_menu_misc" type="id"/>
+            <public name="ifl_tile_menu_ota" type="id"/>
+            <public name="ifl_tile_menu_sections" type="id"/>
+            <public name="ifl_tile_ota_background_download" type="id"/>
+            <public name="ifl_tile_ota_check" type="id"/>
+            <public name="ifl_tile_ota_enable_updates" type="id"/>
+            <public name="ifl_tile_ota_freq" type="id"/>
+            <public name="ifl_tile_ota_venista_updater" type="id"/>
+            <public name="ifl_tile_patcher_version" type="id"/>
+            <public name="ifl_tile_remove_ads_section" type="id"/>
+            <public name="ifl_tile_selectbackupfile" type="id"/>
+            <public name="ifl_tile_setchangelog" type="id"/>
+            <public name="ifl_tile_setversionname" type="id"/>
+            <public name="ifl_tile_use_custom_mapping" type="id"/>
+            <public name="ifl_tile_use_custom_override" type="id"/>
+            <public name="ifl_tile_website" type="id"/>
+            <public name="ifl_tiles_about" type="id"/>
+            <public name="ifl_tiles_chat" type="id"/>
+            <public name="ifl_tiles_github" type="id"/>
+            <public name="ifl_tiles_guide" type="id"/>
+            <public name="ifl_tiles_language" type="id"/>
+            <public name="ifl_titleBar1" type="id"/>
+            <public name="ifl_titleSpace" type="id"/>
+            <public name="ifl_titleSpace1" type="id"/>
+            <public name="ifl_titleSpace2" type="id"/>
+            <public name="ifl_ui_content_area" type="id"/>
+            <public name="ifl_ui_icon" type="id"/>
+            <public name="ifl_ui_item_box" type="id"/>
+            <public name="ifl_ui_page_title" type="id"/>
+            <public name="ifl_ui_space_bottom" type="id"/>
+            <public name="ifl_ui_space_top" type="id"/>
+            <public name="ifl_ui_subicon" type="id"/>
+            <public name="ifl_ui_subtitle" type="id"/>
+            <public name="ifl_ui_switch" type="id"/>
+            <public name="ifl_ui_text" type="id"/>
+            <public name="ifl_ui_title" type="id"/>
+            <public name="ifl_at_about" type="layout"/>
+            <public name="ifl_at_admin_action_approvepreview" type="layout"/>
+            <public name="ifl_at_admin_action_pref_manager" type="layout"/>
+            <public name="ifl_at_admin_action_updatebackup" type="layout"/>
+            <public name="ifl_at_admin_dashboard" type="layout"/>
+            <public name="ifl_at_admin_login" type="layout"/>
+            <public name="ifl_at_applied_patches_info" type="layout"/>
+            <public name="ifl_at_build_info" type="layout"/>
+            <public name="ifl_at_crash_reports" type="layout"/>
+            <public name="ifl_at_crash_viewer" type="layout"/>
+            <public name="ifl_at_devmode" type="layout"/>
+            <public name="ifl_at_devmode_backup_analyzer" type="layout"/>
+            <public name="ifl_at_devmode_backup_analyzer_menu" type="layout"/>
+            <public name="ifl_at_devmode_backup_comparator" type="layout"/>
+            <public name="ifl_at_devmode_backup_comparator_menu" type="layout"/>
+            <public name="ifl_at_devmode_import" type="layout"/>
+            <public name="ifl_at_export_backup" type="layout"/>
+            <public name="ifl_at_language" type="layout"/>
+            <public name="ifl_at_library_backup" type="layout"/>
+            <public name="ifl_at_library_backup_info" type="layout"/>
+            <public name="ifl_at_library_backup_info_author" type="layout"/>
+            <public name="ifl_at_library_menu" type="layout"/>
+            <public name="ifl_at_menu" type="layout"/>
+            <public name="ifl_at_misc" type="layout"/>
+            <public name="ifl_at_ota" type="layout"/>
+            <public name="ifl_dg_ota_set_freq" type="layout"/>
+            <public name="ifl_dg_ota_uptodate" type="layout"/>
+            <public name="ifl_ui_page" type="layout"/>
+            <public name="ifl_ui_pagecontentarea" type="layout"/>
+            <public name="ifl_ui_pagetitle" type="layout"/>
+            <public name="ifl_ui_tilecompact" type="layout"/>
+            <public name="ifl_ui_tilelarge" type="layout"/>
+            <public name="ifl_ui_tilelarge_edittext" type="layout"/>
+            <public name="ifl_ui_tilelarge_switch" type="layout"/>
+            <public name="ifl_ui_tilesocials" type="layout"/>
+            <public name="ifl_ui_tiletitle" type="layout"/>
+            <public name="ifl_a0_01" type="string"/>
+            <public name="ifl_a0_02" type="string"/>
+            <public name="ifl_a0_03" type="string"/>
+            <public name="ifl_a0_04" type="string"/>
+            <public name="ifl_a0_05" type="string"/>
+            <public name="ifl_a0_06" type="string"/>
+            <public name="ifl_a0_07" type="string"/>
+            <public name="ifl_a0_08" type="string"/>
+            <public name="ifl_a0_10" type="string"/>
+            <public name="ifl_a0_11" type="string"/>
+            <public name="ifl_a0_12" type="string"/>
+            <public name="ifl_a0_13" type="string"/>
+            <public name="ifl_a0_14" type="string"/>
+            <public name="ifl_a0_15" type="string"/>
+            <public name="ifl_a0_16" type="string"/>
+            <public name="ifl_a10_01" type="string"/>
+            <public name="ifl_a11_01" type="string"/>
+            <public name="ifl_a11_02" type="string"/>
+            <public name="ifl_a11_03" type="string"/>
+            <public name="ifl_a11_04" type="string"/>
+            <public name="ifl_a11_05" type="string"/>
+            <public name="ifl_a11_06" type="string"/>
+            <public name="ifl_a11_07" type="string"/>
+            <public name="ifl_a11_08" type="string"/>
+            <public name="ifl_a11_09" type="string"/>
+            <public name="ifl_a11_10" type="string"/>
+            <public name="ifl_a11_11" type="string"/>
+            <public name="ifl_a11_12" type="string"/>
+            <public name="ifl_a11_13" type="string"/>
+            <public name="ifl_a11_14" type="string"/>
+            <public name="ifl_a11_15" type="string"/>
+            <public name="ifl_a11_16" type="string"/>
+            <public name="ifl_a11_17" type="string"/>
+            <public name="ifl_a11_18" type="string"/>
+            <public name="ifl_a11_19" type="string"/>
+            <public name="ifl_a11_20" type="string"/>
+            <public name="ifl_a11_21" type="string"/>
+            <public name="ifl_a11_22" type="string"/>
+            <public name="ifl_a11_23" type="string"/>
+            <public name="ifl_a11_24" type="string"/>
+            <public name="ifl_a11_25" type="string"/>
+            <public name="ifl_a11_26" type="string"/>
+            <public name="ifl_a11_27" type="string"/>
+            <public name="ifl_a11_28" type="string"/>
+            <public name="ifl_a11_29" type="string"/>
+            <public name="ifl_a11_30" type="string"/>
+            <public name="ifl_a11_31" type="string"/>
+            <public name="ifl_a11_32" type="string"/>
+            <public name="ifl_a11_33" type="string"/>
+            <public name="ifl_a11_34" type="string"/>
+            <public name="ifl_a11_35" type="string"/>
+            <public name="ifl_a11_36" type="string"/>
+            <public name="ifl_a11_37" type="string"/>
+            <public name="ifl_a11_38" type="string"/>
+            <public name="ifl_a11_39" type="string"/>
+            <public name="ifl_a11_40" type="string"/>
+            <public name="ifl_a11_41" type="string"/>
+            <public name="ifl_a11_42" type="string"/>
+            <public name="ifl_a11_43" type="string"/>
+            <public name="ifl_a11_44" type="string"/>
+            <public name="ifl_a11_45" type="string"/>
+            <public name="ifl_a11_46" type="string"/>
+            <public name="ifl_a11_47" type="string"/>
+            <public name="ifl_a11_48" type="string"/>
+            <public name="ifl_a11_49" type="string"/>
+            <public name="ifl_a11_50" type="string"/>
+            <public name="ifl_a11_51" type="string"/>
+            <public name="ifl_a11_52" type="string"/>
+            <public name="ifl_a11_53" type="string"/>
+            <public name="ifl_a11_54" type="string"/>
+            <public name="ifl_a11_55" type="string"/>
+            <public name="ifl_a11_56" type="string"/>
+            <public name="ifl_a11_57" type="string"/>
+            <public name="ifl_a11_58" type="string"/>
+            <public name="ifl_a11_59" type="string"/>
+            <public name="ifl_a11_60" type="string"/>
+            <public name="ifl_a11_61" type="string"/>
+            <public name="ifl_a11_62" type="string"/>
+            <public name="ifl_a11_63" type="string"/>
+            <public name="ifl_a11_64" type="string"/>
+            <public name="ifl_a11_65" type="string"/>
+            <public name="ifl_a11_66" type="string"/>
+            <public name="ifl_a11_67" type="string"/>
+            <public name="ifl_a11_68" type="string"/>
+            <public name="ifl_a11_69" type="string"/>
+            <public name="ifl_a11_70" type="string"/>
+            <public name="ifl_a11_71" type="string"/>
+            <public name="ifl_a11_72" type="string"/>
+            <public name="ifl_a11_73" type="string"/>
+            <public name="ifl_a11_74" type="string"/>
+            <public name="ifl_a11_75" type="string"/>
+            <public name="ifl_a11_76" type="string"/>
+            <public name="ifl_a11_77" type="string"/>
+            <public name="ifl_a12_05" type="string"/>
+            <public name="ifl_a12_06" type="string"/>
+            <public name="ifl_a1_01" type="string"/>
+            <public name="ifl_a1_02" type="string"/>
+            <public name="ifl_a1_03" type="string"/>
+            <public name="ifl_a1_04" type="string"/>
+            <public name="ifl_a1_07" type="string"/>
+            <public name="ifl_a1_08" type="string"/>
+            <public name="ifl_a1_09" type="string"/>
+            <public name="ifl_a1_10" type="string"/>
+            <public name="ifl_a1_12" type="string"/>
+            <public name="ifl_a1_13" type="string"/>
+            <public name="ifl_a1_14" type="string"/>
+            <public name="ifl_a1_15" type="string"/>
+            <public name="ifl_a1_18" type="string"/>
+            <public name="ifl_a1_19" type="string"/>
+            <public name="ifl_a1_20" type="string"/>
+            <public name="ifl_a1_21" type="string"/>
+            <public name="ifl_a1_22" type="string"/>
+            <public name="ifl_a1_23" type="string"/>
+            <public name="ifl_a2_01" type="string"/>
+            <public name="ifl_a2_02" type="string"/>
+            <public name="ifl_a2_03" type="string"/>
+            <public name="ifl_a2_04" type="string"/>
+            <public name="ifl_a2_05" type="string"/>
+            <public name="ifl_a3_01" type="string"/>
+            <public name="ifl_a4_01" type="string"/>
+            <public name="ifl_a4_02" type="string"/>
+            <public name="ifl_a4_03" type="string"/>
+            <public name="ifl_a4_04" type="string"/>
+            <public name="ifl_a4_05" type="string"/>
+            <public name="ifl_a4_06" type="string"/>
+            <public name="ifl_a4_07" type="string"/>
+            <public name="ifl_a4_08" type="string"/>
+            <public name="ifl_a4_09" type="string"/>
+            <public name="ifl_a4_10" type="string"/>
+            <public name="ifl_a4_11" type="string"/>
+            <public name="ifl_a4_12" type="string"/>
+            <public name="ifl_a4_13" type="string"/>
+            <public name="ifl_a4_14" type="string"/>
+            <public name="ifl_a4_15" type="string"/>
+            <public name="ifl_a4_16" type="string"/>
+            <public name="ifl_a4_17" type="string"/>
+            <public name="ifl_a4_18" type="string"/>
+            <public name="ifl_a4_19" type="string"/>
+            <public name="ifl_a4_20" type="string"/>
+            <public name="ifl_a4_21" type="string"/>
+            <public name="ifl_a4_22" type="string"/>
+            <public name="ifl_a4_23" type="string"/>
+            <public name="ifl_a4_24" type="string"/>
+            <public name="ifl_a4_25" type="string"/>
+            <public name="ifl_a4_26" type="string"/>
+            <public name="ifl_a4_27" type="string"/>
+            <public name="ifl_a4_28" type="string"/>
+            <public name="ifl_a4_29" type="string"/>
+            <public name="ifl_a4_30" type="string"/>
+            <public name="ifl_a4_31" type="string"/>
+            <public name="ifl_a4_32" type="string"/>
+            <public name="ifl_a4_33" type="string"/>
+            <public name="ifl_a4_34" type="string"/>
+            <public name="ifl_a4_35" type="string"/>
+            <public name="ifl_a4_36" type="string"/>
+            <public name="ifl_a4_37" type="string"/>
+            <public name="ifl_a4_38" type="string"/>
+            <public name="ifl_a4_39" type="string"/>
+            <public name="ifl_a4_40" type="string"/>
+            <public name="ifl_a4_41" type="string"/>
+            <public name="ifl_a4_42" type="string"/>
+            <public name="ifl_a5_01" type="string"/>
+            <public name="ifl_a5_02" type="string"/>
+            <public name="ifl_a5_03" type="string"/>
+            <public name="ifl_a5_05" type="string"/>
+            <public name="ifl_a5_06" type="string"/>
+            <public name="ifl_a5_07" type="string"/>
+            <public name="ifl_a5_08" type="string"/>
+            <public name="ifl_a5_09" type="string"/>
+            <public name="ifl_a5_10" type="string"/>
+            <public name="ifl_a5_11" type="string"/>
+            <public name="ifl_a5_dia_freq_00" type="string"/>
+            <public name="ifl_a5_dia_freq_01" type="string"/>
+            <public name="ifl_a5_dia_freq_02" type="string"/>
+            <public name="ifl_a5_dia_freq_03" type="string"/>
+            <public name="ifl_a5_dia_freq_04" type="string"/>
+            <public name="ifl_a5_dia_freq_05" type="string"/>
+            <public name="ifl_a5_sub_freq_00" type="string"/>
+            <public name="ifl_a5_sub_freq_01" type="string"/>
+            <public name="ifl_a5_sub_freq_02" type="string"/>
+            <public name="ifl_a5_sub_freq_03" type="string"/>
+            <public name="ifl_a5_sub_freq_04" type="string"/>
+            <public name="ifl_a5_sub_freq_05" type="string"/>
+            <public name="ifl_a6_01" type="string"/>
+            <public name="ifl_a6_02" type="string"/>
+            <public name="ifl_a6_03" type="string"/>
+            <public name="ifl_a7_01" type="string"/>
+            <public name="ifl_a7_02" type="string"/>
+            <public name="ifl_a8_01" type="string"/>
+            <public name="ifl_a8_02" type="string"/>
+            <public name="ifl_a8_03" type="string"/>
+            <public name="ifl_a8_04" type="string"/>
+            <public name="ifl_a8_05" type="string"/>
+            <public name="ifl_a8_06" type="string"/>
+            <public name="ifl_a8_07" type="string"/>
+            <public name="ifl_a8_08" type="string"/>
+            <public name="ifl_a8_09" type="string"/>
+            <public name="ifl_a8_10" type="string"/>
+            <public name="ifl_a9_01" type="string"/>
+            <public name="ifl_about_body" type="string"/>
+            <public name="ifl_about_built" type="string"/>
+            <public name="ifl_about_credit" type="string"/>
+            <public name="ifl_about_find" type="string"/>
+            <public name="ifl_about_tagline" type="string"/>
+            <public name="ifl_about_title" type="string"/>
+            <public name="ifl_about_what" type="string"/>
+            <public name="ifl_account_bio" type="string"/>
+            <public name="ifl_account_copy_id" type="string"/>
+            <public name="ifl_account_hidden" type="string"/>
+            <public name="ifl_account_id_unknown" type="string"/>
+            <public name="ifl_account_info" type="string"/>
+            <public name="ifl_account_joined" type="string"/>
+            <public name="ifl_account_joined_hint" type="string"/>
+            <public name="ifl_account_link" type="string"/>
+            <public name="ifl_account_pronouns" type="string"/>
+            <public name="ifl_account_save_pic" type="string"/>
+            <public name="ifl_account_share" type="string"/>
+            <public name="ifl_archive_before" type="string"/>
+            <public name="ifl_archive_d" type="string"/>
+            <public name="ifl_archive_downloads" type="string"/>
+            <public name="ifl_archive_empty" type="string"/>
+            <public name="ifl_archive_export" type="string"/>
+            <public name="ifl_archive_exported" type="string"/>
+            <public name="ifl_archive_messages" type="string"/>
+            <public name="ifl_archive_people" type="string"/>
+            <public name="ifl_archive_seen" type="string"/>
+            <public name="ifl_archive_title" type="string"/>
+            <public name="ifl_archive_visits" type="string"/>
+            <public name="ifl_audio_save" type="string"/>
+            <public name="ifl_autoplay_off" type="string"/>
+            <public name="ifl_autoplay_on" type="string"/>
+            <public name="ifl_back" type="string"/>
+            <public name="ifl_bio_text" type="string"/>
+            <public name="ifl_bulk_all_pages" type="string"/>
+            <public name="ifl_bulk_all_stories" type="string"/>
+            <public name="ifl_bulk_carousel" type="string"/>
+            <public name="ifl_bulk_done" type="string"/>
+            <public name="ifl_bulk_none" type="string"/>
+            <public name="ifl_bulk_stories" type="string"/>
+            <public name="ifl_c1_01" type="string"/>
+            <public name="ifl_call_save_failed" type="string"/>
+            <public name="ifl_call_saved" type="string"/>
+            <public name="ifl_call_started" type="string"/>
+            <public name="ifl_call_tile_off" type="string"/>
+            <public name="ifl_call_tile_on" type="string"/>
+            <public name="ifl_chat_info" type="string"/>
+            <public name="ifl_chat_info_name" type="string"/>
+            <public name="ifl_chatbg_pick" type="string"/>
+            <public name="ifl_chatbg_remove" type="string"/>
+            <public name="ifl_chatbg_title" type="string"/>
+            <public name="ifl_clone_name" type="string"/>
+            <public name="ifl_comment_copied" type="string"/>
+            <public name="ifl_comment_copy" type="string"/>
+            <public name="ifl_comment_failed" type="string"/>
+            <public name="ifl_comment_image" type="string"/>
+            <public name="ifl_comment_media" type="string"/>
+            <public name="ifl_comment_media_title" type="string"/>
+            <public name="ifl_comment_no_text" type="string"/>
+            <public name="ifl_comment_saved" type="string"/>
+            <public name="ifl_comment_scroll" type="string"/>
+            <public name="ifl_crash_toast" type="string"/>
+            <public name="ifl_d1_01" type="string"/>
+            <public name="ifl_d1_02" type="string"/>
+            <public name="ifl_d1_03" type="string"/>
+            <public name="ifl_d1_04" type="string"/>
+            <public name="ifl_d1_05" type="string"/>
+            <public name="ifl_d1_06" type="string"/>
+            <public name="ifl_d2_01" type="string"/>
+            <public name="ifl_d2_02" type="string"/>
+            <public name="ifl_d2_03" type="string"/>
+            <public name="ifl_d3_01" type="string"/>
+            <public name="ifl_d3_02" type="string"/>
+            <public name="ifl_d4_01" type="string"/>
+            <public name="ifl_d4_02" type="string"/>
+            <public name="ifl_d5_01" type="string"/>
+            <public name="ifl_d5_02" type="string"/>
+            <public name="ifl_d5_03" type="string"/>
+            <public name="ifl_d5_04" type="string"/>
+            <public name="ifl_d5_05" type="string"/>
+            <public name="ifl_d5_06" type="string"/>
+            <public name="ifl_diag_copied" type="string"/>
+            <public name="ifl_diag_copy" type="string"/>
+            <public name="ifl_diag_refresh" type="string"/>
+            <public name="ifl_diag_tile" type="string"/>
+            <public name="ifl_diag_title" type="string"/>
+            <public name="ifl_dl_audio" type="string"/>
+            <public name="ifl_dl_cancel" type="string"/>
+            <public name="ifl_dl_cancelled" type="string"/>
+            <public name="ifl_dl_channel" type="string"/>
+            <public name="ifl_dl_done" type="string"/>
+            <public name="ifl_dl_failed" type="string"/>
+            <public name="ifl_dl_image" type="string"/>
+            <public name="ifl_dl_video" type="string"/>
+            <public name="ifl_dl_waiting" type="string"/>
+            <public name="ifl_dm_alert_deleted" type="string"/>
+            <public name="ifl_dm_alert_edited" type="string"/>
+            <public name="ifl_dmh_after" type="string"/>
+            <public name="ifl_dmh_all" type="string"/>
+            <public name="ifl_dmh_before" type="string"/>
+            <public name="ifl_dmh_clear" type="string"/>
+            <public name="ifl_dmh_cleared" type="string"/>
+            <public name="ifl_dmh_deleted" type="string"/>
+            <public name="ifl_dmh_edited" type="string"/>
+            <public name="ifl_dmh_empty" type="string"/>
+            <public name="ifl_dmh_sent" type="string"/>
+            <public name="ifl_dmh_tag_deleted" type="string"/>
+            <public name="ifl_dmh_tag_edited" type="string"/>
+            <public name="ifl_dmh_tile" type="string"/>
+            <public name="ifl_dmh_title" type="string"/>
+            <public name="ifl_dmsave_off" type="string"/>
+            <public name="ifl_dmsave_on" type="string"/>
+            <public name="ifl_dmscan_done" type="string"/>
+            <public name="ifl_dmscan_running" type="string"/>
+            <public name="ifl_dmscan_tile" type="string"/>
+            <public name="ifl_dmt_edits_title" type="string"/>
+            <public name="ifl_dmt_no_edits" type="string"/>
+            <public name="ifl_dmt_tap_edits" type="string"/>
+            <public name="ifl_dmt_title" type="string"/>
+            <public name="ifl_emoji_tile" type="string"/>
+            <public name="ifl_emoji_tile_set" type="string"/>
+            <public name="ifl_employee_off" type="string"/>
+            <public name="ifl_employee_on" type="string"/>
+            <public name="ifl_follow_hidden" type="string"/>
+            <public name="ifl_follow_not_loaded" type="string"/>
+            <public name="ifl_follows_you" type="string"/>
+            <public name="ifl_font_applied" type="string"/>
+            <public name="ifl_font_error" type="string"/>
+            <public name="ifl_font_needs_text" type="string"/>
+            <public name="ifl_font_not_a_font" type="string"/>
+            <public name="ifl_font_reset" type="string"/>
+            <public name="ifl_font_tile" type="string"/>
+            <public name="ifl_font_tile_set" type="string"/>
+            <public name="ifl_font_too_big" type="string"/>
+            <public name="ifl_font_was_reset" type="string"/>
+            <public name="ifl_fonts_repo_applied" type="string"/>
+            <public name="ifl_fonts_repo_desc" type="string"/>
+            <public name="ifl_fonts_repo_download" type="string"/>
+            <public name="ifl_fonts_repo_downloading" type="string"/>
+            <public name="ifl_fonts_repo_empty" type="string"/>
+            <public name="ifl_fonts_repo_failed" type="string"/>
+            <public name="ifl_fonts_repo_loading" type="string"/>
+            <public name="ifl_fonts_repo_short" type="string"/>
+            <public name="ifl_fonts_repo_title" type="string"/>
+            <public name="ifl_fx_3d" type="string"/>
+            <public name="ifl_fx_dark_box" type="string"/>
+            <public name="ifl_fx_glow" type="string"/>
+            <public name="ifl_fx_gradient" type="string"/>
+            <public name="ifl_fx_light_box" type="string"/>
+            <public name="ifl_fx_neon" type="string"/>
+            <public name="ifl_fx_none" type="string"/>
+            <public name="ifl_fx_outline" type="string"/>
+            <public name="ifl_fx_shadow" type="string"/>
+            <public name="ifl_ghost_tile_off" type="string"/>
+            <public name="ifl_ghost_tile_on" type="string"/>
+            <public name="ifl_grab_chat" type="string"/>
+            <public name="ifl_grab_open_first" type="string"/>
+            <public name="ifl_grab_pick_voice" type="string"/>
+            <public name="ifl_grab_play_first" type="string"/>
+            <public name="ifl_hidden_code_change" type="string"/>
+            <public name="ifl_hidden_code_short" type="string"/>
+            <public name="ifl_hidden_code_title" type="string"/>
+            <public name="ifl_hidden_confirm" type="string"/>
+            <public name="ifl_hidden_done" type="string"/>
+            <public name="ifl_hidden_empty" type="string"/>
+            <public name="ifl_hidden_hide" type="string"/>
+            <public name="ifl_hidden_hide_short" type="string"/>
+            <public name="ifl_hidden_lock_failed" type="string"/>
+            <public name="ifl_hidden_noname" type="string"/>
+            <public name="ifl_hidden_notif_mask" type="string"/>
+            <public name="ifl_hidden_notif_mute" type="string"/>
+            <public name="ifl_hidden_open" type="string"/>
+            <public name="ifl_hidden_open_search" type="string"/>
+            <public name="ifl_hidden_search" type="string"/>
+            <public name="ifl_hidden_section_all" type="string"/>
+            <public name="ifl_hidden_section_hidden" type="string"/>
+            <public name="ifl_hidden_settings_d" type="string"/>
+            <public name="ifl_hidden_show" type="string"/>
+            <public name="ifl_hidden_title" type="string"/>
+            <public name="ifl_hidden_unhidden" type="string"/>
+            <public name="ifl_hidden_unhide" type="string"/>
+            <public name="ifl_hidden_unhide_all" type="string"/>
+            <public name="ifl_home_button" type="string"/>
+            <public name="ifl_lock_cover" type="string"/>
+            <public name="ifl_lock_done_off" type="string"/>
+            <public name="ifl_lock_done_on" type="string"/>
+            <public name="ifl_lock_off" type="string"/>
+            <public name="ifl_lock_on" type="string"/>
+            <public name="ifl_lock_title" type="string"/>
+            <public name="ifl_look_change" type="string"/>
+            <public name="ifl_look_chosen" type="string"/>
+            <public name="ifl_look_count" type="string"/>
+            <public name="ifl_look_d" type="string"/>
+            <public name="ifl_look_draws" type="string"/>
+            <public name="ifl_look_effects" type="string"/>
+            <public name="ifl_look_effects_d" type="string"/>
+            <public name="ifl_look_emoji_mode" type="string"/>
+            <public name="ifl_look_emoji_phone" type="string"/>
+            <public name="ifl_look_emoji_user" type="string"/>
+            <public name="ifl_look_file" type="string"/>
+            <public name="ifl_look_how" type="string"/>
+            <public name="ifl_look_kind" type="string"/>
+            <public name="ifl_look_none" type="string"/>
+            <public name="ifl_look_now" type="string"/>
+            <public name="ifl_look_old_android" type="string"/>
+            <public name="ifl_look_open" type="string"/>
+            <public name="ifl_look_phone" type="string"/>
+            <public name="ifl_look_size" type="string"/>
+            <public name="ifl_look_title" type="string"/>
+            <public name="ifl_mc_actions" type="string"/>
+            <public name="ifl_mc_backup" type="string"/>
+            <public name="ifl_mc_bad" type="string"/>
+            <public name="ifl_mc_changed" type="string"/>
+            <public name="ifl_mc_current" type="string"/>
+            <public name="ifl_mc_desc" type="string"/>
+            <public name="ifl_mc_done" type="string"/>
+            <public name="ifl_mc_entries" type="string"/>
+            <public name="ifl_mc_export" type="string"/>
+            <public name="ifl_mc_folder" type="string"/>
+            <public name="ifl_mc_import" type="string"/>
+            <public name="ifl_mc_imported" type="string"/>
+            <public name="ifl_mc_none" type="string"/>
+            <public name="ifl_mc_remove" type="string"/>
+            <public name="ifl_mc_restart" type="string"/>
+            <public name="ifl_mc_restart_q" type="string"/>
+            <public name="ifl_mc_restore" type="string"/>
+            <public name="ifl_mc_short" type="string"/>
+            <public name="ifl_mc_title" type="string"/>
+            <public name="ifl_mc_view" type="string"/>
+            <public name="ifl_media_all" type="string"/>
+            <public name="ifl_media_audio" type="string"/>
+            <public name="ifl_media_count" type="string"/>
+            <public name="ifl_media_downloading" type="string"/>
+            <public name="ifl_media_empty" type="string"/>
+            <public name="ifl_media_hint" type="string"/>
+            <public name="ifl_media_image" type="string"/>
+            <public name="ifl_media_refresh" type="string"/>
+            <public name="ifl_media_save_failed" type="string"/>
+            <public name="ifl_media_saved" type="string"/>
+            <public name="ifl_media_scanning" type="string"/>
+            <public name="ifl_media_tile" type="string"/>
+            <public name="ifl_media_title" type="string"/>
+            <public name="ifl_media_video" type="string"/>
+            <public name="ifl_menu_save" type="string"/>
+            <public name="ifl_mic_record" type="string"/>
+            <public name="ifl_msg_copy_part" type="string"/>
+            <public name="ifl_msg_info" type="string"/>
+            <public name="ifl_msg_info_pick" type="string"/>
+            <public name="ifl_msg_info_sender" type="string"/>
+            <public name="ifl_msg_info_text" type="string"/>
+            <public name="ifl_msg_info_time" type="string"/>
+            <public name="ifl_msg_info_type" type="string"/>
+            <public name="ifl_msg_translate" type="string"/>
+            <public name="ifl_not_follows_you" type="string"/>
+            <public name="ifl_notes_off" type="string"/>
+            <public name="ifl_notes_on" type="string"/>
+            <public name="ifl_pick_video" type="string"/>
+            <public name="ifl_png_black" type="string"/>
+            <public name="ifl_png_bubble" type="string"/>
+            <public name="ifl_png_original" type="string"/>
+            <public name="ifl_png_rounded" type="string"/>
+            <public name="ifl_png_title" type="string"/>
+            <public name="ifl_png_white" type="string"/>
+            <public name="ifl_post_author" type="string"/>
+            <public name="ifl_post_caption" type="string"/>
+            <public name="ifl_post_info" type="string"/>
+            <public name="ifl_post_media" type="string"/>
+            <public name="ifl_post_place" type="string"/>
+            <public name="ifl_post_save" type="string"/>
+            <public name="ifl_postbtn_off" type="string"/>
+            <public name="ifl_postbtn_on" type="string"/>
+            <public name="ifl_profile_save" type="string"/>
+            <public name="ifl_rec_clear" type="string"/>
+            <public name="ifl_rec_note_send" type="string"/>
+            <public name="ifl_rec_problem" type="string"/>
+            <public name="ifl_rec_share" type="string"/>
+            <public name="ifl_rec_stop" type="string"/>
+            <public name="ifl_rec_title" type="string"/>
+            <public name="ifl_reel_caption" type="string"/>
+            <public name="ifl_reel_info" type="string"/>
+            <public name="ifl_reel_info_audio" type="string"/>
+            <public name="ifl_reel_info_expires" type="string"/>
+            <public name="ifl_reel_info_loading" type="string"/>
+            <public name="ifl_reel_info_novideo" type="string"/>
+            <public name="ifl_reel_info_video" type="string"/>
+            <public name="ifl_reel_link_audio" type="string"/>
+            <public name="ifl_reel_link_video" type="string"/>
+            <public name="ifl_reel_save" type="string"/>
+            <public name="ifl_section_hiding" type="string"/>
+            <public name="ifl_section_look" type="string"/>
+            <public name="ifl_section_media" type="string"/>
+            <public name="ifl_section_messages" type="string"/>
+            <public name="ifl_section_privacy" type="string"/>
+            <public name="ifl_section_reels" type="string"/>
+            <public name="ifl_section_tools" type="string"/>
+            <public name="ifl_seen_off" type="string"/>
+            <public name="ifl_seen_on" type="string"/>
+            <public name="ifl_sf_add_files" type="string"/>
+            <public name="ifl_sf_add_folder" type="string"/>
+            <public name="ifl_sf_busy" type="string"/>
+            <public name="ifl_sf_cancel" type="string"/>
+            <public name="ifl_sf_count" type="string"/>
+            <public name="ifl_sf_delete_all" type="string"/>
+            <public name="ifl_sf_delete_all_q" type="string"/>
+            <public name="ifl_sf_delete_one" type="string"/>
+            <public name="ifl_sf_desc" type="string"/>
+            <public name="ifl_sf_done" type="string"/>
+            <public name="ifl_sf_empty" type="string"/>
+            <public name="ifl_sf_hint" type="string"/>
+            <public name="ifl_sf_only" type="string"/>
+            <public name="ifl_sf_progress" type="string"/>
+            <public name="ifl_sf_scanning" type="string"/>
+            <public name="ifl_sf_title" type="string"/>
+            <public name="ifl_sf_yes_delete" type="string"/>
+            <public name="ifl_shield_off" type="string"/>
+            <public name="ifl_shield_on" type="string"/>
+            <public name="ifl_story_downloading" type="string"/>
+            <public name="ifl_story_failed" type="string"/>
+            <public name="ifl_story_link" type="string"/>
+            <public name="ifl_story_mentions" type="string"/>
+            <public name="ifl_story_no_mentions" type="string"/>
+            <public name="ifl_story_none" type="string"/>
+            <public name="ifl_story_photo" type="string"/>
+            <public name="ifl_story_save" type="string"/>
+            <public name="ifl_story_video" type="string"/>
+            <public name="ifl_t1_01" type="string"/>
+            <public name="ifl_t1_03" type="string"/>
+            <public name="ifl_tab_camera" type="string"/>
+            <public name="ifl_tab_create" type="string"/>
+            <public name="ifl_tab_messages" type="string"/>
+            <public name="ifl_tab_reels" type="string"/>
+            <public name="ifl_tab_search" type="string"/>
+            <public name="ifl_taps_off" type="string"/>
+            <public name="ifl_taps_on" type="string"/>
+            <public name="ifl_text_copied" type="string"/>
+            <public name="ifl_text_copy" type="string"/>
+            <public name="ifl_text_none" type="string"/>
+            <public name="ifl_text_translate" type="string"/>
+            <public name="ifl_text_translate_failed" type="string"/>
+            <public name="ifl_text_translating" type="string"/>
+            <public name="ifl_theme_d" type="string"/>
+            <public name="ifl_theme_dark" type="string"/>
+            <public name="ifl_theme_done" type="string"/>
+            <public name="ifl_theme_light" type="string"/>
+            <public name="ifl_theme_system" type="string"/>
+            <public name="ifl_theme_title" type="string"/>
+            <public name="ifl_trace_failed" type="string"/>
+            <public name="ifl_trace_off" type="string"/>
+            <public name="ifl_trace_on" type="string"/>
+            <public name="ifl_trace_save" type="string"/>
+            <public name="ifl_trace_saved" type="string"/>
+            <public name="ifl_trace_unlocked" type="string"/>
+            <public name="ifl_translate_to" type="string"/>
+            <public name="ifl_trash_all" type="string"/>
+            <public name="ifl_trash_empty" type="string"/>
+            <public name="ifl_trash_gone" type="string"/>
+            <public name="ifl_trash_media_saved" type="string"/>
+            <public name="ifl_trash_sender" type="string"/>
+            <public name="ifl_trash_sent" type="string"/>
+            <public name="ifl_trash_title" type="string"/>
+            <public name="ifl_trash_unknown" type="string"/>
+            <public name="ifl_typing_off" type="string"/>
+            <public name="ifl_typing_on" type="string"/>
+            <public name="ifl_ui_admin" type="string"/>
+            <public name="ifl_ui_autoplay" type="string"/>
+            <public name="ifl_ui_badge" type="string"/>
+            <public name="ifl_ui_badge_d" type="string"/>
+            <public name="ifl_ui_call" type="string"/>
+            <public name="ifl_ui_call_d" type="string"/>
+            <public name="ifl_ui_chat" type="string"/>
+            <public name="ifl_ui_counts" type="string"/>
+            <public name="ifl_ui_counts_d" type="string"/>
+            <public name="ifl_ui_crashes" type="string"/>
+            <public name="ifl_ui_credit" type="string"/>
+            <public name="ifl_ui_dates" type="string"/>
+            <public name="ifl_ui_dates_d" type="string"/>
+            <public name="ifl_ui_dm_media" type="string"/>
+            <public name="ifl_ui_dm_media_d" type="string"/>
+            <public name="ifl_ui_dmalerts" type="string"/>
+            <public name="ifl_ui_dmalerts_d" type="string"/>
+            <public name="ifl_ui_dmsave" type="string"/>
+            <public name="ifl_ui_dmsave_d" type="string"/>
+            <public name="ifl_ui_dmscan" type="string"/>
+            <public name="ifl_ui_dock_about" type="string"/>
+            <public name="ifl_ui_dock_dm" type="string"/>
+            <public name="ifl_ui_dock_hidden" type="string"/>
+            <public name="ifl_ui_dock_home" type="string"/>
+            <public name="ifl_ui_emoji" type="string"/>
+            <public name="ifl_ui_emoji_set" type="string"/>
+            <public name="ifl_ui_employee" type="string"/>
+            <public name="ifl_ui_font" type="string"/>
+            <public name="ifl_ui_font_d" type="string"/>
+            <public name="ifl_ui_font_set" type="string"/>
+            <public name="ifl_ui_general" type="string"/>
+            <public name="ifl_ui_ghost" type="string"/>
+            <public name="ifl_ui_ghost_d" type="string"/>
+            <public name="ifl_ui_grp_core" type="string"/>
+            <public name="ifl_ui_grp_exp" type="string"/>
+            <public name="ifl_ui_grp_sys" type="string"/>
+            <public name="ifl_ui_guide" type="string"/>
+            <public name="ifl_ui_h264" type="string"/>
+            <public name="ifl_ui_h264_d" type="string"/>
+            <public name="ifl_ui_h_audio" type="string"/>
+            <public name="ifl_ui_h_audio_d" type="string"/>
+            <public name="ifl_ui_h_caption" type="string"/>
+            <public name="ifl_ui_h_caption_d" type="string"/>
+            <public name="ifl_ui_h_cemoji" type="string"/>
+            <public name="ifl_ui_h_cemoji_d" type="string"/>
+            <public name="ifl_ui_h_comment" type="string"/>
+            <public name="ifl_ui_h_comment_d" type="string"/>
+            <public name="ifl_ui_h_dmsearch" type="string"/>
+            <public name="ifl_ui_h_dmsearch_d" type="string"/>
+            <public name="ifl_ui_h_edits" type="string"/>
+            <public name="ifl_ui_h_edits_d" type="string"/>
+            <public name="ifl_ui_h_facepile" type="string"/>
+            <public name="ifl_ui_h_facepile_d" type="string"/>
+            <public name="ifl_ui_h_follow" type="string"/>
+            <public name="ifl_ui_h_follow_d" type="string"/>
+            <public name="ifl_ui_h_gifs" type="string"/>
+            <public name="ifl_ui_h_gifs_d" type="string"/>
+            <public name="ifl_ui_h_highlights" type="string"/>
+            <public name="ifl_ui_h_highlights_d" type="string"/>
+            <public name="ifl_ui_h_like" type="string"/>
+            <public name="ifl_ui_h_like_d" type="string"/>
+            <public name="ifl_ui_h_line" type="string"/>
+            <public name="ifl_ui_h_line_d" type="string"/>
+            <public name="ifl_ui_h_live" type="string"/>
+            <public name="ifl_ui_h_live_d" type="string"/>
+            <public name="ifl_ui_h_metaai" type="string"/>
+            <public name="ifl_ui_h_metaai_d" type="string"/>
+            <public name="ifl_ui_h_notes" type="string"/>
+            <public name="ifl_ui_h_notes_d" type="string"/>
+            <public name="ifl_ui_h_reel_like" type="string"/>
+            <public name="ifl_ui_h_reel_like_d" type="string"/>
+            <public name="ifl_ui_h_reel_share" type="string"/>
+            <public name="ifl_ui_h_reel_share_d" type="string"/>
+            <public name="ifl_ui_h_reel_sugg" type="string"/>
+            <public name="ifl_ui_h_reel_sugg_d" type="string"/>
+            <public name="ifl_ui_h_seenlist" type="string"/>
+            <public name="ifl_ui_h_seenlist_d" type="string"/>
+            <public name="ifl_ui_h_share" type="string"/>
+            <public name="ifl_ui_h_share_d" type="string"/>
+            <public name="ifl_ui_h_story_reply" type="string"/>
+            <public name="ifl_ui_h_story_reply_d" type="string"/>
+            <public name="ifl_ui_hide_meta" type="string"/>
+            <public name="ifl_ui_hide_meta_d" type="string"/>
+            <public name="ifl_ui_hide_subs" type="string"/>
+            <public name="ifl_ui_hide_subs_d" type="string"/>
+            <public name="ifl_ui_media_d" type="string"/>
+            <public name="ifl_ui_no_results" type="string"/>
+            <public name="ifl_ui_notes" type="string"/>
+            <public name="ifl_ui_off" type="string"/>
+            <public name="ifl_ui_on" type="string"/>
+            <public name="ifl_ui_people_sugg" type="string"/>
+            <public name="ifl_ui_people_sugg_d" type="string"/>
+            <public name="ifl_ui_postbtn" type="string"/>
+            <public name="ifl_ui_postbtn_d" type="string"/>
+            <public name="ifl_ui_quality" type="string"/>
+            <public name="ifl_ui_quality_d" type="string"/>
+            <public name="ifl_ui_quick_controls" type="string"/>
+            <public name="ifl_ui_restart_d" type="string"/>
+            <public name="ifl_ui_search" type="string"/>
+            <public name="ifl_ui_seen" type="string"/>
+            <public name="ifl_ui_seen_d" type="string"/>
+            <public name="ifl_ui_shield" type="string"/>
+            <public name="ifl_ui_shield_d" type="string"/>
+            <public name="ifl_ui_source" type="string"/>
+            <public name="ifl_ui_story_mentions" type="string"/>
+            <public name="ifl_ui_story_mentions_d" type="string"/>
+            <public name="ifl_ui_sub_general" type="string"/>
+            <public name="ifl_ui_sub_hiding" type="string"/>
+            <public name="ifl_ui_sub_look" type="string"/>
+            <public name="ifl_ui_sub_media" type="string"/>
+            <public name="ifl_ui_sub_messages" type="string"/>
+            <public name="ifl_ui_sub_privacy" type="string"/>
+            <public name="ifl_ui_sub_reels" type="string"/>
+            <public name="ifl_ui_sub_tools" type="string"/>
+            <public name="ifl_ui_sugg_posts" type="string"/>
+            <public name="ifl_ui_sugg_posts_d" type="string"/>
+            <public name="ifl_ui_tabs" type="string"/>
+            <public name="ifl_ui_tabs_d" type="string"/>
+            <public name="ifl_ui_taps" type="string"/>
+            <public name="ifl_ui_threads" type="string"/>
+            <public name="ifl_ui_threads_d" type="string"/>
+            <public name="ifl_ui_threads_profile" type="string"/>
+            <public name="ifl_ui_threads_profile_d" type="string"/>
+            <public name="ifl_ui_trace" type="string"/>
+            <public name="ifl_ui_trace_d" type="string"/>
+            <public name="ifl_ui_trace_deep" type="string"/>
+            <public name="ifl_ui_trace_deep_d" type="string"/>
+            <public name="ifl_ui_typing" type="string"/>
+            <public name="ifl_ui_typing_d" type="string"/>
+            <public name="ifl_ui_viewonce" type="string"/>
+            <public name="ifl_ui_viewonce_d" type="string"/>
+            <public name="ifl_ui_visits" type="string"/>
+            <public name="ifl_ui_visits_d" type="string"/>
+            <public name="ifl_update_body" type="string"/>
+            <public name="ifl_update_btn" type="string"/>
+            <public name="ifl_update_title" type="string"/>
+            <public name="ifl_usage_avg" type="string"/>
+            <public name="ifl_usage_d" type="string"/>
+            <public name="ifl_usage_home" type="string"/>
+            <public name="ifl_usage_messages" type="string"/>
+            <public name="ifl_usage_opens" type="string"/>
+            <public name="ifl_usage_other" type="string"/>
+            <public name="ifl_usage_profiles" type="string"/>
+            <public name="ifl_usage_reels" type="string"/>
+            <public name="ifl_usage_search" type="string"/>
+            <public name="ifl_usage_stories" type="string"/>
+            <public name="ifl_usage_title" type="string"/>
+            <public name="ifl_usage_today" type="string"/>
+            <public name="ifl_usage_week" type="string"/>
+            <public name="ifl_viewonce_on" type="string"/>
+            <public name="ifl_visit_stayed" type="string"/>
+            <public name="ifl_voice_another" type="string"/>
+            <public name="ifl_voice_convert_error" type="string"/>
+            <public name="ifl_voice_converting" type="string"/>
+            <public name="ifl_voice_forward" type="string"/>
+            <public name="ifl_voice_forward_pick" type="string"/>
+            <public name="ifl_voice_left_chat" type="string"/>
+            <public name="ifl_voice_not_ready" type="string"/>
+            <public name="ifl_voice_play" type="string"/>
+            <public name="ifl_voice_save_item" type="string"/>
+            <public name="ifl_voice_send" type="string"/>
+            <public name="ifl_voice_send_failed" type="string"/>
+            <public name="ifl_voice_sent" type="string"/>
+            <public name="ifl_voice_stop" type="string"/>
+            <public name="ifl_voice_tile_title" type="string"/>
+            <public name="ifl_voice_too_short" type="string"/>
+            <public name="ifl_welcome_close" type="string"/>
+            <public name="ifl_welcome_message" type="string"/>
+            <public name="ifl_welcome_open" type="string"/>
+            <public name="ifl_welcome_title" type="string"/>
+            <public name="ifl_text_page_title" type="style"/>
+            <public name="ifl_text_row_subtitle" type="style"/>
+            <public name="ifl_text_row_title" type="style"/>
+            <public name="ifl_text_section_title" type="style"/>
+            <public name="ifl_theme_dark" type="style"/>
+            <public name="ifl_theme_light" type="style"/>
+        </vcategory>
+        <vcategory name="ids"/>
+        <vcategory name="attrs">
+            <attr format="color" name="ifl_attr_background_color"/>
+            <attr format="color" name="ifl_attr_iview_tint"/>
+            <attr format="color" name="ifl_attr_subtitle_color"/>
+            <attr format="color" name="ifl_attr_tile_color"/>
+            <attr format="color" name="ifl_attr_title_color"/>
+            <attr format="string" name="ifl_attr_ui_enableIcon"/>
+            <attr format="string" name="ifl_attr_ui_enableSubIcon"/>
+            <attr format="integer" name="ifl_attr_ui_iconPadding"/>
+            <attr format="reference" name="ifl_attr_ui_iconRes"/>
+            <attr format="boolean" name="ifl_attr_ui_iconResTint"/>
+            <attr format="string" name="ifl_attr_ui_spaceBottom"/>
+            <attr format="string" name="ifl_attr_ui_spaceTop"/>
+            <attr format="reference" name="ifl_attr_ui_subIconRes"/>
+            <attr format="string" name="ifl_attr_ui_subtitleText"/>
+            <attr format="string" name="ifl_attr_ui_titleText"/>
+        </vcategory>
+        <vcategory name="colors">
+            <color name="ifl_accent_dark">#0a84ff</color>
+            <color name="ifl_accent_light">#007aff</color>
+            <color name="ifl_background_color">#000000</color>
+            <color name="ifl_background_color_light">#f2f2f7</color>
+            <color name="ifl_black">#000000</color>
+            <color name="ifl_danger">#ff453a</color>
+            <color name="ifl_divider_dark">#38383a</color>
+            <color name="ifl_divider_light">#c6c6c8</color>
+            <color name="ifl_ripple_neutral">#288e8e93</color>
+            <color name="ifl_sheet_background_dark">#1c1c1e</color>
+            <color name="ifl_sheet_background_light">#ffffff</color>
+            <color name="ifl_sheet_text_main_dark">#ffffff</color>
+            <color name="ifl_sheet_text_main_light">#000000</color>
+            <color name="ifl_sheet_text_sub_dark">#98989f</color>
+            <color name="ifl_sheet_text_sub_light">#6c6c70</color>
+            <color name="ifl_sub_line">#98989f</color>
+            <color name="ifl_sub_line_light">#6c6c70</color>
+            <color name="ifl_success">#30d158</color>
+            <color name="ifl_surface_elevated_dark">#2c2c2e</color>
+            <color name="ifl_surface_elevated_light">#efeff4</color>
+            <color name="ifl_switch_track_off_dark">#39393d</color>
+            <color name="ifl_switch_track_off_light">#e9e9eb</color>
+            <color name="ifl_tile_color">#1c1c1e</color>
+            <color name="ifl_tile_color_light">#ffffff</color>
+            <color name="ifl_white">#ffffffff</color>
+            <color name="ifl_yellow">#ffd60a</color>
+        </vcategory>
+        <vcategory name="strings">
+            <string name="ifl_a0_01">Backup Options</string>
+            <string name="ifl_a0_02">Update Settings</string>
+            <string name="ifl_a0_03">Language</string>
+            <string name="ifl_a0_04">Library</string>
+            <string name="ifl_a0_05">About</string>
+            <string name="ifl_a0_06">This feature has not been added yet</string>
+            <string name="ifl_a0_07">Crash Reports</string>
+            <string name="ifl_a0_08">Miscellaneous</string>
+            <string name="ifl_a0_10">Enable amoled theme for SAFSATA activities, dialogs and other parts.</string>
+            <string name="ifl_a0_11">Remove Ads</string>
+            <string name="ifl_a0_12">Removes ads displayed in the feed, reels, or other places.</string>
+            <string name="ifl_a0_13">Restart app for apply changes.</string>
+            <string name="ifl_a0_14">Enabled by default, cannot be changed.</string>
+            <string name="ifl_a0_15">SAFSATA Updater</string>
+            <string name="ifl_a0_16">Use SAFSATA Updater for automatic updates with Root and Shizuku</string>
+            <string name="ifl_a10_01">Contributors</string>
+            <string name="ifl_a11_01">Flag Library</string>
+            <string name="ifl_a11_02">Backup Library</string>
+            <string name="ifl_a11_03">Error while getting backups from API</string>
+            <string name="ifl_a11_04">Created by %1$s</string>
+            <string name="ifl_a11_05">Backup Info</string>
+            <string name="ifl_a11_06">Name</string>
+            <string name="ifl_a11_07">Description</string>
+            <string name="ifl_a11_08">Last Updated</string>
+            <string name="ifl_a11_09">Changelog</string>
+            <string name="ifl_a11_10">Apply Backup</string>
+            <string name="ifl_a11_11">More</string>
+            <string name="ifl_a11_12">Enable Auto Update</string>
+            <string name="ifl_a11_13">If new update released for your backup, backup will updated automatically</string>
+            <string name="ifl_a11_14">This backup will be applied for now and will be updated if auto update enabled</string>
+            <string name="ifl_a11_15">Backups</string>
+            <string name="ifl_a11_16">About Author</string>
+            <string name="ifl_a11_17">Error while fetching backup information</string>
+            <string name="ifl_a11_18">Updated to v%1$s on %2$s</string>
+            <string name="ifl_a11_19">About Author</string>
+            <string name="ifl_a11_20">Author Name</string>
+            <string name="ifl_a11_21">Error while fetching author about info</string>
+            <string name="ifl_a11_22">Error while downloading backup file</string>
+            <string name="ifl_a11_23">To enable this setting, you need to apply at least one backup from library</string>
+            <string name="ifl_a11_24">%1$s backup will now be updated automatically</string>
+            <string name="ifl_a11_25">Auto update disabled</string>
+            <string name="ifl_a11_26">Error while updating backup</string>
+            <string name="ifl_a11_27">Backup Changelog</string>
+            <string name="ifl_a11_28">Restart App</string>
+            <string name="ifl_a11_29">Restart Later</string>
+            <string name="ifl_a11_30">Error while parsing backup file</string>
+            <string name="ifl_a11_31">Error while parsing mapping file</string>
+            <string name="ifl_a11_32">"Error while reading Instagram's mapping file"</string>
+            <string name="ifl_a11_33">Error while parsing override file</string>
+            <string name="ifl_a11_34">Mapping file not found</string>
+            <string name="ifl_a11_35">Error while comparing backup with mapping</string>
+            <string name="ifl_a11_36">Error while copying flag content</string>
+            <string name="ifl_a11_37">Error while starting analyze</string>
+            <string name="ifl_a11_38">Please select a file</string>
+            <string name="ifl_a11_39">Error while reading backup file</string>
+            <string name="ifl_a11_40">Error while reading mapping file</string>
+            <string name="ifl_a11_41">%1$s flag imported from backup file</string>
+            <string name="ifl_a11_42">Error while importing overrides from backup file</string>
+            <string name="ifl_a11_43">%1$s flag succesfully imported</string>
+            <string name="ifl_a11_44">%1$s succesfully imported</string>
+            <string name="ifl_a11_45">Version</string>
+            <string name="ifl_a11_46">%1$s succesfully imported with %2$s flag</string>
+            <string name="ifl_a11_47">Please select an valid backup file</string>
+            <string name="ifl_a11_48">Import Old Backups</string>
+            <string name="ifl_a11_49">Please fill the required fields.</string>
+            <string name="ifl_a11_50">Please enter valid version name</string>
+            <string name="ifl_a11_51">Export Backup</string>
+            <string name="ifl_a11_52">Backup Name</string>
+            <string name="ifl_a11_53">"Like Mami's Perfect Backup"</string>
+            <string name="ifl_a11_54">Author Name</string>
+            <string name="ifl_a11_55">Like Albert Einstein</string>
+            <string name="ifl_a11_56">Backup Version</string>
+            <string name="ifl_a11_57">Like 1.0, 1.0-hotfix etc.</string>
+            <string name="ifl_a11_58">Changelog</string>
+            <string name="ifl_a11_59">You can write here the backup changelog</string>
+            <string name="ifl_a11_60">Export Backup</string>
+            <string name="ifl_a11_61">Import Old JSON Backups</string>
+            <string name="ifl_a11_62">Backup Comparator</string>
+            <string name="ifl_a11_63">Used to import a backup file completely with all flags in file</string>
+            <string name="ifl_a11_64">Adds flags to the backup file you use that are not in the backup you selected.</string>
+            <string name="ifl_a11_65">You can import old .json type backups with this option</string>
+            <string name="ifl_a11_66">Select Backup 1</string>
+            <string name="ifl_a11_67">Select Backup 2</string>
+            <string name="ifl_a11_68">Press to select backup</string>
+            <string name="ifl_a11_69">Compare Backups</string>
+            <string name="ifl_a11_70">Error while starting compression</string>
+            <string name="ifl_a11_71">Selected</string>
+            <string name="ifl_a11_72">Please select two backup file to compare</string>
+            <string name="ifl_a11_73">Comparison Result</string>
+            <string name="ifl_a11_74">Differences B1 to B2</string>
+            <string name="ifl_a11_75">Differences B2 to B1</string>
+            <string name="ifl_a11_76">Removed Flag IDs</string>
+            <string name="ifl_a11_77">Error while comparing backups</string>
+            <string name="ifl_a12_05">Username or password is cannot be empty</string>
+            <string name="ifl_a12_06">Please wait server response..</string>
+            <string name="ifl_a1_01">About SAFSATA</string>
+            <string name="ifl_a1_02">SAFSATA Version</string>
+            <string name="ifl_a1_03">Installation Type</string>
+            <string name="ifl_a1_04">Project</string>
+            <string name="ifl_a1_07">Clone</string>
+            <string name="ifl_a1_08">Unclone</string>
+            <string name="ifl_a1_09">Generation ID</string>
+            <string name="ifl_a1_10">Instagram Version</string>
+            <string name="ifl_a1_12">Build Information</string>
+            <string name="ifl_a1_13">Patcher Version</string>
+            <string name="ifl_a1_14">Applied Patches</string>
+            <string name="ifl_a1_15">See build info details</string>
+            <string name="ifl_a1_18">About Developer</string>
+            <string name="ifl_a1_19">Website</string>
+            <string name="ifl_a1_20">Join Community</string>
+            <string name="ifl_a1_21">Contributors</string>
+            <string name="ifl_a1_22">Information about applied patches</string>
+            <string name="ifl_a1_23">Core Commit</string>
+            <string name="ifl_a2_01">About Instagram</string>
+            <string name="ifl_a2_02">Version</string>
+            <string name="ifl_a2_03">Version Code</string>
+            <string name="ifl_a2_04">Channel</string>
+            <string name="ifl_a2_05">Architecture</string>
+            <string name="ifl_a3_01">About</string>
+            <string name="ifl_a4_01">Export</string>
+            <string name="ifl_a4_02">Import</string>
+            <string name="ifl_a4_03">Delete Overrides File</string>
+            <string name="ifl_a4_04">Please to save choose a file path.</string>
+            <string name="ifl_a4_05">Backup file successfully saved.</string>
+            <string name="ifl_a4_06">Overrides file not found.</string>
+            <string name="ifl_a4_07">An error was encountered while saving the backup file.</string>
+            <string name="ifl_a4_08">Share Backup File</string>
+            <string name="ifl_a4_09">Please select a file for import.</string>
+            <string name="ifl_a4_10">Backup file successfully imported.</string>
+            <string name="ifl_a4_11">Overrides file not found.</string>
+            <string name="ifl_a4_12">An error was encountered while importing the backup file.</string>
+            <string name="ifl_a4_13">Overrides file successfully deleted.</string>
+            <string name="ifl_a4_14">Overrides file not found.</string>
+            <string name="ifl_a4_15">An error was encountered while importing the backup file.</string>
+            <string name="ifl_a4_16">MobileConfig Editor</string>
+            <string name="ifl_a4_17">Flag Analyzer</string>
+            <string name="ifl_a4_18">Import Full</string>
+            <string name="ifl_a4_19">Import with Merge</string>
+            <string name="ifl_a4_20">Analyze Result</string>
+            <string name="ifl_a4_21">Use Custom Mapping File</string>
+            <string name="ifl_a4_22">"Allows you to analyze with a custom mapping file instead of Instagram's default mapping file"</string>
+            <string name="ifl_a4_23">Matched Flags</string>
+            <string name="ifl_a4_24">Mismatched Flags</string>
+            <string name="ifl_a4_25">Search</string>
+            <string name="ifl_a4_26">Import Overrides from Backup</string>
+            <string name="ifl_a4_27">Use a backup file instead of analyzing existing override file</string>
+            <string name="ifl_a4_28">Start Analysis</string>
+            <string name="ifl_a4_29">Start Analysis with Custom Backup</string>
+            <string name="ifl_a4_30">Start Analysis with Custom Mapping</string>
+            <string name="ifl_a4_31">Start Analysis with Custom Backup and Mapping</string>
+            <string name="ifl_a4_32">Copy Raw Mapping</string>
+            <string name="ifl_a4_33">Copy Parsed Mapping</string>
+            <string name="ifl_a4_34">Override file missing or corrupt</string>
+            <string name="ifl_a4_35">Are you sure?</string>
+            <string name="ifl_a4_36">There is no way to recover deleted override file</string>
+            <string name="ifl_a4_37">Okay</string>
+            <string name="ifl_a4_38">Cancel</string>
+            <string name="ifl_a4_39">Error while reading override file.</string>
+            <string name="ifl_a4_40">%1$s flags successfully exported</string>
+            <string name="ifl_a4_41">Error while writing content into backup file.</string>
+            <string name="ifl_a4_42">Error while exporting backup file</string>
+            <string name="ifl_a5_01">Check for Updates</string>
+            <string name="ifl_a5_02">Last check: %1$s</string>
+            <string name="ifl_a5_03">Check Frequency</string>
+            <string name="ifl_a5_05">Never</string>
+            <string name="ifl_a5_06">Enable Updates</string>
+            <string name="ifl_a5_07">Enable Update Settings</string>
+            <string name="ifl_a5_08">Background Download</string>
+            <string name="ifl_a5_09">A notification is sent after updates downloaded in the background</string>
+            <string name="ifl_a5_10">Permission Denied</string>
+            <string name="ifl_a5_11">"SAFSATA's notification permission was denied. If this problem persists, do not forget to turn on notifications from the application settings."</string>
+            <string name="ifl_a5_dia_freq_00">Every Opening (default)</string>
+            <string name="ifl_a5_dia_freq_01">Never</string>
+            <string name="ifl_a5_dia_freq_02">Every day</string>
+            <string name="ifl_a5_dia_freq_03">Once in three days</string>
+            <string name="ifl_a5_dia_freq_04">Once in five days</string>
+            <string name="ifl_a5_dia_freq_05">Once a week</string>
+            <string name="ifl_a5_sub_freq_00">Set to every opening.</string>
+            <string name="ifl_a5_sub_freq_01">Set to never</string>
+            <string name="ifl_a5_sub_freq_02">Set to every day</string>
+            <string name="ifl_a5_sub_freq_03">Set to once in three days</string>
+            <string name="ifl_a5_sub_freq_04">Set to once in five days</string>
+            <string name="ifl_a5_sub_freq_05">Set to once a week</string>
+            <string name="ifl_a6_01">Use Device Language</string>
+            <string name="ifl_a6_02">Supported</string>
+            <string name="ifl_a6_03">Not Supported</string>
+            <string name="ifl_a7_01">Reports</string>
+            <string name="ifl_a7_02">Delete Reports</string>
+            <string name="ifl_a8_01">Details</string>
+            <string name="ifl_a8_02">Copy Log</string>
+            <string name="ifl_a8_03">Share Log</string>
+            <string name="ifl_a8_04">Device Info</string>
+            <string name="ifl_a8_05">Android Version</string>
+            <string name="ifl_a8_06">IG and IFL Version</string>
+            <string name="ifl_a8_07">Crash Date</string>
+            <string name="ifl_a8_08">Crash Info</string>
+            <string name="ifl_a8_09">Reason</string>
+            <string name="ifl_a8_10">Stack Trace</string>
+            <string name="ifl_a9_01">Details</string>
+            <string name="ifl_about_body">SAFSATA is a refined Instagram experience: privacy controls, media saving, deep customization, and a clean interface — crafted with care.</string>
+            <string name="ifl_about_built">Designed and built with love.</string>
+            <string name="ifl_about_credit">Credits</string>
+            <string name="ifl_about_find">Find us</string>
+            <string name="ifl_about_tagline">Something tidy, from creativity.</string>
+            <string name="ifl_about_title">About SAFSATA</string>
+            <string name="ifl_about_what">About the app</string>
+            <string name="ifl_account_bio">Bio</string>
+            <string name="ifl_account_copy_id">Copy ID</string>
+            <string name="ifl_account_hidden">Hidden data from Instagram</string>
+            <string name="ifl_account_id_unknown">not loaded yet (pull the profile down to refresh it)</string>
+            <string name="ifl_account_info">Account info</string>
+            <string name="ifl_account_joined">Date joined</string>
+            <string name="ifl_account_joined_hint">"Join date: in Instagram's own '...' menu of the profile, 'About this account'."</string>
+            <string name="ifl_account_link">Profile link</string>
+            <string name="ifl_account_pronouns">Pronouns</string>
+            <string name="ifl_account_save_pic">Save profile picture</string>
+            <string name="ifl_account_share">Share profile</string>
+            <string name="ifl_archive_before">Before</string>
+            <string name="ifl_archive_d">Downloads log, deleted and edited messages, accounts data; export as a page</string>
+            <string name="ifl_archive_downloads">Downloads</string>
+            <string name="ifl_archive_empty">Nothing here yet</string>
+            <string name="ifl_archive_export">Export ⤴</string>
+            <string name="ifl_archive_exported">Saved to %1$s</string>
+            <string name="ifl_archive_messages">Deleted &amp; edited</string>
+            <string name="ifl_archive_people">Accounts data</string>
+            <string name="ifl_archive_seen">Seen</string>
+            <string name="ifl_archive_title">SAFSATA archive</string>
+            <string name="ifl_archive_visits">Visits &amp; searches</string>
+            <string name="ifl_audio_save">Save sound</string>
+            <string name="ifl_autoplay_off">Video autoplay: normal (tap to stop videos starting by themselves)</string>
+            <string name="ifl_autoplay_on">Video autoplay: OFF (tap a video to play it; restart Instagram)</string>
+            <string name="ifl_back">Back</string>
+            <string name="ifl_bio_text">Bio: copy, select, translate</string>
+            <string name="ifl_bulk_all_pages">Save all pages</string>
+            <string name="ifl_bulk_all_stories">Save all stories</string>
+            <string name="ifl_bulk_carousel">Saving every page of the post</string>
+            <string name="ifl_bulk_done">Saved %1$s</string>
+            <string name="ifl_bulk_none">Nothing found to save yet: open it first and try again</string>
+            <string name="ifl_bulk_stories">Saving the stories of @%1$s</string>
+            <string name="ifl_c1_01">A web browser was not found on your device</string>
+            <string name="ifl_call_save_failed">Could not save the call recording: %1$s</string>
+            <string name="ifl_call_saved">Call recording saved to %1$s</string>
+            <string name="ifl_call_started">SAFSATA is recording this call. Let the other person know.</string>
+            <string name="ifl_call_tile_off">Call recording: OFF (tap to record calls)</string>
+            <string name="ifl_call_tile_on">Call recording: ON (both sides)</string>
+            <string name="ifl_chat_info">Chat info</string>
+            <string name="ifl_chat_info_name">Name</string>
+            <string name="ifl_chatbg_pick">Choose a picture</string>
+            <string name="ifl_chatbg_remove">Remove background</string>
+            <string name="ifl_chatbg_title">Chat background</string>
+            <string name="ifl_clone_name">SAFSATA</string>
+            <string name="ifl_comment_copied">Comment copied</string>
+            <string name="ifl_comment_copy">Copy / select text</string>
+            <string name="ifl_comment_failed">Could not save the image</string>
+            <string name="ifl_comment_image">Save as image</string>
+            <string name="ifl_comment_media">Save comment pictures and stickers</string>
+            <string name="ifl_comment_media_title">Comment pictures and stickers</string>
+            <string name="ifl_comment_no_text">No text found in this comment</string>
+            <string name="ifl_comment_saved">Saved to the gallery</string>
+            <string name="ifl_comment_scroll">Scroll until the whole comment is visible</string>
+            <string name="ifl_crash_toast">SAFSATA crashed, visit Crash Reports for more details.</string>
+            <string name="ifl_d1_01">New Update</string>
+            <string name="ifl_d1_02">SAFSATA will be upgraded to version v%1$d (Instagram v%2$s)</string>
+            <string name="ifl_d1_03">Cancel</string>
+            <string name="ifl_d1_04">Install</string>
+            <string name="ifl_d1_05">Hide</string>
+            <string name="ifl_d1_06">Connecting to update server</string>
+            <string name="ifl_d2_01">Up-to-date</string>
+            <string name="ifl_d2_02">SAFSATA is up-to-date.</string>
+            <string name="ifl_d2_03">Okay</string>
+            <string name="ifl_d3_01">Set Frequency</string>
+            <string name="ifl_d3_02">Okay</string>
+            <string name="ifl_d4_01">Welcome</string>
+            <string name="ifl_d4_02">SAFSATA is a set of patches that adds more features to the latest Instagram alpha builds\\n\\nThe menu can be accessed by pressing and holding the home tab.</string>
+            <string name="ifl_d5_01">SAFSATA Quick-menu</string>
+            <string name="ifl_d5_02">IFL Version v%1$s (Base: v%2$s)</string>
+            <string name="ifl_d5_03">Open SAFSATA Menu</string>
+            <string name="ifl_d5_04">Open IG Experiment Options</string>
+            <string name="ifl_d5_05">Join SAFSATA Community</string>
+            <string name="ifl_d5_06">Restart Instagram</string>
+            <string name="ifl_diag_copied">Copied</string>
+            <string name="ifl_diag_copy">Copy</string>
+            <string name="ifl_diag_refresh">Refresh</string>
+            <string name="ifl_diag_tile">Diagnostics: check that features really run</string>
+            <string name="ifl_diag_title">Diagnostics</string>
+            <string name="ifl_dl_audio">Downloading audio</string>
+            <string name="ifl_dl_cancel">Cancel</string>
+            <string name="ifl_dl_cancelled">Download cancelled</string>
+            <string name="ifl_dl_channel">Downloads</string>
+            <string name="ifl_dl_done">Saved to the gallery</string>
+            <string name="ifl_dl_failed">Download failed</string>
+            <string name="ifl_dl_image">Downloading picture</string>
+            <string name="ifl_dl_video">Downloading video</string>
+            <string name="ifl_dl_waiting">Starting…</string>
+            <string name="ifl_dm_alert_deleted">Message deleted</string>
+            <string name="ifl_dm_alert_edited">Message edited</string>
+            <string name="ifl_dmh_after">After</string>
+            <string name="ifl_dmh_all">All</string>
+            <string name="ifl_dmh_before">Before</string>
+            <string name="ifl_dmh_clear">Clear</string>
+            <string name="ifl_dmh_cleared">History cleared.</string>
+            <string name="ifl_dmh_deleted">Deleted</string>
+            <string name="ifl_dmh_edited">Edited</string>
+            <string name="ifl_dmh_empty">Nothing yet. Messages are noticed while Instagram is running; open your chats once so they are stored.</string>
+            <string name="ifl_dmh_sent">Sent</string>
+            <string name="ifl_dmh_tag_deleted">DELETED</string>
+            <string name="ifl_dmh_tag_edited">EDITED</string>
+            <string name="ifl_dmh_tile">Deleted and edited messages</string>
+            <string name="ifl_dmh_title">Deleted and edited messages</string>
+            <string name="ifl_dmsave_off">Keep deleted and edited messages: OFF (tap to turn on)</string>
+            <string name="ifl_dmsave_on">Keep deleted and edited messages: ON (saved on this phone only)</string>
+            <string name="ifl_dmscan_done">Done. Open Diagnostics and copy the report.</string>
+            <string name="ifl_dmscan_running">Scanning… no message text is read.</string>
+            <string name="ifl_dmscan_tile">Scan message storage (shape only, for deleted/edited messages)</string>
+            <string name="ifl_dmt_edits_title">Edit history</string>
+            <string name="ifl_dmt_no_edits">No earlier versions were recorded.</string>
+            <string name="ifl_dmt_tap_edits">Tap to see the earlier versions</string>
+            <string name="ifl_dmt_title">Saved chat</string>
+            <string name="ifl_emoji_tile">App emoji: tap to choose an emoji font file</string>
+            <string name="ifl_emoji_tile_set">App emoji: custom emoji font in use (tap to change)</string>
+            <string name="ifl_employee_off">Employee mode: OFF (restart Instagram to apply)</string>
+            <string name="ifl_employee_on">Employee mode: ON (restart Instagram to apply)</string>
+            <string name="ifl_follow_hidden">Show hidden info</string>
+            <string name="ifl_follow_not_loaded">No data yet: scroll the list a little</string>
+            <string name="ifl_follows_you">Follows you</string>
+            <string name="ifl_font_applied">Applied. It shows on every screen as it is drawn.</string>
+            <string name="ifl_font_error">Could not read the file.</string>
+            <string name="ifl_font_needs_text">This emoji font also contains letters and digits. Choose an app font first, then add the emoji font.</string>
+            <string name="ifl_font_not_a_font">This file is not a usable font. Use a .ttf or .otf file.</string>
+            <string name="ifl_font_reset">Reset font and emoji to Instagram defaults</string>
+            <string name="ifl_font_tile">App font: tap to choose a font file</string>
+            <string name="ifl_font_tile_set">App font: custom font in use (tap to change)</string>
+            <string name="ifl_font_too_big">This font file is too large (limit 40 MB).</string>
+            <string name="ifl_font_was_reset">Font and emoji reset.</string>
+            <string name="ifl_fonts_repo_applied">Applied ✓</string>
+            <string name="ifl_fonts_repo_desc">Previews load without downloading the whole font; tapping download fetches it in the background with a progress bar, then sets it.</string>
+            <string name="ifl_fonts_repo_download">Download</string>
+            <string name="ifl_fonts_repo_downloading">Downloading…</string>
+            <string name="ifl_fonts_repo_empty">No items in the store yet</string>
+            <string name="ifl_fonts_repo_failed">"Couldn't reach the store — check your connection"</string>
+            <string name="ifl_fonts_repo_loading">Loading…</string>
+            <string name="ifl_fonts_repo_short">Browse fonts and emoji sets with a preview, download and apply</string>
+            <string name="ifl_fonts_repo_title">Fonts &amp; emoji store</string>
+            <string name="ifl_fx_3d">3D</string>
+            <string name="ifl_fx_dark_box">Dark box</string>
+            <string name="ifl_fx_glow">Glow</string>
+            <string name="ifl_fx_gradient">Gradient</string>
+            <string name="ifl_fx_light_box">Light box</string>
+            <string name="ifl_fx_neon">Neon</string>
+            <string name="ifl_fx_none">✕</string>
+            <string name="ifl_fx_outline">Outline</string>
+            <string name="ifl_fx_shadow">Shadow</string>
+            <string name="ifl_ghost_tile_off">Ghost mode: OFF (tap to hide story views)</string>
+            <string name="ifl_ghost_tile_on">Ghost mode: ON (story views hidden)</string>
+            <string name="ifl_grab_chat">Save chat media</string>
+            <string name="ifl_grab_open_first">Open it first, then tap download</string>
+            <string name="ifl_grab_pick_voice">Which voice message?</string>
+            <string name="ifl_grab_play_first">Play the voice message first, then tap again</string>
+            <string name="ifl_hidden_code_change">Secret code: %1$s</string>
+            <string name="ifl_hidden_code_short">At least 3 characters</string>
+            <string name="ifl_hidden_code_title">New secret code</string>
+            <string name="ifl_hidden_confirm">"Hide the chat '%1$s'?"</string>
+            <string name="ifl_hidden_done">"'%1$s' is hidden. Type %2$s in the inbox search to see it."</string>
+            <string name="ifl_hidden_empty">No hidden chats</string>
+            <string name="ifl_hidden_hide">Hide chat</string>
+            <string name="ifl_hidden_hide_short">Hide</string>
+            <string name="ifl_hidden_lock_failed">The fingerprint / screen lock could not be shown</string>
+            <string name="ifl_hidden_noname">"Could not read this chat's name; try again"</string>
+            <string name="ifl_hidden_notif_mask">Notifications: shown without name or text</string>
+            <string name="ifl_hidden_notif_mute">Notifications: fully muted</string>
+            <string name="ifl_hidden_open">Open</string>
+            <string name="ifl_hidden_open_search">Could not open it directly: search its name in the chats search</string>
+            <string name="ifl_hidden_search">Search chats</string>
+            <string name="ifl_hidden_section_all">ALL CHATS (tap to hide)</string>
+            <string name="ifl_hidden_section_hidden">HIDDEN</string>
+            <string name="ifl_hidden_settings_d">Secret code, notifications, unhide</string>
+            <string name="ifl_hidden_show">Show</string>
+            <string name="ifl_hidden_title">Hidden chats</string>
+            <string name="ifl_hidden_unhidden">"'%1$s' is visible again"</string>
+            <string name="ifl_hidden_unhide">Unhide</string>
+            <string name="ifl_hidden_unhide_all">Unhide all (%1$d)</string>
+            <string name="ifl_home_button">SAFSATA settings</string>
+            <string name="ifl_lock_cover">Locked chat — tap to unlock</string>
+            <string name="ifl_lock_done_off">Chat lock removed</string>
+            <string name="ifl_lock_done_on">Chat locked</string>
+            <string name="ifl_lock_off">Remove the chat lock</string>
+            <string name="ifl_lock_on">Lock this chat with fingerprint</string>
+            <string name="ifl_lock_title">Locked chat</string>
+            <string name="ifl_look_change">Change</string>
+            <string name="ifl_look_chosen">Chosen for Instagram</string>
+            <string name="ifl_look_count">Fonts added</string>
+            <string name="ifl_look_d">24 SAFSATA UI themes &amp; Instagram night mode</string>
+            <string name="ifl_look_draws">Can draw</string>
+            <string name="ifl_look_effects">Text effects in stories</string>
+            <string name="ifl_look_effects_d">Shadow, outline, glow, neon, dark and light backgrounds, gradient, 3D — above the font bar</string>
+            <string name="ifl_look_emoji_mode">Emoji drawn by</string>
+            <string name="ifl_look_emoji_phone">"The phone's emoji"</string>
+            <string name="ifl_look_emoji_user">Your emoji font (everywhere, also pictures of emoji)</string>
+            <string name="ifl_look_file">File</string>
+            <string name="ifl_look_how">Applied by</string>
+            <string name="ifl_look_kind">Type</string>
+            <string name="ifl_look_none">"Not chosen (Instagram's font)"</string>
+            <string name="ifl_look_now">In use now</string>
+            <string name="ifl_look_old_android">Needs Android 12 or newer</string>
+            <string name="ifl_look_open">Open</string>
+            <string name="ifl_look_phone">Phone theme</string>
+            <string name="ifl_look_size">Size</string>
+            <string name="ifl_look_title">Themes</string>
+            <string name="ifl_mc_actions">Actions</string>
+            <string name="ifl_mc_backup">Backup from</string>
+            <string name="ifl_mc_bad">Not a valid JSON file</string>
+            <string name="ifl_mc_changed">Last changed</string>
+            <string name="ifl_mc_current">Current file</string>
+            <string name="ifl_mc_desc">Instagram reads its hidden feature switches from files/mobileconfig/mc_overrides.json when it starts. Import a preset here (the old file is backed up first), then restart Instagram.</string>
+            <string name="ifl_mc_done">Done</string>
+            <string name="ifl_mc_entries">Values it sets</string>
+            <string name="ifl_mc_export">Export to Downloads</string>
+            <string name="ifl_mc_folder">files/mobileconfig folder</string>
+            <string name="ifl_mc_import">Import a file</string>
+            <string name="ifl_mc_imported">Imported: %1$s values</string>
+            <string name="ifl_mc_none">None</string>
+            <string name="ifl_mc_remove">Remove the file</string>
+            <string name="ifl_mc_restart">Restart Instagram</string>
+            <string name="ifl_mc_restart_q">Restart Instagram now so the settings take effect?</string>
+            <string name="ifl_mc_restore">Restore the backup</string>
+            <string name="ifl_mc_short">Import, export and view mc_overrides.json</string>
+            <string name="ifl_mc_title">MetaConfig settings</string>
+            <string name="ifl_mc_view">View contents</string>
+            <string name="ifl_media_all">All</string>
+            <string name="ifl_media_audio">Audio</string>
+            <string name="ifl_media_count">%1$d items, newest first</string>
+            <string name="ifl_media_downloading">Downloading…</string>
+            <string name="ifl_media_empty">Nothing captured yet. Open some media in Instagram, then refresh.</string>
+            <string name="ifl_media_hint">Browse in Instagram first (reels, photos, chats, profiles), then come back and tap an item to download it.</string>
+            <string name="ifl_media_image">Photo</string>
+            <string name="ifl_media_refresh">Refresh</string>
+            <string name="ifl_media_save_failed">Could not save: %1$s</string>
+            <string name="ifl_media_saved">Saved to %1$s</string>
+            <string name="ifl_media_scanning">Looking for media…</string>
+            <string name="ifl_media_tile">Media saver (reels, stories, photos, voice)</string>
+            <string name="ifl_media_title">Media saver</string>
+            <string name="ifl_media_video">Video</string>
+            <string name="ifl_menu_save">Save / download</string>
+            <string name="ifl_mic_record">Record a voice message</string>
+            <string name="ifl_msg_copy_part">Copy part of the text</string>
+            <string name="ifl_msg_info">Message info</string>
+            <string name="ifl_msg_info_pick">Which message?</string>
+            <string name="ifl_msg_info_sender">Sender id</string>
+            <string name="ifl_msg_info_text">Text</string>
+            <string name="ifl_msg_info_time">Sent</string>
+            <string name="ifl_msg_info_type">Type</string>
+            <string name="ifl_msg_translate">Translate</string>
+            <string name="ifl_not_follows_you">"Doesn't follow you"</string>
+            <string name="ifl_notes_off">Notes tray: shown (tap to stop loading notes)</string>
+            <string name="ifl_notes_on">Notes tray: HIDDEN (restart Instagram to apply)</string>
+            <string name="ifl_pick_video">Choose this video</string>
+            <string name="ifl_png_black">Black text</string>
+            <string name="ifl_png_bubble">Inside a bubble</string>
+            <string name="ifl_png_original">Original photo</string>
+            <string name="ifl_png_rounded">PNG with see-through corners</string>
+            <string name="ifl_png_title">Save as PNG</string>
+            <string name="ifl_png_white">White text</string>
+            <string name="ifl_post_author">Author</string>
+            <string name="ifl_post_caption">Copy or translate caption</string>
+            <string name="ifl_post_info">Post info</string>
+            <string name="ifl_post_media">Content</string>
+            <string name="ifl_post_place">Place / label</string>
+            <string name="ifl_post_save">Download post</string>
+            <string name="ifl_postbtn_off">Download buttons on posts: OFF (tap to turn on)</string>
+            <string name="ifl_postbtn_on">Download buttons on posts: ON (tap to turn off)</string>
+            <string name="ifl_profile_save">Save picture</string>
+            <string name="ifl_rec_clear">Clear and start over</string>
+            <string name="ifl_rec_note_send">Save and send</string>
+            <string name="ifl_rec_problem">Describe a problem here</string>
+            <string name="ifl_rec_share">Share the report</string>
+            <string name="ifl_rec_stop">Stop the recorder</string>
+            <string name="ifl_rec_title">Activity recorder</string>
+            <string name="ifl_reel_caption">Caption</string>
+            <string name="ifl_reel_info">Reel info</string>
+            <string name="ifl_reel_info_audio">Sound</string>
+            <string name="ifl_reel_info_expires">Link valid until</string>
+            <string name="ifl_reel_info_loading">Reading the video file…</string>
+            <string name="ifl_reel_info_novideo">The video file was not found: let the reel play a moment and try again.</string>
+            <string name="ifl_reel_info_video">Video</string>
+            <string name="ifl_reel_link_audio">Sound link</string>
+            <string name="ifl_reel_link_video">Video link</string>
+            <string name="ifl_reel_save">Save reel</string>
+            <string name="ifl_section_hiding">HIDE ELEMENTS</string>
+            <string name="ifl_section_look">APPEARANCE</string>
+            <string name="ifl_section_media">MEDIA AND CALLS</string>
+            <string name="ifl_section_messages">MESSAGES</string>
+            <string name="ifl_section_privacy">PRIVACY</string>
+            <string name="ifl_section_reels">REELS &amp; STORIES</string>
+            <string name="ifl_section_tools">TOOLS</string>
+            <string name="ifl_seen_off">Hide Seen in chats: OFF (tap to turn on)</string>
+            <string name="ifl_seen_on">Hide Seen in chats: ON (tap to turn off)</string>
+            <string name="ifl_sf_add_files">Add fonts</string>
+            <string name="ifl_sf_add_folder">Add a folder</string>
+            <string name="ifl_sf_busy">Please wait until the current import finishes</string>
+            <string name="ifl_sf_cancel">Cancel</string>
+            <string name="ifl_sf_count">%1$d fonts</string>
+            <string name="ifl_sf_delete_all">Delete all</string>
+            <string name="ifl_sf_delete_all_q">Delete all %1$d fonts?</string>
+            <string name="ifl_sf_delete_one">Delete this font?</string>
+            <string name="ifl_sf_desc">"Your own .ttf and .otf fonts next to Instagram's story fonts"</string>
+            <string name="ifl_sf_done">Added %1$d · already there %2$d · rejected %3$d</string>
+            <string name="ifl_sf_empty">No fonts yet. Add .ttf or .otf files.</string>
+            <string name="ifl_sf_hint">"Pick as many fonts as you like at once, or a whole folder. In the story text tool your fonts appear right above Instagram's fonts. Long-press a font here to delete it."</string>
+            <string name="ifl_sf_only">Only .ttf and .otf font files are accepted.</string>
+            <string name="ifl_sf_progress">Adding %1$d of %2$d…</string>
+            <string name="ifl_sf_scanning">Looking for fonts in the folder… %1$d found</string>
+            <string name="ifl_sf_title">Story fonts</string>
+            <string name="ifl_sf_yes_delete">Delete</string>
+            <string name="ifl_shield_off">Screenshot shield: OFF (tap to hide screenshot alerts)</string>
+            <string name="ifl_shield_on">Screenshot shield: ON (no alerts are sent)</string>
+            <string name="ifl_story_downloading">Downloading…</string>
+            <string name="ifl_story_failed">Could not save</string>
+            <string name="ifl_story_link">Download link</string>
+            <string name="ifl_story_mentions">Mentioned accounts</string>
+            <string name="ifl_story_no_mentions">No mentioned accounts in this story</string>
+            <string name="ifl_story_none">No story link captured yet, let it play first</string>
+            <string name="ifl_story_photo">Save photo</string>
+            <string name="ifl_story_save">Save story</string>
+            <string name="ifl_story_video">Download video</string>
+            <string name="ifl_t1_01">An error occurred while opening the apk-installer.</string>
+            <string name="ifl_t1_03">SAFSATA update failed.</string>
+            <string name="ifl_tab_camera">Camera</string>
+            <string name="ifl_tab_create">Create</string>
+            <string name="ifl_tab_messages">Messages</string>
+            <string name="ifl_tab_reels">Reels</string>
+            <string name="ifl_tab_search">Search</string>
+            <string name="ifl_taps_off">Trace taps: OFF (tap to name every view you touch; restart Instagram)</string>
+            <string name="ifl_taps_on">Trace taps: ON (records the id names of touched views; restart Instagram)</string>
+            <string name="ifl_text_copied">Copied</string>
+            <string name="ifl_text_copy">Copy all</string>
+            <string name="ifl_text_none">No text found here</string>
+            <string name="ifl_text_translate">Translate to %1$s</string>
+            <string name="ifl_text_translate_failed">Translation failed, check the connection</string>
+            <string name="ifl_text_translating">Translating…</string>
+            <string name="ifl_theme_d">Dark, light or as the phone, for Instagram only</string>
+            <string name="ifl_theme_dark">Dark</string>
+            <string name="ifl_theme_done">Applied: if a screen keeps the old look, close Instagram and open it again</string>
+            <string name="ifl_theme_light">Light</string>
+            <string name="ifl_theme_system">As the phone</string>
+            <string name="ifl_theme_title">App theme</string>
+            <string name="ifl_trace_failed">Could not save the trace log.</string>
+            <string name="ifl_trace_off">Trace log: OFF (tap to record screens and network paths)</string>
+            <string name="ifl_trace_on">Trace log: ON (screens and network paths, no content)</string>
+            <string name="ifl_trace_save">Save trace log to Downloads</string>
+            <string name="ifl_trace_saved">Saved: %1$s</string>
+            <string name="ifl_trace_unlocked">Activity logging unlocked</string>
+            <string name="ifl_translate_to">Translate to</string>
+            <string name="ifl_trash_all">Whole saved chat</string>
+            <string name="ifl_trash_empty">No deleted or edited messages saved in this chat</string>
+            <string name="ifl_trash_gone">Deleted / noticed:</string>
+            <string name="ifl_trash_media_saved">media kept (gallery: SAFSATA/Deleted)</string>
+            <string name="ifl_trash_sender">Sender:</string>
+            <string name="ifl_trash_sent">Sent:</string>
+            <string name="ifl_trash_title">Trash</string>
+            <string name="ifl_trash_unknown">"This chat was not found in Instagram's chat list yet"</string>
+            <string name="ifl_typing_off">Hide typing indicator: OFF (tap to turn on)</string>
+            <string name="ifl_typing_on">Hide typing indicator: ON (tap to turn off)</string>
+            <string name="ifl_ui_admin">Admin dashboard</string>
+            <string name="ifl_ui_autoplay">Stop video autoplay</string>
+            <string name="ifl_ui_badge">Verified badge on my account</string>
+            <string name="ifl_ui_badge_d">Shows the blue badge on your own account, only on this phone. Restart Instagram after switching.</string>
+            <string name="ifl_ui_call">Call recording</string>
+            <string name="ifl_ui_call_d">Both sides. Tell the other person</string>
+            <string name="ifl_ui_chat">Community chat</string>
+            <string name="ifl_ui_counts">Hide numbers</string>
+            <string name="ifl_ui_counts_d">Followers, following, posts and like counts</string>
+            <string name="ifl_ui_crashes">Crash reports</string>
+            <string name="ifl_ui_credit">SAFSATA by mamiiblt</string>
+            <string name="ifl_ui_dates">Full dates in chats</string>
+            <string name="ifl_ui_dates_d">Message times show the date: 2010/11/11 8:30</string>
+            <string name="ifl_ui_dm_media">Keep media of deleted messages</string>
+            <string name="ifl_ui_dm_media_d">Keeps a copy of recent chat pictures, videos and voice notes; when one is unsent or vanishes it goes to the gallery (SAFSATA/Deleted)</string>
+            <string name="ifl_ui_dmalerts">Deleted/edited message alerts</string>
+            <string name="ifl_ui_dmalerts_d">A notification with the message when someone deletes or edits it; tap it to open the message</string>
+            <string name="ifl_ui_dmsave">Keep deleted messages</string>
+            <string name="ifl_ui_dmsave_d">Deleted and edited, stored on this phone only</string>
+            <string name="ifl_ui_dmscan">Scan message storage</string>
+            <string name="ifl_ui_dock_about">About</string>
+            <string name="ifl_ui_dock_dm">Deleted</string>
+            <string name="ifl_ui_dock_hidden">Hidden</string>
+            <string name="ifl_ui_dock_home">Home</string>
+            <string name="ifl_ui_emoji">App emoji</string>
+            <string name="ifl_ui_emoji_set">App emoji (custom)</string>
+            <string name="ifl_ui_employee">Employee mode</string>
+            <string name="ifl_ui_font">App font</string>
+            <string name="ifl_ui_font_d">Choose a .ttf or .otf file</string>
+            <string name="ifl_ui_font_set">App font (custom)</string>
+            <string name="ifl_ui_general">GENERAL</string>
+            <string name="ifl_ui_ghost">Ghost mode</string>
+            <string name="ifl_ui_ghost_d">View stories without being listed</string>
+            <string name="ifl_ui_grp_core">CORE</string>
+            <string name="ifl_ui_grp_exp">EXPERIENCE</string>
+            <string name="ifl_ui_grp_sys">SYSTEM</string>
+            <string name="ifl_ui_guide">Guide</string>
+            <string name="ifl_ui_h264">Convert videos to H.264</string>
+            <string name="ifl_ui_h264_d">Saved reels and stories in AV1/VP9 are converted so every gallery, player and WhatsApp plays them</string>
+            <string name="ifl_ui_h_audio">Hide the audio icon on posts</string>
+            <string name="ifl_ui_h_audio_d">Takes the speaker icon off videos in the feed</string>
+            <string name="ifl_ui_h_caption">Hide captions</string>
+            <string name="ifl_ui_h_caption_d">Takes the caption text off feed posts and reels</string>
+            <string name="ifl_ui_h_cemoji">Hide the comment emoji row</string>
+            <string name="ifl_ui_h_cemoji_d">Takes the quick emoji row off above the comment box</string>
+            <string name="ifl_ui_h_comment">Hide the comment button</string>
+            <string name="ifl_ui_h_comment_d">Takes the comment button off feed posts</string>
+            <string name="ifl_ui_h_dmsearch">Hide the search bar in Messages</string>
+            <string name="ifl_ui_h_dmsearch_d">Takes the search bar off the top of Messages</string>
+            <string name="ifl_ui_h_edits">"Hide 'Made with Edits'"</string>
+            <string name="ifl_ui_h_edits_d">Takes the Made with Edits label off posts and reels</string>
+            <string name="ifl_ui_h_facepile">Hide activity bubbles</string>
+            <string name="ifl_ui_h_facepile_d">Takes the little faces showing who liked/commented off posts</string>
+            <string name="ifl_ui_h_follow">Hide Follow on feed posts</string>
+            <string name="ifl_ui_h_follow_d">Takes the Follow/Subscribe button off posts in the feed</string>
+            <string name="ifl_ui_h_gifs">Hide GIFs in comments</string>
+            <string name="ifl_ui_h_gifs_d">Takes GIFs and the GIF button out of comments</string>
+            <string name="ifl_ui_h_highlights">Hide highlights on profiles</string>
+            <string name="ifl_ui_h_highlights_d">Takes the highlights row off profiles</string>
+            <string name="ifl_ui_h_like">Hide the like button (feed)</string>
+            <string name="ifl_ui_h_like_d">Takes the like button off feed posts</string>
+            <string name="ifl_ui_h_line">Hide the line under names</string>
+            <string name="ifl_ui_h_line_d">Takes the song, place and suggestion labels off the line under the name</string>
+            <string name="ifl_ui_h_live">Hide lives in Reels</string>
+            <string name="ifl_ui_h_live_d">Leaves out live broadcasts between reels</string>
+            <string name="ifl_ui_h_metaai">Hide Meta AI</string>
+            <string name="ifl_ui_h_metaai_d">Removes Meta AI from search bars, messages and menus</string>
+            <string name="ifl_ui_h_notes">Hide the notes row in Messages</string>
+            <string name="ifl_ui_h_notes_d">Takes the notes row off the top of Messages</string>
+            <string name="ifl_ui_h_reel_like">Hide the like button on reels</string>
+            <string name="ifl_ui_h_reel_like_d">Takes the like button off reels</string>
+            <string name="ifl_ui_h_reel_share">Hide the share button on reels</string>
+            <string name="ifl_ui_h_reel_share_d">Takes the share/repost button off reels</string>
+            <string name="ifl_ui_h_reel_sugg">Hide suggested accounts in Reels</string>
+            <string name="ifl_ui_h_reel_sugg_d">Leaves out the cards of accounts to follow between reels</string>
+            <string name="ifl_ui_h_seenlist">Hide the story viewer count</string>
+            <string name="ifl_ui_h_seenlist_d">Takes the viewer count/list button off your own stories</string>
+            <string name="ifl_ui_h_share">Hide the share button (feed)</string>
+            <string name="ifl_ui_h_share_d">Takes the share button off feed posts</string>
+            <string name="ifl_ui_h_story_reply">Hide the reply box on stories</string>
+            <string name="ifl_ui_h_story_reply_d">Takes the message box off the bottom of stories and reels</string>
+            <string name="ifl_ui_hide_meta">Hide Also from Meta</string>
+            <string name="ifl_ui_hide_meta_d">Threads, Edits and More from Meta in Settings and activity</string>
+            <string name="ifl_ui_hide_subs">Hide subscriptions</string>
+            <string name="ifl_ui_hide_subs_d">The Subscriptions section in Settings and activity</string>
+            <string name="ifl_ui_media_d">Reels, stories, photos and voice</string>
+            <string name="ifl_ui_no_results">Nothing matches</string>
+            <string name="ifl_ui_notes">Hide notes tray</string>
+            <string name="ifl_ui_off">Off</string>
+            <string name="ifl_ui_on">On</string>
+            <string name="ifl_ui_people_sugg">Hide people suggestions</string>
+            <string name="ifl_ui_people_sugg_d">Explore people under profiles and its button, suggested accounts in the feed and under the chats</string>
+            <string name="ifl_ui_postbtn">Download buttons</string>
+            <string name="ifl_ui_postbtn_d">On posts and reels</string>
+            <string name="ifl_ui_quality">Highest video quality</string>
+            <string name="ifl_ui_quality_d">Reels and videos always play in their best quality (uses more data). Restart Instagram after switching.</string>
+            <string name="ifl_ui_quick_controls">QUICK CONTROLS</string>
+            <string name="ifl_ui_restart_d">Restart Instagram to apply</string>
+            <string name="ifl_ui_search">Search settings…</string>
+            <string name="ifl_ui_seen">Hide Seen</string>
+            <string name="ifl_ui_seen_d">Opening a chat does not mark it as seen</string>
+            <string name="ifl_ui_shield">Screenshot shield</string>
+            <string name="ifl_ui_shield_d">No screenshot alerts are sent</string>
+            <string name="ifl_ui_source">Source code</string>
+            <string name="ifl_ui_story_mentions">Story mentions mark</string>
+            <string name="ifl_ui_story_mentions_d">An @ mark with the number of mentioned accounts between the name and the time, also hidden ones; tap it for the list</string>
+            <string name="ifl_ui_sub_general">About, updates, crashes &amp; language</string>
+            <string name="ifl_ui_sub_hiding">Clean up feed, reels &amp; tabs</string>
+            <string name="ifl_ui_sub_look">Fonts, emojis &amp; translation</string>
+            <string name="ifl_ui_sub_media">Post downloads, voice &amp; calls</string>
+            <string name="ifl_ui_sub_messages">Hidden chats, deleted log &amp; archive</string>
+            <string name="ifl_ui_sub_privacy">Ghost mode, seen &amp; screenshots</string>
+            <string name="ifl_ui_sub_reels">Story mentions, quality &amp; autoplay</string>
+            <string name="ifl_ui_sub_tools">Diagnostics, tracing &amp; usage</string>
+            <string name="ifl_ui_sugg_posts">Hide suggested posts</string>
+            <string name="ifl_ui_sugg_posts_d">Only posts of accounts you follow in the home feed</string>
+            <string name="ifl_ui_tabs">Bottom tabs</string>
+            <string name="ifl_ui_tabs_d">Choose which tabs to hide</string>
+            <string name="ifl_ui_taps">Trace taps</string>
+            <string name="ifl_ui_threads">Hide Threads in the feed</string>
+            <string name="ifl_ui_threads_d">Folds away the Threads cards Instagram puts between posts</string>
+            <string name="ifl_ui_threads_profile">Hide Threads on profiles</string>
+            <string name="ifl_ui_threads_profile_d">Removes the Threads badge, chip and link from profiles</string>
+            <string name="ifl_ui_trace">Trace log</string>
+            <string name="ifl_ui_trace_d">Screens and network paths, no content</string>
+            <string name="ifl_ui_trace_deep">Deep trace</string>
+            <string name="ifl_ui_trace_deep_d">Reports include the words on screens, every SAFSATA step, crashes and the full app log of this run</string>
+            <string name="ifl_ui_typing">Hide typing</string>
+            <string name="ifl_ui_typing_d">Others do not see that you are typing</string>
+            <string name="ifl_ui_viewonce">Keep view-once media</string>
+            <string name="ifl_ui_viewonce_d">Photos and voice messages received after this stay replayable and savable. Restart Instagram</string>
+            <string name="ifl_ui_visits">Visits and searches log</string>
+            <string name="ifl_ui_visits_d">Keeps the profiles you open and what you type in search, with all details, in the archive</string>
+            <string name="ifl_update_body">Your version of SAFSATA is out of date. Update via the Telegram channel to continue.</string>
+            <string name="ifl_update_btn">Update via Telegram</string>
+            <string name="ifl_update_title">Update required</string>
+            <string name="ifl_usage_avg">Daily average %1$s</string>
+            <string name="ifl_usage_d">Time spent in Instagram per day and per part</string>
+            <string name="ifl_usage_home">Home</string>
+            <string name="ifl_usage_messages">Messages</string>
+            <string name="ifl_usage_opens">Opened %1$s times</string>
+            <string name="ifl_usage_other">Other</string>
+            <string name="ifl_usage_profiles">Profiles</string>
+            <string name="ifl_usage_reels">Reels</string>
+            <string name="ifl_usage_search">Search &amp; explore</string>
+            <string name="ifl_usage_stories">Stories</string>
+            <string name="ifl_usage_title">Usage statistics</string>
+            <string name="ifl_usage_today">Today</string>
+            <string name="ifl_usage_week">Last 7 days</string>
+            <string name="ifl_viewonce_on">View-once media stays: ON (tap to turn off)</string>
+            <string name="ifl_visit_stayed">stayed %1$s</string>
+            <string name="ifl_voice_another">Another file</string>
+            <string name="ifl_voice_convert_error">Could not convert this file: %1$s</string>
+            <string name="ifl_voice_converting">Converting audio…</string>
+            <string name="ifl_voice_forward">Forward to another chat</string>
+            <string name="ifl_voice_forward_pick">Open the chat to send the voice message to</string>
+            <string name="ifl_voice_left_chat">You left the chat, pick the file again.</string>
+            <string name="ifl_voice_not_ready">Open a chat in Instagram first, then try again.</string>
+            <string name="ifl_voice_play">▶ Play</string>
+            <string name="ifl_voice_save_item">Save voice message</string>
+            <string name="ifl_voice_send">Send</string>
+            <string name="ifl_voice_send_failed">Send failed: %1$s</string>
+            <string name="ifl_voice_sent">Sent as voice message.</string>
+            <string name="ifl_voice_stop">■ Stop</string>
+            <string name="ifl_voice_tile_title">Send audio file as voice message</string>
+            <string name="ifl_voice_too_short">Audio is too short (minimum 1 second).</string>
+            <string name="ifl_welcome_close">Close</string>
+            <string name="ifl_welcome_message">Updates and support for this build are shared in the %1$s channel.</string>
+            <string name="ifl_welcome_open">Open channel</string>
+            <string name="ifl_welcome_title">Welcome</string>
+        </vcategory>
+        <vcategory name="strings-ar-rSA"/>
+        <vcategory name="strings-az-rAZ"/>
+        <vcategory name="strings-de-rDE"/>
+        <vcategory name="strings-el-rGR"/>
+        <vcategory name="strings-es-rES"/>
+        <vcategory name="strings-fr-rFR"/>
+        <vcategory name="strings-hi-rIN"/>
+        <vcategory name="strings-hu-rHU"/>
+        <vcategory name="strings-in-rID"/>
+        <vcategory name="strings-it-rIT"/>
+        <vcategory name="strings-pl-rPL"/>
+        <vcategory name="strings-pt-rBR"/>
+        <vcategory name="strings-sr-rCS"/>
+        <vcategory name="strings-th-rTH"/>
+        <vcategory name="strings-tr-rTR"/>
+        <vcategory name="strings-zh-rCN"/>
+        <vcategory name="strings-zh-rHK"/>
+        <vcategory name="strings-zh-rTW"/>
+    </values>
+</instafel>

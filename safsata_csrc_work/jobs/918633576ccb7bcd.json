@@ -3,10 +3,10 @@
   "runner": "github-actions",
   "sourceMode": "build_repo",
   "patcherTag": "latest",
-  "status": "in_progress",
-  "conclusion": null,
+  "status": "completed",
+  "conclusion": "success",
   "createdAt": "2026-12-21T00:49:23.786Z",
-  "updatedAt": "2026-12-21T00:49:43.791Z",
+  "updatedAt": "2026-12-21T01:30:42.170Z",
   "steps": [
     {
       "name": "Set up job",
@@ -52,106 +52,175 @@
     },
     {
       "name": "Build SAFSATA-compatible patcher-core JAR (venista.app)",
-      "status": "in_progress",
-      "conclusion": null,
+      "status": "completed",
+      "conclusion": "success",
       "startedAt": "2026-12-21T00:49:42Z",
-      "completedAt": null
+      "completedAt": "2026-12-21T00:49:53Z"
     },
     {
       "name": "Set up Android SDK (build_repo mode)",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:53Z",
+      "completedAt": "2026-12-21T00:50:04Z"
     },
     {
       "name": "Set up Gradle (build_repo mode)",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:04Z",
+      "completedAt": "2026-12-21T00:50:09Z"
     },
     {
       "name": "Build SAFSATA APK from repository",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:09Z",
+      "completedAt": "2026-12-21T00:50:43Z"
     },
     {
       "name": "Fetch latest SAFSATA-Patcher-Payload artifact",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "skipped",
+      "conclusion": "skipped",
+      "startedAt": "2026-12-21T00:50:43Z",
+      "completedAt": "2026-12-21T00:50:43Z"
     },
     {
       "name": "Download uploaded staging archive",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "skipped",
+      "conclusion": "skipped",
+      "startedAt": "2026-12-21T00:50:43Z",
+      "completedAt": "2026-12-21T00:50:43Z"
     },
     {
       "name": "Validate input APK structure",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:43Z",
+      "completedAt": "2026-12-21T00:50:43Z"
     },
     {
       "name": "Run ifl-patcher.jar csrc",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:43Z",
+      "completedAt": "2026-12-21T00:50:52Z"
     },
     {
       "name": "Verify outputs and create bundle manifest",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:52Z",
+      "completedAt": "2026-12-21T00:50:52Z"
     },
     {
       "name": "Upload csrc outputs (ZIPs & manifest)",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:52Z",
+      "completedAt": "2026-12-21T00:50:54Z"
     },
     {
       "name": "Upload input APK artifact",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:54Z",
+      "completedAt": "2026-12-21T00:50:56Z"
     },
     {
       "name": "Clean up temporary staging release",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "skipped",
+      "conclusion": "skipped",
+      "startedAt": "2026-12-21T00:50:56Z",
+      "completedAt": "2026-12-21T00:50:56Z"
+    },
+    {
+      "name": "Post Set up Gradle (build_repo mode)",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:50:56Z",
+      "completedAt": "2026-12-21T00:51:12Z"
     },
     {
       "name": "Post Set up JDK 21",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:51:12Z",
+      "completedAt": "2026-12-21T00:51:13Z"
     },
     {
       "name": "Post Check out repository",
-      "status": "queued",
-      "conclusion": null,
-      "startedAt": null,
-      "completedAt": null
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:51:13Z",
+      "completedAt": "2026-12-21T00:51:13Z"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:51:13Z",
+      "completedAt": "2026-12-21T00:51:13Z"
     }
   ],
-  "files": [],
-  "markerChecks": [],
-  "verified": false,
+  "files": [
+    {
+      "name": "ifl_sources.zip",
+      "sizeBytes": 18330,
+      "sha256": "b213d6f96a6be0d9f7c8fc0a41044731d4f88446ec84317430da706794cf2bad",
+      "valid": true,
+      "details": "15 entries",
+      "downloadUrl": "/api/patcher/jobs/918633576ccb7bcd/artifacts/ifl_sources.zip"
+    },
+    {
+      "name": "ifl_resources.zip",
+      "sizeBytes": 64413,
+      "sha256": "6898dd78d879a805e5e473c415602ec5253ca9e486b18bfd2b38c98b2acf5a6a",
+      "valid": true,
+      "details": "123 entries",
+      "downloadUrl": "/api/patcher/jobs/918633576ccb7bcd/artifacts/ifl_resources.zip"
+    },
+    {
+      "name": "ifl_data.xml",
+      "sizeBytes": 136440,
+      "sha256": "2078ce4f1110b144184d37e48345b3b1b7296bbf895578cf205cbf1945c79793",
+      "valid": true,
+      "details": "Valid XML (<instafel>, 1 children)",
+      "downloadUrl": "/api/patcher/jobs/918633576ccb7bcd/artifacts/ifl_data.xml"
+    }
+  ],
+  "markerChecks": [
+    {
+      "name": "AppInit",
+      "found": false
+    },
+    {
+      "name": "ifl_a_menu",
+      "found": false
+    },
+    {
+      "name": "ifl_a_look",
+      "found": false
+    },
+    {
+      "name": "VoiceBridge",
+      "found": false
+    },
+    {
+      "name": "InstagramThemeEngine",
+      "found": false
+    }
+  ],
+  "verified": true,
   "runId": 50703379154,
-  "runUrl": "https://github.com/howa870/sanestxf/actions/runs/50703379154"
+  "runUrl": "https://github.com/howa870/sanestxf/actions/runs/50703379154",
+  "apkName": "ifl-app-9dbe481-debug.apk",
+  "apkSizeBytes": 17618974,
+  "patcherResolvedVersion": "v4.7.0",
+  "bundleUrl": "/api/patcher/jobs/918633576ccb7bcd/artifacts/safsata_csrc_bundle.zip",
+  "bundleSizeBytes": 85470,
+  "apkUrl": "/api/patcher/jobs/918633576ccb7bcd/artifacts/safsata_payload.apk",
+  "apkArtifactSizeBytes": 17618974,
+  "logUrl": "/api/patcher/jobs/918633576ccb7bcd/artifacts/patcher.log",
+  "patcherLog": "etitle.xml copied.\nI: ifl_at_ota.xml copied.\nI: ifl_at_library_backup_info_author.xml copied.\nI: ifl_dg_ota_uptodate.xml copied.\nI: ifl_at_applied_patches_info.xml copied.\nI: ifl_ui_pagecontentarea.xml copied.\nI: ifl_at_export_backup.xml copied.\nI: ifl_ui_page.xml copied.\nI: ifl_ui_tiletitle.xml copied.\nI: ifl_at_menu.xml copied.\nI: ifl_at_library_backup.xml copied.\nI: ifl_at_admin_action_approvepreview.xml copied.\nI: ifl_at_devmode_backup_comparator_menu.xml copied.\nI: ifl_at_library_menu.xml copied.\nI: ifl_at_devmode_backup_comparator.xml copied.\nI: ifl_at_admin_action_updatebackup.xml copied.\nI: ifl_at_library_backup_info.xml copied.\nI: ifl_at_crash_reports.xml copied.\nI: ifl_at_admin_login.xml copied.\nI: ifl_ui_tilelarge_switch.xml copied.\nI: ifl_at_devmode.xml copied.\nI: ifl_ui_tilelarge.xml copied.\nI: ifl_ui_tilelarge_edittext.xml copied.\nI: ifl_at_crash_viewer.xml copied.\nI: ifl_at_devmode_import.xml copied.\nI: ifl_ui_tilecompact.xml copied.\nI: ifl_at_build_info.xml copied.\nI: ifl_at_misc.xml copied.\nI: ifl_at_devmode_backup_analyzer_menu.xml copied.\nI: ifl_at_language.xml copied.\nI: Totally 36 resource copied from layout\nI: Totally 732 strings added to resource data.\nI: Totally 0 strings added from 'ar-rSA' [Arabic (Saudi Arabia)] to resource data.\nI: Totally 0 strings added from 'az-rAZ' [Azerbaijani (Azerbaijan)] to resource data.\nI: Totally 0 strings added from 'de-rDE' [German (Germany)] to resource data.\nI: Totally 0 strings added from 'el-rGR' [Greek (Greece)] to resource data.\nI: Totally 0 strings added from 'es-rES' [Spanish (Spain)] to resource data.\nI: Totally 0 strings added from 'fr-rFR' [French (France)] to resource data.\nI: Totally 0 strings added from 'hi-rIN' [Hindi (India)] to resource data.\nI: Totally 0 strings added from 'hu-rHU' [Hungarian (Hungary)] to resource data.\nI: Totally 0 strings added from 'in-rID' [Indonesian (Indonesia)] to resource data.\nI: Totally 0 strings added from 'it-rIT' [Italian (Italy)] to resource data.\nI: Totally 0 strings added from 'pl-rPL' [Polish (Poland)] to resource data.\nI: Totally 0 strings added from 'pt-rBR' [Portuguese (Brazil)] to resource data.\nI: Totally 0 strings added from 'sr-rCS' [Serbian (Serbia and Montenegro)] to resource data.\nI: Totally 0 strings added from 'th-rTH' [Thai (Thailand)] to resource data.\nI: Totally 0 strings added from 'tr-rTR' [Turkish (Türkiye)] to resource data.\nI: Totally 0 strings added from 'zh-rCN' [Chinese (China)] to resource data.\nI: Totally 0 strings added from 'zh-rHK' [Chinese (Hong Kong SAR China)] to resource data.\nI: Totally 0 strings added from 'zh-rTW' [Chinese (Taiwan)] to resource data.\nI: Totally 15 attr added to resource data.\nI: Totally 26 color added to resource data.\nI: Totally 0 id added to resource data.\nI: Totally 6 style added to resource data.\nI: Totally 1037 public added to resource data.\nI: Exporting activities & providers from Instafel base\nI: Exporting providers from Instafel base\nI: Succesfully exported\nI: Assets are ready!\n"
 }

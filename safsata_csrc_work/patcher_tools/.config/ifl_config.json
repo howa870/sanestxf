@@ -1,0 +1,28 @@
+{
+  "gplayapi": {
+    "version": "0.0.0-placeholder",
+    "tag": "local"
+  },
+  "patcher": {
+    "version": "4.7.0",
+    "tag": "local"
+  },
+  "app": {
+    "signing": {
+      "ksPath": "",
+      "ksKeyPass": "",
+      "ksAlias": "",
+      "ksPass": ""
+    }
+  },
+  "updater": {
+    "version": "0.0.0-placeholder",
+    "versionCode": 0,
+    "signing": {
+      "ksPath": "",
+      "ksKeyPass": "",
+      "ksAlias": "",
+      "ksPass": ""
+    }
+  }
+}

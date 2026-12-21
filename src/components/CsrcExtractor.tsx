@@ -132,6 +132,47 @@ export function CsrcExtractor({ lang }: { lang: PreviewLang }) {
 
   const [activeJob, setActiveJob] = useState<PatcherJob | null>(null);
   const [recentJobs, setRecentJobs] = useState<PatcherJob[]>([]);
+  const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+
+  const downloadArtifact = useCallback(
+    async (url: string, filename: string) => {
+      if (!isSafeDownloadUrl(url)) return;
+      setError(null);
+      setDownloadingFile(filename);
+      try {
+        const resp = await fetch(url, { credentials: 'same-origin' });
+        if (!resp.ok) {
+          let detail = `HTTP ${resp.status}`;
+          try {
+            const body = (await resp.json()) as { error?: string };
+            if (body?.error) detail = body.error;
+          } catch {
+            if (resp.status === 403) {
+              detail = isAr
+                ? 'تعذّر الوصول للملف (403). افتح المعاينة بنفس حساب Google المالك للتطبيق أو نزّل الملف مباشرة من صفحة GitHub Actions.'
+                : 'Access denied (403). Open the preview with the owner Google account or download from GitHub Actions.';
+            }
+          }
+          throw new Error(detail);
+        }
+        const blob = await resp.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setDownloadingFile(null);
+      }
+    },
+    [isAr],
+  );
 
   const loadStatusAndJobs = useCallback(async () => {
     setStatusErr(null);
@@ -788,29 +829,39 @@ export function CsrcExtractor({ lang }: { lang: PreviewLang }) {
             <div className="space-y-3">
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {isSafeDownloadUrl(activeJob.bundleUrl) && (
-                  <a
-                    href={activeJob.bundleUrl}
-                    download="safsata_csrc_bundle.zip"
-                    className="flex items-center justify-center gap-2 rounded-xl bg-[#30D158] px-4 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90"
+                  <button
+                    type="button"
+                    disabled={downloadingFile !== null}
+                    onClick={() => void downloadArtifact(activeJob.bundleUrl!, 'safsata_csrc_bundle.zip')}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-[#30D158] px-4 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-60"
                   >
-                    <Package className="h-4 w-4" />
+                    {downloadingFile === 'safsata_csrc_bundle.zip' ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Package className="h-4 w-4" />
+                    )}
                     {isAr
                       ? `تنزيل حزمة csrc (${fmtSize(activeJob.bundleSizeBytes || 0)})`
                       : `Download csrc Bundle (${fmtSize(activeJob.bundleSizeBytes || 0)})`}
-                  </a>
+                  </button>
                 )}
 
                 {isSafeDownloadUrl(activeJob.apkUrl) && (
-                  <a
-                    href={activeJob.apkUrl}
-                    download="safsata_payload.apk"
-                    className="flex items-center justify-center gap-2 rounded-xl border border-[#0A84FF]/50 bg-[#0A84FF]/15 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#0A84FF]/25"
+                  <button
+                    type="button"
+                    disabled={downloadingFile !== null}
+                    onClick={() => void downloadArtifact(activeJob.apkUrl!, 'safsata_payload.apk')}
+                    className="flex items-center justify-center gap-2 rounded-xl border border-[#0A84FF]/50 bg-[#0A84FF]/15 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#0A84FF]/25 disabled:opacity-60"
                   >
-                    <Download className="h-4 w-4" />
+                    {downloadingFile === 'safsata_payload.apk' ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}
                     {isAr
                       ? `تنزيل APK (${fmtSize(activeJob.apkArtifactSizeBytes || 0)})`
                       : `Download APK (${fmtSize(activeJob.apkArtifactSizeBytes || 0)})`}
-                  </a>
+                  </button>
                 )}
               </div>
 
@@ -847,14 +898,19 @@ export function CsrcExtractor({ lang }: { lang: PreviewLang }) {
                         </div>
                       </div>
                       {isSafeDownloadUrl(f.downloadUrl) && (
-                        <a
-                          href={f.downloadUrl}
-                          download={f.name}
-                          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0A84FF] px-4 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90"
+                        <button
+                          type="button"
+                          disabled={downloadingFile !== null}
+                          onClick={() => void downloadArtifact(f.downloadUrl, f.name)}
+                          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0A84FF] px-4 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
                         >
-                          <Download className="h-3.5 w-3.5" />
+                          {downloadingFile === f.name ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
                           {isAr ? 'تنزيل' : 'Download'}
-                        </a>
+                        </button>
                       )}
                     </div>
                   );
@@ -888,15 +944,22 @@ export function CsrcExtractor({ lang }: { lang: PreviewLang }) {
                   <summary className="flex cursor-pointer items-center justify-between text-xs font-semibold text-zinc-300">
                     <span>{isAr ? 'عرض سجل تشغيل ifl-patcher' : 'Show patcher output log'}</span>
                     {isSafeDownloadUrl(activeJob.logUrl) && (
-                      <a
-                        href={activeJob.logUrl}
-                        download="patcher.log"
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#58A6FF] hover:underline"
+                      <button
+                        type="button"
+                        disabled={downloadingFile !== null}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void downloadArtifact(activeJob.logUrl!, 'patcher.log');
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#58A6FF] hover:underline disabled:opacity-60"
                       >
-                        <FileText className="h-3 w-3" />
+                        {downloadingFile === 'patcher.log' ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <FileText className="h-3 w-3" />
+                        )}
                         patcher.log
-                      </a>
+                      </button>
                     )}
                   </summary>
                   {activeJob.patcherLog && (

@@ -1,0 +1,38 @@
+[versions]
+slf4j-simple = "2.0.18"
+aws-java-s3 = "2.49.6"
+aws-java-transfer-manager = "2.49.6"
+aws-java-netty-nio-client = "2.49.6"
+gson = "2.14.0"
+kotlin_jvm = "2.3.10"
+kotlin_reflect = "2.2.20"
+kotlin_stdlib = "2.2.20"
+kotlin_coroutines = "1.10.2"
+# 9.2.2 supports Gradle 8.11+ (including 8.14.3) and Java 17+; 9.3.x requires Gradle 9.0+ (plugin-api 9.0.0)
+shadowjar_ref = "9.2.2"
+org-json = "20260719"
+okhttp = "5.4.0"
+apache-commonsio = "2.22.0"
+apktool-lib = "3.0.3"
+jackson-databind = "2.22.1"
+jackson-yaml = "2.22.1"
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin_jvm" }
+shadowjar = { id = "com.gradleup.shadow", version.ref = "shadowjar_ref" }
+
+[libraries]
+slf4j-simple = { group = "org.slf4j", name = "slf4j-simple", version.ref = "slf4j-simple" }
+aws-s3-java = { group = "software.amazon.awssdk", name = "s3", version.ref = "aws-java-s3" }
+aws-s3-transfer-manager = { group = "software.amazon.awssdk", name = "s3-transfer-manager", version.ref = "aws-java-transfer-manager" }
+aws-s3-netty-nio-client = { group = "software.amazon.awssdk", name = "netty-nio-client", version.ref = "aws-java-netty-nio-client" }
+kotlin-coroutines = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlin_coroutines" }
+kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin_stdlib" }
+kotlin-reflect = { group = "org.jetbrains.kotlin", name = "kotlin-reflect", version.ref = "kotlin_reflect" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+org-json = { group = "org.json", name = "json", version.ref = "org-json" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+apache-commons-io = { group = "commons-io", name = "commons-io", version.ref = "apache-commonsio" }
+apktool_lib = { group = "org.apktool", name = "apktool-lib", version.ref = "apktool-lib" }
+jackson-databind = { group = "com.fasterxml.jackson.core", name = "jackson-databind", version.ref = "jackson-databind" }
+jackson-yaml = { group = "com.fasterxml.jackson.dataformat", name = "jackson-dataformat-yaml", version.ref = "jackson-yaml" }
