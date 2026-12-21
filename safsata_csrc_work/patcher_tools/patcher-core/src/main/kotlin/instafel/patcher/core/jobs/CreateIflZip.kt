@@ -244,7 +244,7 @@ fun copyResourcePublic() {
     val resPublics = ResourceParser.parseResPublic(File(Utils.mergePaths(baseValuesDir.absolutePath, "public.xml")))  
     val iflPublics = resPublics.resources  
         .filter { it.name.startsWith("ifl_") }  
-        .filterNot { it.name in listOf("ifl_ic_launcher", "ifl_ic_launcher_round") }  
+        .filterNot { it.name in listOf("ifl_ic_launcher", "ifl_ic_launcher_round", "ifl_ic_launcher_art") }  
 
     iflPublics.forEach {  
         it.element.removeAttribute("id")  

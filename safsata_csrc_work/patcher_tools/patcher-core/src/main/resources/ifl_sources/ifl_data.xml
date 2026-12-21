@@ -290,7 +290,6 @@
             <public name="ifl_guide" type="drawable"/>
             <public name="ifl_handbook" type="drawable"/>
             <public name="ifl_heart" type="drawable"/>
-            <public name="ifl_ic_launcher_art" type="drawable"/>
             <public name="ifl_import_devopt" type="drawable"/>
             <public name="ifl_instagram" type="drawable"/>
             <public name="ifl_installation_type" type="drawable"/>
