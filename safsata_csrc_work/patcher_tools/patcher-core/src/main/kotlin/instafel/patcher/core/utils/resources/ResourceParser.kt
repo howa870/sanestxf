@@ -61,7 +61,22 @@ object ResourceParser {
 
     fun parseResId(file: File): Resources<TId> {
         val res = parseResource(file, "item", ::TId, "ids")
-        res.resources.removeAll { !it.element.hasAttribute("type") }
+        res.resources.removeAll { it.element.getAttribute("type") != "id" }
+        // apktool 3.x writes <id name="..."/> instead of <item type="id" name="..."/> in values/ids.xml
+        val doc = res.document
+        if (doc != null) {
+            val idNodes = doc.getElementsByTagName("id")
+            for (i in 0 until idNodes.length) {
+                val node = idNodes.item(i) as? Element ?: continue
+                val name = node.getAttribute("name")
+                if (name.isBlank()) continue
+                val itemEl = doc.createElement("item").apply {
+                    setAttribute("type", "id")
+                    setAttribute("name", name)
+                }
+                res.resources.add(TId(itemEl))
+            }
+        }
         return res
     }
 

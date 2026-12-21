@@ -304,3 +304,17 @@ jobs:
             work/out/patch-build.log
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload patch logs on failure (full_patch mode only)
+        if: failure() && inputs.mode == 'full_patch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-patch-failure-logs
+          path: |
+            work/out/prepare_report.json
+            work/out/gradle-build.log
+            work/out/patch-init.log
+            work/out/patch-run.log
+            work/out/patch-build.log
+          if-no-files-found: warn
+          retention-days: 14
