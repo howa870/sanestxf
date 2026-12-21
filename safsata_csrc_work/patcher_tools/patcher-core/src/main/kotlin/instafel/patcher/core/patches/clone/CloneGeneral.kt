@@ -44,7 +44,7 @@ class CloneGeneral: InstafelPatch() {
     var blacklistedPermissions = JSONArray(
         slurp(CloneGeneral::class.java.getResourceAsStream("/blacklisted_perms.json"))
     )
-    val NEW_PACKAGE_NAME = "com.venista.app"
+    val NEW_PACKAGE_NAME = "com.safsata.app"
     val NEW_APP_NAME = "Venista"
     val TN_ANDROID_AUTHORITIES = "android:authorities"
     val TN_ANDROID_NAME = "android:name"

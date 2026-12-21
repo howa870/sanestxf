@@ -24,7 +24,7 @@ import java.io.File
 )
 class ClonePackageReplacer: InstafelPatch() {
 
-    val NEW_PACKAGE_NAME = "com.venista.app"
+    val NEW_PACKAGE_NAME = "com.safsata.app"
 
     override fun initializeTasks() = mutableListOf<InstafelTask>(
         @PInfos.TaskInfo("Update package name in smali files")
