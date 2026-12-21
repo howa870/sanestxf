@@ -1,4 +1,5 @@
 import {
+  FileArchive,
   Info,
   Languages,
   Layers,
@@ -11,6 +12,7 @@ import {
   Type,
 } from 'lucide-react';
 import { useState } from 'react';
+import { CsrcExtractor } from './components/CsrcExtractor';
 import { PaletteInspector } from './components/PaletteInspector';
 import { PhonePreview } from './components/PhonePreview';
 import type { PreviewLang, PreviewScreen, PreviewTheme } from './data/safsataData';
@@ -36,6 +38,7 @@ const SCREEN_OPTIONS: {
 ];
 
 export default function App() {
+  const [viewMode, setViewMode] = useState<'preview' | 'csrc'>('csrc');
   const [theme, setTheme] = useState<PreviewTheme>('dark');
   const [lang, setLang] = useState<PreviewLang>('ar');
   const [screen, setScreen] = useState<PreviewScreen>('menu');
@@ -86,19 +89,38 @@ export default function App() {
             ))}
           </nav>
 
-          <a
-            href="https://github.com/howa870/sanestxf/tree/main/SAFSATA"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition-opacity hover:opacity-90"
-          >
-            {isAr ? 'فتح GitHub' : 'Open GitHub'}
-          </a>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setViewMode(viewMode === 'csrc' ? 'preview' : 'csrc')}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0A84FF] px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <FileArchive className="h-3.5 w-3.5" />
+              {viewMode === 'csrc'
+                ? isAr
+                  ? 'معاينة التطبيق'
+                  : 'App Preview'
+                : isAr
+                  ? 'استخراج csrc'
+                  : 'csrc Extractor'}
+            </button>
+            <a
+              href="https://github.com/howa870/sanestxf/tree/main/SAFSATA"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden shrink-0 whitespace-nowrap rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition-opacity hover:opacity-90 sm:inline-block"
+            >
+              {isAr ? 'فتح GitHub' : 'Open GitHub'}
+            </a>
+          </div>
         </div>
       </header>
 
       {/* Main workspace */}
       <main id="preview" className="mx-auto max-w-6xl px-5 py-6 lg:px-6 lg:py-7">
+        {viewMode === 'csrc' ? (
+          <CsrcExtractor lang={lang} />
+        ) : (
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_410px] lg:gap-10">
           {/* Controls & Palette column */}
           <div className="space-y-5">
@@ -235,6 +257,7 @@ export default function App() {
             />
           </div>
         </div>
+        )}
       </main>
     </div>
   );
