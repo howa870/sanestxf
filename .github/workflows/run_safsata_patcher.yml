@@ -124,6 +124,103 @@ jobs:
           echo "PATCHER_RESOLVED_TAG=${P_TAG}" >> "$GITHUB_ENV"
           echo "PATCHER_RESOLVED_ASSET=${P_NAME}" >> "$GITHUB_ENV"
 
+      - name: Build SAFSATA-compatible patcher-core JAR (venista.app)
+        run: |
+          set -euo pipefail
+          META="$(python3 - <<'PY' work/ifl-patcher.jar
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "r") as z:
+              mf = z.read("META-INF/MANIFEST.MF").decode("utf-8", "ignore")
+          vals = {}
+          for line in mf.splitlines():
+              if ":" in line:
+                  k, v = line.split(":", 1)
+                  vals[k.strip()] = v.strip()
+          ver = vals.get("Patcher-Cli-Version", "")
+          commit = vals.get("Patcher-Cli-Commit", "")
+          if not ver or not commit:
+              raise SystemExit(f"Missing Patcher-Cli-Version or Patcher-Cli-Commit in manifest: {vals}")
+          print(ver)
+          print(commit)
+          PY
+          )"
+          CLI_VERSION="$(echo "$META" | sed -n '1p')"
+          CLI_COMMIT="$(echo "$META" | sed -n '2p')"
+          echo "Detected ifl-patcher CLI v${CLI_VERSION} (commit ${CLI_COMMIT})"
+
+          # Fetch upstream patcher-core matching CLI_VERSION
+          CORE_INFO="$(python3 - <<'PY' "$CLI_VERSION"
+          import json, sys, urllib.request
+          cli_ver = sys.argv[1]
+          url = "https://api.github.com/repos/instafel/pc-rel/releases?per_page=30"
+          req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "SAFSATA-CI"})
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              releases = json.loads(resp.read().decode("utf-8"))
+          for rel in releases:
+              tag = rel.get("tag_name", "")
+              if tag.endswith(f"-{cli_ver}"):
+                  for a in rel.get("assets", []):
+                      if a.get("name", "").startswith("ifl-patcher-core-") and a.get("name", "").endswith(".jar"):
+                          print(tag)
+                          print(a["name"])
+                          print(a["browser_download_url"])
+                          raise SystemExit(0)
+          raise SystemExit(f"No instafel/pc-rel core release found matching CLI version {cli_ver}")
+          PY
+          )"
+          CORE_TAG="$(echo "$CORE_INFO" | sed -n '1p')"
+          CORE_ASSET="$(echo "$CORE_INFO" | sed -n '2p')"
+          CORE_URL="$(echo "$CORE_INFO" | sed -n '3p')"
+          echo "Downloading matching upstream core ${CORE_ASSET} (${CORE_TAG})..."
+          curl -fSL -o work/upstream-core.jar "$CORE_URL"
+
+          # Compile SAFSATA's CreateIflZip.kt (scans smali/ & smali_classesN/ for venista/app)
+          # using Kotlin 2.3.20 (matches metadata version 2.3.0 in ifl-patcher v4.7.0 & core JAR).
+          echo "Downloading Kotlin compiler 2.3.20..."
+          curl -fSL -o work/kotlin-compiler.zip "https://github.com/JetBrains/kotlin/releases/download/v2.3.20/kotlin-compiler-2.3.20.zip"
+          unzip -q work/kotlin-compiler.zip -d work/kotlinc_dir
+
+          SRC_FILE="safsata_csrc_work/patcher_tools/patcher-core/src/main/kotlin/instafel/patcher/core/jobs/CreateIflZip.kt"
+          test -f "$SRC_FILE"
+          mkdir -p work/safsata_core_classes
+          work/kotlinc_dir/kotlinc/bin/kotlinc \
+            -jvm-target 17 \
+            -cp "work/ifl-patcher.jar:work/upstream-core.jar" \
+            -d work/safsata_core_classes \
+            "$SRC_FILE"
+
+          # Assemble work/ifl-patcher-core-${CLI_COMMIT}.jar so CoreHandler.checkDebugCoreJAR() loads it automatically
+          OUT_CORE="work/ifl-patcher-core-${CLI_COMMIT}.jar"
+          python3 - <<'PY' work/upstream-core.jar work/safsata_core_classes "$OUT_CORE"
+          import os, sys, zipfile
+          base_jar, cls_dir, out_jar = sys.argv[1], sys.argv[2], sys.argv[3]
+          replace_prefix = "instafel/patcher/core/jobs/CreateIflZip"
+          with zipfile.ZipFile(base_jar, "r") as zin, zipfile.ZipFile(out_jar, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+              for item in zin.infolist():
+                  if item.filename.startswith(replace_prefix) and item.filename.endswith(".class"):
+                      continue
+                  zout.writestr(item, zin.read(item.filename))
+              added = 0
+              for root, _, files in os.walk(cls_dir):
+                  for f in sorted(files):
+                      if f.endswith(".class"):
+                          full = os.path.join(root, f)
+                          arc = os.path.relpath(full, cls_dir).replace(os.sep, "/")
+                          zout.write(full, arcname=arc)
+                          added += 1
+          if added == 0:
+              raise SystemExit("No compiled CreateIflZip class files were added!")
+          with zipfile.ZipFile(out_jar, "r") as zchk:
+              bad = zchk.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in patched core JAR: {bad}")
+              cz = zchk.read("instafel/patcher/core/jobs/CreateIflZip.class")
+              if b"venista" not in cz or b"smali_classes" not in cz:
+                  raise SystemExit("Patched CreateIflZip.class missing venista/smali_classes markers!")
+          print(f"Built & verified SAFSATA-compatible core JAR: {out_jar} ({added} compiled class files)")
+          PY
+          rm -rf work/kotlin-compiler.zip work/kotlinc_dir work/safsata_core_classes work/upstream-core.jar
+
       - name: Set up Android SDK (build_repo mode)
         if: inputs.source_mode == 'build_repo'
         uses: android-actions/setup-android@v3
@@ -238,7 +335,14 @@ jobs:
         working-directory: work
         run: |
           set -euo pipefail
+          ls -lh ifl-patcher.jar ifl-patcher-core-*.jar
           java -jar ./ifl-patcher.jar csrc safsata_payload.apk 2>&1 | tee out/patcher.log
+          # Ensure Patcher loaded our SAFSATA-compatible core JAR and did not fall back to upstream instafel/app core
+          if ! grep -Fq "Patcher uses debug core" out/patcher.log; then
+            echo "ERROR: ifl-patcher did not load the SAFSATA-compatible local core JAR!"
+            cat out/patcher.log
+            exit 1
+          fi
           # CreateIflSourceZip runs on a background thread; wait briefly for files if needed
           for i in $(seq 1 30); do
             if [[ -f safsata_payload_temp/ifl_sources.zip && -f safsata_payload_temp/ifl_resources.zip && -f safsata_payload_temp/ifl_data.xml ]]; then
@@ -249,6 +353,7 @@ jobs:
           for f in ifl_sources.zip ifl_resources.zip ifl_data.xml; do
             if [[ ! -s "safsata_payload_temp/$f" ]]; then
               echo "Missing or empty expected output: $f"
+              cat out/patcher.log
               exit 1
             fi
             cp "safsata_payload_temp/$f" "out/$f"
