@@ -84,22 +84,66 @@ override fun runJob(vararg args: Any) {
 
 fun copyInstafelSmaliSources() {
     Log.info("Copying Instafel smali sources")
-    // dex splitting can place venista/app under smali/ or smali_classesN/, so look in each
+    // Multidex splits venista/app across smali/ and smali_classes2..N/, so merge every shard.
     val sourcesRoot = File(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
-    val smaliDirs = (sourcesRoot.listFiles { f -> f.isDirectory && (f.name == "smali" || f.name.startsWith("smali_classes")) } ?: emptyArray())
-        .sortedBy { it.name }
-    var sourceFolder: File? = null
+    fun smaliOrder(name: String): Int {
+        if (name == "smali") return 1
+        val suffix = name.removePrefix("smali_classes")
+        return suffix.toIntOrNull() ?: Int.MAX_VALUE
+    }
+    val smaliDirs = (sourcesRoot.listFiles { f ->
+        f.isDirectory && (f.name == "smali" || f.name.startsWith("smali_classes"))
+    } ?: emptyArray())
+        .sortedWith(compareBy({ smaliOrder(it.name) }, { it.name }))
+
+    val matchedShards = mutableListOf<Pair<File, File>>()
     for (dir in smaliDirs) {
         val candidate = File(Utils.mergePaths(dir.absolutePath, "venista", "app"))
-        if (candidate.isDirectory) { sourceFolder = candidate; break }
+        if (candidate.isDirectory) {
+            matchedShards.add(dir to candidate)
+        }
     }
-    if (sourceFolder == null) {
-        throw java.io.FileNotFoundException("venista/app not found in any smali folder under $sourcesRoot (dirs: ${smaliDirs.map { it.name }})")
+
+    if (matchedShards.isEmpty()) {
+        throw java.io.FileNotFoundException(
+            "venista/app not found in any smali folder under $sourcesRoot (dirs: ${smaliDirs.map { it.name }})"
+        )
     }
-    Log.info("Found Instafel smali at ${sourceFolder.absolutePath}")
-    val destFolder = File(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources"))
-    FileUtils.copyDirectoryToDirectory(sourceFolder, destFolder)
-    Log.info("Smali sources successfully copied")
+
+    val destAppRoot = File(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources", "app"))
+    FileUtils.forceMkdir(destAppRoot)
+
+    val seenOrigin = mutableMapOf<String, String>()
+    var copiedFiles = 0
+    var identicalDuplicates = 0
+
+    for ((shardDir, appDir) in matchedShards) {
+        val files = appDir.walkTopDown().filter { it.isFile }.sortedBy { it.absolutePath }.toList()
+        for (srcFile in files) {
+            val relPath = srcFile.relativeTo(appDir).path.replace(File.separatorChar, '/')
+            val destFile = File(destAppRoot, relPath)
+            val prevOrigin = seenOrigin[relPath]
+            if (prevOrigin != null) {
+                val same = FileUtils.contentEquals(srcFile, destFile)
+                if (!same) {
+                    throw IllegalStateException(
+                        "Conflicting class file '$relPath' found in both $prevOrigin and ${shardDir.name}"
+                    )
+                }
+                identicalDuplicates++
+                Log.info("Skipping identical duplicate '$relPath' (${shardDir.name}, already from $prevOrigin)")
+                continue
+            }
+            destFile.parentFile?.let { FileUtils.forceMkdir(it) }
+            FileUtils.copyFile(srcFile, destFile)
+            seenOrigin[relPath] = shardDir.name
+            copiedFiles++
+        }
+        Log.info("Merged ${files.size} file(s) from ${shardDir.name}/venista/app")
+    }
+
+    Log.info("Scanned ${smaliDirs.size} smali folder(s); merged ${matchedShards.size} shard(s): ${matchedShards.map { it.first.name }}")
+    Log.info("Smali sources successfully copied: $copiedFiles unique file(s), $identicalDuplicates identical duplicate(s) skipped")
 }
 
 fun copyRawSources() {  

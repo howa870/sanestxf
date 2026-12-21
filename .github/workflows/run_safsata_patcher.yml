@@ -226,8 +226,8 @@ jobs:
               if bad is not None:
                   raise SystemExit(f"Corrupt entry in patched core JAR: {bad}")
               cz = zchk.read("instafel/patcher/core/jobs/CreateIflZip.class")
-              if b"venista" not in cz or b"smali_classes" not in cz:
-                  raise SystemExit("Patched CreateIflZip.class missing venista/smali_classes markers!")
+              if b"venista" not in cz or b"smali_classes" not in cz or b"Conflicting class file" not in cz:
+                  raise SystemExit("Patched CreateIflZip.class missing multidex merge/conflict check markers!")
           print(f"Built & verified SAFSATA-compatible core JAR: {out_jar} ({added} compiled class files)")
           PY
           rm -rf work/kotlin-compiler.zip work/kotlinc_dir work/safsata_core_classes work/upstream-core.jar
@@ -389,6 +389,7 @@ jobs:
 
           files_meta = []
           markers = []
+          smali_file_count = 0
 
           for name in ("ifl_sources.zip", "ifl_resources.zip", "ifl_data.xml"):
               p = os.path.join(out_dir, name)
@@ -402,6 +403,8 @@ jobs:
                       names = z.namelist()
                       details = f"{len(names)} entries"
                       if name == "ifl_sources.zip":
+                          smali_file_count = sum(1 for n in names if n.endswith(".smali"))
+                          details = f"{len(names)} entries ({smali_file_count} .smali files)"
                           joined = "\n".join(names)
                           for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine"):
                               markers.append({"name": m, "found": m in joined})
@@ -416,6 +419,10 @@ jobs:
                   "details": details,
               })
 
+          missing_markers = [m["name"] for m in markers if not m["found"]]
+          if missing_markers:
+              raise SystemExit(f"Required SAFSATA markers missing from ifl_sources.zip: {missing_markers}")
+
           with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as bz:
               for name in ("ifl_sources.zip", "ifl_resources.zip", "ifl_data.xml"):
                   bz.write(os.path.join(out_dir, name), arcname=name)
@@ -429,6 +436,7 @@ jobs:
               "patcherTag": os.environ.get("PATCHER_RESOLVED_TAG", ""),
               "patcherAsset": os.environ.get("PATCHER_RESOLVED_ASSET", ""),
               "sourceBuildRunId": os.environ.get("SOURCE_BUILD_RUN_ID", ""),
+              "smaliFileCount": smali_file_count,
               "files": files_meta,
               "bundleSizeBytes": os.path.getsize(bundle_path),
               "bundleSha256": sha256_file(bundle_path),
