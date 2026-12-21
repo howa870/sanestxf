@@ -318,14 +318,33 @@ object BuildProject: CLIJob {
                 }
             }
 
+            val prodFieldRegex = Regex("""^\s*\.field\s+.*\bPRODUCTION_MODE:Z\b""")
+            val prodSputRegex = Regex("""^\s*sput-boolean\s+([vp]\d+),\s*Lvenista/app/AppEnv;->PRODUCTION_MODE:Z\s*$""")
+
             for (i in fContent.indices) {
                 var line = fContent[i]
 
-                if (line.contains("PRODUCTION_MODE")) {
+                if (prodFieldRegex.containsMatchIn(line)) {
                     line = if (isProductionMode) {
                         ".field public static PRODUCTION_MODE:Z = true"
                     } else {
                         ".field public static PRODUCTION_MODE:Z = false"
+                    }
+                } else {
+                    val sputMatch = prodSputRegex.matchEntire(line)
+                    if (sputMatch != null) {
+                        val reg = sputMatch.groupValues[1]
+                        val constRegex = Regex("""^(\s*const/4\s+""" + Regex.escape(reg) + """,\s*)0x[01](\s*)$""")
+                        val targetVal = if (isProductionMode) "0x1" else "0x0"
+                        for (j in i - 1 downTo 0) {
+                            val prev = fContent[j]
+                            if (prev.isBlank()) continue
+                            val constMatch = constRegex.matchEntire(prev)
+                            if (constMatch != null) {
+                                fContent[j] = "${constMatch.groupValues[1]}$targetVal${constMatch.groupValues[2]}"
+                            }
+                            break
+                        }
                     }
                 }
 
