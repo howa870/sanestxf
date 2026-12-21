@@ -1,0 +1,157 @@
+{
+  "jobId": "918633576ccb7bcd",
+  "runner": "github-actions",
+  "sourceMode": "build_repo",
+  "patcherTag": "latest",
+  "status": "in_progress",
+  "conclusion": null,
+  "createdAt": "2026-12-21T00:49:23.786Z",
+  "updatedAt": "2026-12-21T00:49:43.791Z",
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:35Z",
+      "completedAt": "2026-12-21T00:49:37Z"
+    },
+    {
+      "name": "Check out repository",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:37Z",
+      "completedAt": "2026-12-21T00:49:38Z"
+    },
+    {
+      "name": "Validate workflow inputs",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:38Z",
+      "completedAt": "2026-12-21T00:49:38Z"
+    },
+    {
+      "name": "Set up JDK 21",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:38Z",
+      "completedAt": "2026-12-21T00:49:38Z"
+    },
+    {
+      "name": "Verify Java 21 runtime",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:38Z",
+      "completedAt": "2026-12-21T00:49:39Z"
+    },
+    {
+      "name": "Download ifl-patcher.jar from instafel/p-rel",
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-12-21T00:49:39Z",
+      "completedAt": "2026-12-21T00:49:42Z"
+    },
+    {
+      "name": "Build SAFSATA-compatible patcher-core JAR (venista.app)",
+      "status": "in_progress",
+      "conclusion": null,
+      "startedAt": "2026-12-21T00:49:42Z",
+      "completedAt": null
+    },
+    {
+      "name": "Set up Android SDK (build_repo mode)",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Set up Gradle (build_repo mode)",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Build SAFSATA APK from repository",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Fetch latest SAFSATA-Patcher-Payload artifact",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Download uploaded staging archive",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Validate input APK structure",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Run ifl-patcher.jar csrc",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Verify outputs and create bundle manifest",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Upload csrc outputs (ZIPs & manifest)",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Upload input APK artifact",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Clean up temporary staging release",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Post Set up JDK 21",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "name": "Post Check out repository",
+      "status": "queued",
+      "conclusion": null,
+      "startedAt": null,
+      "completedAt": null
+    }
+  ],
+  "files": [],
+  "markerChecks": [],
+  "verified": false,
+  "runId": 50703379154,
+  "runUrl": "https://github.com/howa870/sanestxf/actions/runs/50703379154"
+}

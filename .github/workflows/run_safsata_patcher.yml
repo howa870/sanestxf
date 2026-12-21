@@ -91,7 +91,11 @@ jobs:
           else
             API_URL="https://api.github.com/repos/instafel/p-rel/releases/tags/${PATCHER_TAG}"
           fi
-          BODY="$(curl -fsSL -H "Accept: application/vnd.github+json" "$API_URL")"
+          BODY="$(curl -fsSL --retry 3 --retry-delay 2 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "User-Agent: SAFSATA-CI" \
+            "$API_URL")"
           DOWNLOAD_INFO="$(python3 - <<'PY' "$BODY"
           import json, sys
           data = json.loads(sys.argv[1])
@@ -110,7 +114,7 @@ jobs:
           P_NAME="$(echo "$DOWNLOAD_INFO" | sed -n '2p')"
           P_URL="$(echo "$DOWNLOAD_INFO" | sed -n '3p')"
           echo "Downloading ${P_NAME} (${P_TAG})..."
-          curl -fSL -o work/ifl-patcher.jar "$P_URL"
+          curl -fSL --retry 3 --retry-delay 2 -o work/ifl-patcher.jar "$P_URL"
           python3 - <<'PY' work/ifl-patcher.jar
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1], "r") as z:
@@ -148,12 +152,19 @@ jobs:
           CLI_COMMIT="$(echo "$META" | sed -n '2p')"
           echo "Detected ifl-patcher CLI v${CLI_VERSION} (commit ${CLI_COMMIT})"
 
-          # Fetch upstream patcher-core matching CLI_VERSION
+          # Fetch upstream patcher-core matching CLI_VERSION (authenticated to avoid shared runner 403 rate limits)
           CORE_INFO="$(python3 - <<'PY' "$CLI_VERSION"
-          import json, sys, urllib.request
+          import json, os, sys, urllib.request
           cli_ver = sys.argv[1]
           url = "https://api.github.com/repos/instafel/pc-rel/releases?per_page=30"
-          req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "SAFSATA-CI"})
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "SAFSATA-CI",
+          }
+          token = os.environ.get("GH_TOKEN", "").strip()
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+          req = urllib.request.Request(url, headers=headers)
           with urllib.request.urlopen(req, timeout=30) as resp:
               releases = json.loads(resp.read().decode("utf-8"))
           for rel in releases:
@@ -172,12 +183,12 @@ jobs:
           CORE_ASSET="$(echo "$CORE_INFO" | sed -n '2p')"
           CORE_URL="$(echo "$CORE_INFO" | sed -n '3p')"
           echo "Downloading matching upstream core ${CORE_ASSET} (${CORE_TAG})..."
-          curl -fSL -o work/upstream-core.jar "$CORE_URL"
+          curl -fSL --retry 3 --retry-delay 2 -o work/upstream-core.jar "$CORE_URL"
 
           # Compile SAFSATA's CreateIflZip.kt (scans smali/ & smali_classesN/ for venista/app)
           # using Kotlin 2.3.20 (matches metadata version 2.3.0 in ifl-patcher v4.7.0 & core JAR).
           echo "Downloading Kotlin compiler 2.3.20..."
-          curl -fSL -o work/kotlin-compiler.zip "https://github.com/JetBrains/kotlin/releases/download/v2.3.20/kotlin-compiler-2.3.20.zip"
+          curl -fSL --retry 3 --retry-delay 2 -o work/kotlin-compiler.zip "https://github.com/JetBrains/kotlin/releases/download/v2.3.20/kotlin-compiler-2.3.20.zip"
           unzip -q work/kotlin-compiler.zip -d work/kotlinc_dir
 
           SRC_FILE="safsata_csrc_work/patcher_tools/patcher-core/src/main/kotlin/instafel/patcher/core/jobs/CreateIflZip.kt"
