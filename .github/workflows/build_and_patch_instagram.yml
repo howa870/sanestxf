@@ -1,0 +1,305 @@
+name: Build Patcher & Patch Instagram (ARM64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "prepare_only (build JARs & assemble instagram.apk) or full_patch (run end-to-end patch)"
+        required: true
+        default: "prepare_only"
+        type: choice
+        options:
+          - prepare_only
+          - full_patch
+      patches:
+        description: "Space-separated patch shortnames (used only when mode=full_patch)"
+        required: false
+        default: "instafel change_home_long_click"
+        type: string
+      cache_key:
+        description: "Cache key suffix for assembled instagram.apk"
+        required: false
+        default: "arm64-v1"
+        type: string
+      devvv_ref:
+        description: "Git ref (branch/tag/SHA) in howa870/devvv for reading ARM64 base parts"
+        required: false
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+run-name: "SAFSATA Instagram ARM64 [${{ inputs.mode }}] #${{ github.run_number }}"
+
+jobs:
+  build-and-patch:
+    name: Assemble Instagram ARM64 & Build Patcher
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RUN_MODE: ${{ inputs.mode }}
+      PATCHES: ${{ inputs.patches }}
+      CACHE_KEY: ${{ inputs.cache_key }}
+      DEVVV_REF: ${{ inputs.devvv_ref }}
+      DEVVV_REPO: "howa870/devvv"
+      APKEDITOR_URL: "https://github.com/REAndroid/APKEditor/releases/download/V1.4.5/APKEditor-1.4.5.jar"
+      # Optional: leave unset while howa870/devvv is public.
+      # If devvv is switched to private later, add a read-only secret named DEVVV_READ_TOKEN.
+      DEVVV_READ_TOKEN: ${{ secrets.DEVVV_READ_TOKEN }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate workflow inputs
+        run: |
+          set -euo pipefail
+          if [[ ! "$CACHE_KEY" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid cache_key format."
+            exit 1
+          fi
+          if [[ ! "$DEVVV_REF" =~ ^[A-Za-z0-9._/-]+$ || "$DEVVV_REF" == *".."* ]]; then
+            echo "Invalid devvv_ref format."
+            exit 1
+          fi
+          if [[ "$RUN_MODE" == "full_patch" ]]; then
+            if [[ -z "${PATCHES// /}" || ! "$PATCHES" =~ ^[A-Za-z0-9_\ ]+$ ]]; then
+              echo "Invalid patches input (use space-separated shortnames only)."
+              exit 1
+            fi
+          fi
+          mkdir -p work/dl work/splits work/out
+          echo "Validated inputs: mode=$RUN_MODE cache_key=$CACHE_KEY devvv_ref=$DEVVV_REF"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify Java runtime
+        run: |
+          set -euo pipefail
+          java -version
+          JAVA_MAJOR="$(java -version 2>&1 | head -n 1 | sed -E 's/.*version "([0-9]+).*/\1/')"
+          test "$JAVA_MAJOR" -ge 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore cached Instagram ARM64 APK
+        id: ig-cache
+        uses: actions/cache@v4
+        with:
+          path: work/instagram.apk
+          key: instagram-apk-${{ inputs.cache_key }}
+
+      - name: Download ARM64 parts from devvv & assemble instagram.apk
+        if: steps.ig-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          BASE_URL="https://raw.githubusercontent.com/${DEVVV_REPO}/${DEVVV_REF}/ig_base_parts_arm64"
+
+          CURL_AUTH=()
+          if [[ -n "$DEVVV_READ_TOKEN" ]]; then
+            CURL_AUTH=(-H "Authorization: Bearer ${DEVVV_READ_TOKEN}")
+          fi
+
+          for f in part_00 part_01 sha256.txt; do
+            echo "Downloading ig_base_parts_arm64/${f} from ${DEVVV_REPO} (${DEVVV_REF})..."
+            curl -fSL --retry 3 --retry-delay 2 \
+              "${CURL_AUTH[@]}" \
+              -H "User-Agent: SAFSATA-CI" \
+              -o "work/dl/${f}" \
+              "${BASE_URL}/${f}"
+          done
+
+          echo "Concatenating parts in strict numeric order..."
+          cat work/dl/part_00 work/dl/part_01 > work/dl/input.bin
+
+          EXPECTED_SHA="$(tr -d '[:space:]' < work/dl/sha256.txt)"
+          if [[ ! "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "Invalid SHA-256 format in sha256.txt"
+            exit 1
+          fi
+          echo "${EXPECTED_SHA}  work/dl/input.bin" | sha256sum -c -
+
+          echo "Checking input.bin format (single APK vs split bundle)..."
+          IS_BUNDLE="$(python3 - <<'PY' work/dl/input.bin work/splits
+          import os, shutil, sys, zipfile
+          in_bin, splits_dir = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(in_bin, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt ZIP entry in input.bin: {bad}")
+              names = z.namelist()
+              if "AndroidManifest.xml" in names:
+                  print("single_apk")
+                  raise SystemExit(0)
+              apks = [n for n in names if n.lower().endswith(".apk") and not n.endswith("/")]
+              if not apks:
+                  raise SystemExit("input.bin has neither AndroidManifest.xml nor split .apk files.")
+              os.makedirs(splits_dir, exist_ok=True)
+              for entry in sorted(apks):
+                  base = os.path.basename(entry)
+                  if not base or base in (".", ".."):
+                      raise SystemExit(f"Unsafe split entry name: {entry}")
+                  out_path = os.path.join(splits_dir, base)
+                  with z.open(entry, "r") as src, open(out_path, "wb") as dst:
+                      shutil.copyfileobj(src, dst)
+              print(f"split_bundle:{len(apks)}")
+          PY
+          )"
+          echo "Detected input type: ${IS_BUNDLE}"
+
+          if [[ "$IS_BUNDLE" == split_bundle:* ]]; then
+            echo "Downloading APKEditor 1.4.5..."
+            curl -fSL --retry 3 --retry-delay 2 \
+              -o work/APKEditor-1.4.5.jar \
+              "$APKEDITOR_URL"
+
+            python3 - <<'PY' work/APKEditor-1.4.5.jar
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt APKEditor JAR entry: {bad}")
+              if "META-INF/MANIFEST.MF" not in z.namelist():
+                  raise SystemExit("APKEditor JAR missing META-INF/MANIFEST.MF")
+          print("APKEditor-1.4.5.jar integrity verified.")
+          PY
+
+            ls -lh work/splits
+            java -jar work/APKEditor-1.4.5.jar m -i work/splits -o work/instagram.apk
+          else
+            cp work/dl/input.bin work/instagram.apk
+          fi
+
+          rm -rf work/dl work/splits work/APKEditor-1.4.5.jar
+
+      - name: Validate assembled instagram.apk
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' work/instagram.apk work/out/prepare_report.json
+          import hashlib, json, os, sys, zipfile
+          apk_path, report_path = sys.argv[1], sys.argv[2]
+          if not os.path.isfile(apk_path) or os.path.getsize(apk_path) < 1024 * 1024:
+              raise SystemExit("instagram.apk is missing or unexpectedly small.")
+          h = hashlib.sha256()
+          with open(apk_path, "rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          with zipfile.ZipFile(apk_path, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in instagram.apk: {bad}")
+              names = set(z.namelist())
+              if "AndroidManifest.xml" not in names:
+                  raise SystemExit("instagram.apk is missing AndroidManifest.xml")
+              dex_count = sum(1 for n in names if n.endswith(".dex"))
+              if dex_count == 0:
+                  raise SystemExit("instagram.apk has no .dex files")
+              abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
+              if "arm64-v8a" not in abis:
+                  raise SystemExit(f"instagram.apk missing lib/arm64-v8a/ (found ABIs: {abis})")
+          report = {
+              "apkSizeBytes": os.path.getsize(apk_path),
+              "apkSha256": h.hexdigest(),
+              "dexCount": dex_count,
+              "abis": abis,
+              "sourceRepo": os.environ.get("DEVVV_REPO", ""),
+              "sourceRef": os.environ.get("DEVVV_REF", ""),
+              "cacheKey": os.environ.get("CACHE_KEY", ""),
+              "mode": os.environ.get("RUN_MODE", ""),
+          }
+          with open(report_path, "w", encoding="utf-8") as rf:
+              json.dump(report, rf, indent=2)
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Build patcher & patcher-core JARs
+        working-directory: safsata_csrc_work/patcher_tools
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :patcher:build-jar :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-build.log"
+          ls -lh .output/
+
+          python3 - <<'PY' .output
+          import os, sys, zipfile
+          out_dir = sys.argv[1]
+          files = os.listdir(out_dir)
+          core_jars = [f for f in files if f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
+          cli_jars = [f for f in files if f.startswith("ifl-patcher-") and not f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
+          if not core_jars or not cli_jars:
+              raise SystemExit(f"Expected both CLI and core JARs in .output/, found: {files}")
+          core_path = os.path.join(out_dir, core_jars[0])
+          with zipfile.ZipFile(core_path, "r") as z:
+              names = set(z.namelist())
+              for req in (
+                  "patches.json",
+                  "ifl_sources/ifl_sources.zip",
+                  "ifl_sources/ifl_resources.zip",
+                  "ifl_sources/ifl_data.xml",
+              ):
+                  if req not in names:
+                      raise SystemExit(f"Built core JAR missing required resource: {req}")
+          print(f"Verified built JARs: CLI={cli_jars[0]} CORE={core_jars[0]}")
+          PY
+
+      - name: Upload built Patcher JARs & preparation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-patcher-jars
+          path: |
+            safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar
+            work/out/prepare_report.json
+            work/out/gradle-build.log
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Patch Instagram APK (full_patch mode only)
+        if: inputs.mode == 'full_patch'
+        run: |
+          set -euo pipefail
+          mkdir -p work/patch
+          cp safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar work/patch/
+          cp work/instagram.apk work/patch/instagram.apk
+
+          cd work/patch
+          PATCHER_JAR="$(ls -1 ifl-patcher-*.jar | grep -v 'ifl-patcher-core' | head -n 1)"
+          echo "Using Patcher CLI: ${PATCHER_JAR}"
+
+          java -jar "$PATCHER_JAR" init instagram.apk 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-init.log"
+          if ! grep -Fq "Patcher uses debug core" "$GITHUB_WORKSPACE/work/out/patch-init.log"; then
+            echo "ERROR: Patcher did not load local SAFSATA patcher-core JAR!"
+            exit 1
+          fi
+
+          # Non-production local patching config (no tokens or secrets)
+          printf '%s\n' '{ "manifestVersion": 1, "productionMode": false, "managerToken": "", "githubPatToken": "", "serverSessionToken": "", "s3AccessKeyId": "", "s3SecretKey": "", "s3ConnectionUrl": "" }' > instagram/config.json
+
+          # shellcheck disable=SC2086
+          java -jar "$PATCHER_JAR" run instagram $PATCHES 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-run.log"
+          java -jar "$PATCHER_JAR" build instagram 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-build.log"
+          ls -lh instagram/build/
+
+          for apk in instagram/build/*.apk; do
+            test -s "$apk"
+            sha256sum "$apk"
+          done
+
+      - name: Upload patched Instagram APK & logs (full_patch mode only)
+        if: inputs.mode == 'full_patch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-patched-instagram-arm64
+          path: |
+            work/patch/instagram/build/*.apk
+            work/patch/instagram/build/build_info.json
+            work/out/patch-init.log
+            work/out/patch-run.log
+            work/out/patch-build.log
+          if-no-files-found: error
+          retention-days: 14
