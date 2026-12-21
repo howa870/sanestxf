@@ -55,6 +55,7 @@ public class AppInit {
         start("FeedHider", () -> venista.app.ui.FeedHider.start(application));
         start("UiHider", () -> venista.app.ui.UiHider.start(application));
         start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
+        start("InstagramChromeLayout", () -> venista.app.ui.InstagramChromeLayout.start(application));
         start("BadgePainter", () -> venista.app.ui.BadgePainter.start(application));
         start("ReelDownloadButton", () -> venista.app.media.ReelDownloadButton.start(application));
         start("Cleaner", () -> venista.app.ui.Cleaner.start(application));
