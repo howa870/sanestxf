@@ -256,6 +256,7 @@ jobs:
             safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar
             work/out/prepare_report.json
             work/out/gradle-build.log
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
 
