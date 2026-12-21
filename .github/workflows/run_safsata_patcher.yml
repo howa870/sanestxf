@@ -1,0 +1,359 @@
+name: Run SAFSATA Patcher (csrc)
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Opaque job identifier created by SAFSATA server"
+        required: false
+        default: ""
+        type: string
+      source_mode:
+        description: "Where the input APK comes from"
+        required: true
+        default: "latest_payload"
+        type: choice
+        options:
+          - latest_payload
+          - build_repo
+          - staging_release
+      staging_tag:
+        description: "Temporary staging release tag (only for staging_release mode)"
+        required: false
+        default: ""
+        type: string
+      patcher_tag:
+        description: "instafel/p-rel release tag (latest or vX.Y.Z)"
+        required: false
+        default: "latest"
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+run-name: "SAFSATA Patcher [${{ inputs.source_mode }}] ${{ inputs.job_id || github.run_number }}"
+
+jobs:
+  patcher-csrc:
+    name: Run ifl-patcher csrc (Java 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JOB_ID: ${{ inputs.job_id }}
+      SOURCE_MODE: ${{ inputs.source_mode }}
+      STAGING_TAG: ${{ inputs.staging_tag }}
+      PATCHER_TAG: ${{ inputs.patcher_tag }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate workflow inputs
+        run: |
+          set -euo pipefail
+          if [[ -n "$JOB_ID" && ! "$JOB_ID" =~ ^[a-f0-9]{16}$ ]]; then
+            echo "Invalid job_id format."
+            exit 1
+          fi
+          if [[ "$SOURCE_MODE" == "staging_release" ]]; then
+            if [[ ! "$STAGING_TAG" =~ ^safsata-staging-[a-f0-9]{16}$ ]]; then
+              echo "Invalid staging_tag format."
+              exit 1
+            fi
+          fi
+          if [[ "$PATCHER_TAG" != "latest" && ! "$PATCHER_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "Invalid patcher_tag format."
+            exit 1
+          fi
+          mkdir -p work/out
+          echo "Validated inputs: source_mode=$SOURCE_MODE patcher_tag=$PATCHER_TAG"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify Java 21 runtime
+        run: |
+          set -euo pipefail
+          java -version
+          JAVA_MAJOR="$(java -version 2>&1 | head -n 1 | sed -E 's/.*version "([0-9]+).*/\1/')"
+          test "$JAVA_MAJOR" -ge 21
+
+      - name: Download ifl-patcher.jar from instafel/p-rel
+        run: |
+          set -euo pipefail
+          if [[ "$PATCHER_TAG" == "latest" ]]; then
+            API_URL="https://api.github.com/repos/instafel/p-rel/releases/latest"
+          else
+            API_URL="https://api.github.com/repos/instafel/p-rel/releases/tags/${PATCHER_TAG}"
+          fi
+          BODY="$(curl -fsSL -H "Accept: application/vnd.github+json" "$API_URL")"
+          DOWNLOAD_INFO="$(python3 - <<'PY' "$BODY"
+          import json, sys
+          data = json.loads(sys.argv[1])
+          tag = data.get("tag_name", "")
+          for a in data.get("assets", []):
+              name = a.get("name", "")
+              if name.startswith("ifl-patcher-") and name.endswith("-release.jar"):
+                  print(tag)
+                  print(name)
+                  print(a["browser_download_url"])
+                  raise SystemExit(0)
+          raise SystemExit("No matching ifl-patcher-*-release.jar asset found.")
+          PY
+          )"
+          P_TAG="$(echo "$DOWNLOAD_INFO" | sed -n '1p')"
+          P_NAME="$(echo "$DOWNLOAD_INFO" | sed -n '2p')"
+          P_URL="$(echo "$DOWNLOAD_INFO" | sed -n '3p')"
+          echo "Downloading ${P_NAME} (${P_TAG})..."
+          curl -fSL -o work/ifl-patcher.jar "$P_URL"
+          python3 - <<'PY' work/ifl-patcher.jar
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt patcher JAR entry: {bad}")
+              if "META-INF/MANIFEST.MF" not in z.namelist():
+                  raise SystemExit("Missing MANIFEST.MF in patcher JAR")
+          print("Patcher JAR integrity verified.")
+          PY
+          echo "PATCHER_RESOLVED_TAG=${P_TAG}" >> "$GITHUB_ENV"
+          echo "PATCHER_RESOLVED_ASSET=${P_NAME}" >> "$GITHUB_ENV"
+
+      - name: Set up Android SDK (build_repo mode)
+        if: inputs.source_mode == 'build_repo'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle (build_repo mode)
+        if: inputs.source_mode == 'build_repo'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build SAFSATA APK from repository
+        if: inputs.source_mode == 'build_repo'
+        working-directory: SAFSATA
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:generate-app-debug
+          APK_SRC="$(ls -1 .output/ifl-app-*-debug.apk | head -n 1)"
+          cp "$APK_SRC" "$GITHUB_WORKSPACE/work/safsata_payload.apk"
+          echo "INPUT_APK_NAME=$(basename "$APK_SRC")" >> "$GITHUB_ENV"
+
+      - name: Fetch latest SAFSATA-Patcher-Payload artifact
+        if: inputs.source_mode == 'latest_payload'
+        run: |
+          set -euo pipefail
+          RUN_ID="$(gh run list \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow "build_safsata_apk.yml" \
+            --status success \
+            --limit 1 \
+            --json databaseId \
+            --jq '.[0].databaseId')"
+          if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
+            echo "No successful build_safsata_apk.yml run found."
+            exit 1
+          fi
+          mkdir -p work/artifact_dl
+          gh run download "$RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "SAFSATA-Patcher-Payload" \
+            --dir work/artifact_dl
+          APK_SRC="$(find work/artifact_dl -type f -name "*.apk" | head -n 1)"
+          if [[ -z "$APK_SRC" ]]; then
+            echo "No .apk found in SAFSATA-Patcher-Payload artifact from run $RUN_ID."
+            exit 1
+          fi
+          cp "$APK_SRC" work/safsata_payload.apk
+          echo "INPUT_APK_NAME=$(basename "$APK_SRC")" >> "$GITHUB_ENV"
+          echo "SOURCE_BUILD_RUN_ID=${RUN_ID}" >> "$GITHUB_ENV"
+
+      - name: Download uploaded staging archive
+        if: inputs.source_mode == 'staging_release'
+        run: |
+          set -euo pipefail
+          mkdir -p work/staging_dl
+          gh release download "$STAGING_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir work/staging_dl
+          python3 - <<'PY' work/staging_dl work/safsata_payload.apk
+          import os, shutil, sys, zipfile
+          dl_dir, out_apk = sys.argv[1], sys.argv[2]
+          files = [f for f in os.listdir(dl_dir) if os.path.isfile(os.path.join(dl_dir, f))]
+          if not files:
+              raise SystemExit("Staging release has no attached files.")
+          src = os.path.join(dl_dir, files[0])
+          if src.lower().endswith(".apk"):
+              shutil.copyfile(src, out_apk)
+              print(f"INPUT_APK_NAME={os.path.basename(src)}")
+          elif src.lower().endswith(".zip"):
+              with zipfile.ZipFile(src, "r") as z:
+                  bad = z.testzip()
+                  if bad is not None:
+                      raise SystemExit(f"Corrupt ZIP entry: {bad}")
+                  apks = [n for n in z.namelist() if n.lower().endswith(".apk") and not n.endswith("/")]
+                  if not apks:
+                      raise SystemExit("No .apk found inside staging ZIP.")
+                  apks.sort(key=lambda n: (0 if "ifl-app" in os.path.basename(n).lower() else 1, len(n)))
+                  chosen = apks[0]
+                  norm = os.path.normpath(chosen)
+                  if norm.startswith("..") or os.path.isabs(norm):
+                      raise SystemExit(f"Unsafe path in ZIP: {chosen}")
+                  with z.open(chosen, "r") as s, open(out_apk, "wb") as d:
+                      shutil.copyfileobj(s, d)
+                  print(f"INPUT_APK_NAME={os.path.basename(chosen)}")
+          else:
+              raise SystemExit(f"Unsupported staging file type: {files[0]}")
+          PY
+          APK_LABEL="$(ls -1 work/staging_dl | head -n 1)"
+          echo "INPUT_APK_NAME=${APK_LABEL}" >> "$GITHUB_ENV"
+
+      - name: Validate input APK structure
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' work/safsata_payload.apk
+          import os, sys, zipfile
+          apk = sys.argv[1]
+          if os.path.getsize(apk) < 1024:
+              raise SystemExit("Input APK is empty or too small.")
+          with zipfile.ZipFile(apk, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt APK entry: {bad}")
+              names = set(z.namelist())
+              if "AndroidManifest.xml" not in names:
+                  raise SystemExit("APK missing AndroidManifest.xml")
+              if not any(n.endswith(".dex") for n in names):
+                  raise SystemExit("APK contains no .dex files")
+          print(f"Validated APK: {apk} ({os.path.getsize(apk)} bytes)")
+          PY
+
+      - name: Run ifl-patcher.jar csrc
+        working-directory: work
+        run: |
+          set -euo pipefail
+          java -jar ./ifl-patcher.jar csrc safsata_payload.apk 2>&1 | tee out/patcher.log
+          # CreateIflSourceZip runs on a background thread; wait briefly for files if needed
+          for i in $(seq 1 30); do
+            if [[ -f safsata_payload_temp/ifl_sources.zip && -f safsata_payload_temp/ifl_resources.zip && -f safsata_payload_temp/ifl_data.xml ]]; then
+              break
+            fi
+            sleep 1
+          done
+          for f in ifl_sources.zip ifl_resources.zip ifl_data.xml; do
+            if [[ ! -s "safsata_payload_temp/$f" ]]; then
+              echo "Missing or empty expected output: $f"
+              exit 1
+            fi
+            cp "safsata_payload_temp/$f" "out/$f"
+          done
+
+      - name: Verify outputs and create bundle manifest
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile, xml.etree.ElementTree as ET
+
+          out_dir = "work/out"
+          apk_path = "work/safsata_payload.apk"
+          bundle_path = os.path.join(out_dir, "safsata_csrc_bundle.zip")
+
+          def sha256_file(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          files_meta = []
+          markers = []
+
+          for name in ("ifl_sources.zip", "ifl_resources.zip", "ifl_data.xml"):
+              p = os.path.join(out_dir, name)
+              if not os.path.isfile(p) or os.path.getsize(p) <= 0:
+                  raise SystemExit(f"Missing or empty output file: {name}")
+              if name.endswith(".zip"):
+                  with zipfile.ZipFile(p, "r") as z:
+                      bad = z.testzip()
+                      if bad is not None:
+                          raise SystemExit(f"Corrupt entry in {name}: {bad}")
+                      names = z.namelist()
+                      details = f"{len(names)} entries"
+                      if name == "ifl_sources.zip":
+                          joined = "\n".join(names)
+                          for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine"):
+                              markers.append({"name": m, "found": m in joined})
+              else:
+                  root = ET.parse(p).getroot()
+                  details = f"Valid XML (<{root.tag}>, {len(list(root))} children)"
+              files_meta.append({
+                  "name": name,
+                  "sizeBytes": os.path.getsize(p),
+                  "sha256": sha256_file(p),
+                  "valid": True,
+                  "details": details,
+              })
+
+          with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as bz:
+              for name in ("ifl_sources.zip", "ifl_resources.zip", "ifl_data.xml"):
+                  bz.write(os.path.join(out_dir, name), arcname=name)
+
+          manifest = {
+              "jobId": os.environ.get("JOB_ID", ""),
+              "sourceMode": os.environ.get("SOURCE_MODE", ""),
+              "apkName": os.environ.get("INPUT_APK_NAME", "safsata_payload.apk"),
+              "apkSizeBytes": os.path.getsize(apk_path),
+              "apkSha256": sha256_file(apk_path),
+              "patcherTag": os.environ.get("PATCHER_RESOLVED_TAG", ""),
+              "patcherAsset": os.environ.get("PATCHER_RESOLVED_ASSET", ""),
+              "sourceBuildRunId": os.environ.get("SOURCE_BUILD_RUN_ID", ""),
+              "files": files_meta,
+              "bundleSizeBytes": os.path.getsize(bundle_path),
+              "bundleSha256": sha256_file(bundle_path),
+              "markerChecks": markers,
+          }
+
+          with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as mf:
+              json.dump(manifest, mf, indent=2)
+
+          print("Verified all outputs:")
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Upload csrc outputs (ZIPs & manifest)
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-csrc-outputs
+          path: |
+            work/out/ifl_sources.zip
+            work/out/ifl_resources.zip
+            work/out/ifl_data.xml
+            work/out/safsata_csrc_bundle.zip
+            work/out/manifest.json
+            work/out/patcher.log
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload input APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-payload-apk
+          path: work/safsata_payload.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean up temporary staging release
+        if: always() && inputs.source_mode == 'staging_release' && inputs.staging_tag != ''
+        run: |
+          set -euo pipefail
+          if [[ ! "$STAGING_TAG" =~ ^safsata-staging-[a-f0-9]{16}$ ]]; then
+            echo "Skipping cleanup: invalid tag format."
+            exit 0
+          fi
+          gh release delete "$STAGING_TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
