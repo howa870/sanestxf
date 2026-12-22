@@ -83,7 +83,7 @@ public final class FontManager {
                 @Override public void onActivityResumed(Activity a) { attach(a); }
                 @Override public void onActivityDestroyed(Activity a) { detach(a); }
                 @Override public void onActivityCreated(Activity a, Bundle b) { }
-                @Override public void onActivityStarted(Activity a) { }
+                @Override public void onActivityStarted(Activity a) { attach(a); }
                 @Override public void onActivityPaused(Activity a) { }
                 @Override public void onActivityStopped(Activity a) { }
                 @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
@@ -289,6 +289,7 @@ public final class FontManager {
         if (dest.exists()) dest.delete();
         if (!tmp.renameTo(dest)) { tmp.delete(); return Result.ERROR; }
         prefs().edit().putString(emoji ? KEY_EMOJI : KEY_TEXT, dest.getAbsolutePath()).apply();
+        if (emoji) emojiReplacedCache = null;
         broken = false;
         rebuild();
         return Result.OK;
@@ -313,6 +314,7 @@ public final class FontManager {
             return Result.ERROR;
         }
         prefs().edit().putString(emoji ? KEY_EMOJI : KEY_TEXT, dest.getAbsolutePath()).apply();
+        if (emoji) emojiReplacedCache = null;
         broken = false;
         rebuild();
         return Result.OK;
@@ -327,6 +329,8 @@ public final class FontManager {
         if (files != null) for (File f : files) f.delete();
         textFile = null;
         emojiFile = null;
+        emojiReplacedCache = null;
+        broken = false;
         // Views keep our typeface until Instagram sets its own again: hand them a default first.
         final Activity[] open = listeners.keySet().toArray(new Activity[0]);
         onMain(new Runnable() {
@@ -408,7 +412,10 @@ public final class FontManager {
             selfTest(base);
             return base;
         } catch (Throwable t) {
-            fail();
+            Diag.fail("font.base", t);
+            if (Build.VERSION.SDK_INT >= 29) {
+                fail();
+            }
             return base = null;
         }
     }
@@ -530,8 +537,10 @@ public final class FontManager {
 
     private static void attach(final Activity activity) {
         try {
-            if (broken || app == null) return;
+            if (broken || app == null || activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            if (activity.getWindow() == null) return;
             View root = activity.getWindow().getDecorView();
+            if (root == null) return;
             ViewTreeObserver.OnGlobalLayoutListener old = listeners.remove(activity);
             if (old != null && root.getViewTreeObserver().isAlive()) {
                 root.getViewTreeObserver().removeOnGlobalLayoutListener(old);
@@ -546,30 +555,41 @@ public final class FontManager {
             root.getViewTreeObserver().addOnGlobalLayoutListener(l);
             if (textFile != null || emojiFile != null) guardedWalk(root);
         } catch (Throwable t) {
-            fail();
+            Diag.fail("font.attach", t);
         }
     }
 
     private static void detach(Activity activity) {
         try {
             ViewTreeObserver.OnGlobalLayoutListener l = listeners.remove(activity);
-            if (l != null) {
+            if (l != null && activity != null && activity.getWindow() != null) {
                 View root = activity.getWindow().getDecorView();
-                if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnGlobalLayoutListener(l);
+                if (root != null && root.getViewTreeObserver().isAlive()) {
+                    root.getViewTreeObserver().removeOnGlobalLayoutListener(l);
+                }
             }
         } catch (Throwable ignored) { }
     }
 
     private static void guardedWalk(View root) {
+        if (root == null) return;
         try {
             walk(root);
         } catch (Throwable t) {
-            fail();
+            // Do not permanently disable user fonts or wipe prefs on a single transient view error.
+            Diag.fail("font.walk", t);
         }
     }
 
     private static void walk(View v) {
-        if (v instanceof TextView) apply((TextView) v);
+        if (v == null) return;
+        if (v instanceof TextView) {
+            try {
+                apply((TextView) v);
+            } catch (Throwable t) {
+                Diag.fail("font.apply_tv", t);
+            }
+        }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0, n = g.getChildCount(); i < n; i++) walk(g.getChildAt(i));
@@ -577,6 +597,7 @@ public final class FontManager {
     }
 
     private static void apply(TextView tv) {
+        if (tv == null) return;
         Typeface current = tv.getTypeface();
         if (current != null && isMine(current)) return;
         CharSequence text = tv.getText();

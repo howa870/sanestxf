@@ -238,10 +238,11 @@ public final class ChatLayer {
     private long lastNoComposerLog;
 
     private void update() {
+        // Always check for the chat info page's theme_section so the background/lock rows appear
+        // even when message_composer_bar is hidden on the info screen.
+        addBackgroundRow();
+
         // Fast path first: almost every tick happens OUTSIDE a DM thread (feed, reels, search…).
-        // Bail cheaply there — no background row, and no view-tree walk. The expensive
-        // composerCandidates() scan was running every 500ms on every screen just to feed a
-        // diagnostic log; it now runs only in deep-trace mode, and at most once every few seconds.
         View composer = byName("message_composer_bar");
         if (composer == null || byName("bottom_sheet_container_view") != null || byName("reel_viewer_root") != null
                 || byName("message_actions_container") != null) {
@@ -256,7 +257,6 @@ public final class ChatLayer {
             return;
         }
         // in a chat from here on
-        addBackgroundRow();
         int[] at = new int[2];
         composer.getLocationOnScreen(at);
         if (venista.app.trace.Trace.deepFast())
@@ -344,8 +344,66 @@ public final class ChatLayer {
 
     // ---- background -------------------------------------------------------------------------------
 
+    private static final String BG_PREFS = "ifl_chat_bg";
+    private static final int DEFAULT_DIM_PERCENT = 20;
+
+    private static String stableChatKey(String chat) {
+        String norm = (chat == null ? "" : chat.trim().toLowerCase(java.util.Locale.ROOT));
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] h = md.digest(norm.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(24);
+            for (int i = 0; i < 12; i++) {
+                sb.append(Character.forDigit((h[i] >> 4) & 0xF, 16))
+                        .append(Character.forDigit(h[i] & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return Integer.toHexString(norm.hashCode());
+        }
+    }
+
     public static File backgroundFile(Context c, String chat) {
-        return new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString(chat.hashCode()) + ".jpg");
+        File stable = new File(c.getFilesDir(), "ifl_bg_" + stableChatKey(chat) + ".jpg");
+        if (stable.isFile()) return stable;
+        // Preserve any wallpaper saved by older builds using hashCode()
+        File legacy = new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString((chat == null ? "" : chat).hashCode()) + ".jpg");
+        if (legacy.isFile()) return legacy;
+        return stable;
+    }
+
+    public static boolean hasBackground(Context c, String chat) {
+        return backgroundFile(c, chat).isFile();
+    }
+
+    public static void clearBackground(Context c, String chat) {
+        File f = backgroundFile(c, chat);
+        if (f.isFile()) f.delete();
+        String norm = (chat == null ? "" : chat);
+        File legacy = new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString(norm.hashCode()) + ".jpg");
+        if (legacy.isFile()) legacy.delete();
+        try {
+            c.getSharedPreferences(BG_PREFS, Context.MODE_PRIVATE)
+                    .edit().remove("dim_" + stableChatKey(chat)).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    public static int backgroundDim(Context c, String chat) {
+        try {
+            int p = c.getSharedPreferences(BG_PREFS, Context.MODE_PRIVATE)
+                    .getInt("dim_" + stableChatKey(chat), DEFAULT_DIM_PERCENT);
+            return Math.max(0, Math.min(75, p));
+        } catch (Throwable ignored) {
+            return DEFAULT_DIM_PERCENT;
+        }
+    }
+
+    public static void setBackgroundDim(Context c, String chat, int percent) {
+        int clamped = Math.max(0, Math.min(75, percent));
+        try {
+            c.getSharedPreferences(BG_PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt("dim_" + stableChatKey(chat), clamped).apply();
+        } catch (Throwable ignored) { }
     }
 
     /** Puts a "chat background" row under the theme row of the chat's info page. */
@@ -421,9 +479,18 @@ public final class ChatLayer {
         new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(Txt.s(chosen.isEmpty() ? Txt.s(R.string.ifl_chatbg_title) : chosen))
                 .setItems(items, (d, which) -> {
-                    if (chosen.isEmpty()) Toast.makeText(activity, Txt.s(R.string.ifl_voice_not_ready), Toast.LENGTH_LONG).show();
-                    else if (which == 1) backgroundFile(activity, chosen).delete();
-                    else activity.startActivity(new Intent(activity, ifl_a_chat_bg.class).putExtra("chat", chosen));
+                    if (chosen.isEmpty()) {
+                        Toast.makeText(activity, Txt.s(R.string.ifl_voice_not_ready), Toast.LENGTH_LONG).show();
+                    } else if (which == 1) {
+                        clearBackground(activity, chosen);
+                        painted.clear();
+                        View back = byName("thread_background_view");
+                        if (back == null) back = byName("message_list_refresh_container");
+                        if (back != null) paint(back);
+                        Toast.makeText(activity, Txt.s(R.string.ifl_chatbg_remove), Toast.LENGTH_SHORT).show();
+                    } else {
+                        activity.startActivity(new Intent(activity, ifl_a_chat_bg.class).putExtra("chat", chosen));
+                    }
                 })
                 .show();
     }
@@ -435,7 +502,8 @@ public final class ChatLayer {
      */
     private void paint(View target) {
         File f = backgroundFile(activity, chat);
-        String stamp = f.isFile() ? f.getName() + f.lastModified() : "";
+        int dimPct = backgroundDim(activity, chat);
+        String stamp = f.isFile() ? f.getName() + ":" + f.lastModified() + ":" + dimPct : "";
         boolean image = target instanceof ImageView;
         Object[] now = painted.get(target);
         if (now == null) {
@@ -449,7 +517,8 @@ public final class ChatLayer {
         if (replaced) now[1] = shown; // Instagram changed its own picture: that is the new original
         now[0] = stamp;
         Bitmap b = stamp.isEmpty() ? null : BitmapFactory.decodeFile(f.getAbsolutePath());
-        Drawable mine = b == null ? null : new Cover(b);
+        int dimAlpha = Math.round(dimPct * 255f / 100f);
+        Drawable mine = b == null ? null : new Cover(b, android.graphics.Color.argb(dimAlpha, 0, 0, 0));
         now[2] = mine;
         if (image) {
             ImageView iv = (ImageView) target;
@@ -458,21 +527,24 @@ public final class ChatLayer {
         } else {
             target.setBackground(mine == null ? (Drawable) now[1] : mine);
         }
-        Diag.note("chatbg.paint", "applied=" + (b != null) + " on=" + (image ? "thread_background_view" : "list")
+        Diag.note("chatbg.paint", "applied=" + (b != null) + " dim=" + dimPct + "% on=" + (image ? "thread_background_view" : "list")
                 + " file=" + (stamp.isEmpty() ? 0 : f.length()));
     }
 
     /** Fills the area, cropping instead of stretching, dimmed so messages stay readable. */
     private static final class Cover extends Drawable {
         private final Bitmap bitmap;
+        private final int dimColor;
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
-        Cover(Bitmap b) {
+        Cover(Bitmap b, int dimColor) {
             bitmap = b;
+            this.dimColor = dimColor;
         }
 
         @Override public void draw(Canvas canvas) {
             Rect r = getBounds();
+            if (bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0 || r.width() <= 0 || r.height() <= 0) return;
             float scale = Math.max(r.width() / (float) bitmap.getWidth(), r.height() / (float) bitmap.getHeight());
             Matrix m = new Matrix();
             m.setScale(scale, scale);
@@ -480,7 +552,7 @@ public final class ChatLayer {
             canvas.save();
             canvas.clipRect(r);
             canvas.drawBitmap(bitmap, m, paint);
-            canvas.drawColor(0x33000000);
+            if (dimColor != 0) canvas.drawColor(dimColor);
             canvas.restore();
         }
 

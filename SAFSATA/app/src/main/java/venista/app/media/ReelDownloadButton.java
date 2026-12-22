@@ -45,7 +45,23 @@ public final class ReelDownloadButton {
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a.getWindow() == null || a.getWindow().getDecorView() == null) return;
+                    ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+                    Object tag = decor.getTag(0x7f0f1f06);
+                    if (tag instanceof Watcher) {
+                        Watcher w = (Watcher) tag;
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(w);
+                        if (w.button != null && w.button.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) w.button.getParent()).removeView(w.button);
+                        }
+                        w.button = null;
+                        decor.setTag(0x7f0f1f06, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -65,33 +81,50 @@ public final class ReelDownloadButton {
 
         @Override public boolean onPreDraw() {
             try {
-                if (ufi == 0 || like == 0) return true;
+                if (a.isFinishing() || a.isDestroyed()) return true;
+                if (ufi == 0 || like == 0 || a.getWindow() == null) return true;
                 ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+                if (decor == null || decor.getWidth() <= 0) return true;
                 View target = visibleLike(decor);
-                if (target == null) { hide(); return true; }
-                if (!shownOnce) { shownOnce = true; Trace.step("reel.button", "shown above the like button"); }
+                if (target == null || target.getWidth() <= 0) { hide(); return true; }
+                if (!shownOnce) { shownOnce = true; Trace.step("reel.button", "shown next to reel action column"); }
                 target.getLocationOnScreen(at);
                 decor.getLocationOnScreen(origin);
-                // match the like button's footprint so it reads as part of the same stack and is
-                // as easy to hit as Instagram's own buttons
-                int size = Math.round(target.getWidth() * 0.9f);
+                float density = a.getResources().getDisplayMetrics().density;
+                int size = Math.max(Math.round(36 * density), Math.round(target.getWidth() * 0.92f));
                 if (button == null || button.getParent() == null) {
                     button = new ImageView(a);
                     button.setImageDrawable(new Icon());
-                    button.setLayerType(View.LAYER_TYPE_SOFTWARE, null); // for the icon's shadow
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                    bg.setColor(0x66000000);
+                    button.setBackground(bg);
+                    int pad = Math.round(5 * density);
+                    button.setPadding(pad, pad, pad, pad);
                     button.setContentDescription(venista.app.ui.Txt.s(venista.app.R.string.ifl_reel_save));
                     button.setOnClickListener(v -> {
-                        Trace.event("ACT", "SAFSATA button: reel download (Arabic side)");
+                        Trace.event("ACT", "SAFSATA button: reel download");
                         MediaGrab.chooseVideo(a, "CLIPS");
                     });
                     decor.addView(button, new FrameLayout.LayoutParams(size, size));
                 }
                 ViewGroup.LayoutParams lp = button.getLayoutParams();
-                if (lp.width != size) { lp.width = size; lp.height = size; button.setLayoutParams(lp); }
-                // place it on the Arabic (right) side of the screen, level with the like button
-                float margin = 8 * a.getResources().getDisplayMetrics().density;
-                button.setTranslationX(decor.getWidth() - size - margin);
-                button.setTranslationY(at[1] - origin[1]);
+                if (lp.width != size || lp.height != size) { lp.width = size; lp.height = size; button.setLayoutParams(lp); }
+
+                float margin = 10 * density;
+                float targetCenterX = (at[0] - origin[0]) + target.getWidth() / 2f;
+                float targetTopY = at[1] - origin[1];
+                // Place directly above the action column (matching side) if space allows, otherwise opposite side
+                boolean likeOnRight = targetCenterX > decor.getWidth() / 2f;
+                float tx = likeOnRight ? (at[0] - origin[0] + (target.getWidth() - size) / 2f) : margin;
+                float ty = targetTopY - size - margin;
+                if (ty < 72 * density) {
+                    tx = likeOnRight ? margin : (decor.getWidth() - size - margin);
+                    ty = Math.max(72 * density, targetTopY);
+                }
+                button.setTranslationX(Math.max(0f, Math.min(decor.getWidth() - size, tx)));
+                button.setTranslationY(Math.max(0f, Math.min(decor.getHeight() - size, ty)));
+
                 // follow the column's own fading (e.g. while the caption is open)
                 View column = (View) target.getParent();
                 if (column != null && column.getParent() instanceof View) column = (View) column.getParent();

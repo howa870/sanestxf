@@ -14,7 +14,7 @@ on:
       patches:
         description: "Space-separated patch shortnames (used only when mode=full_patch)"
         required: false
-        default: "instafel change_home_long_click clone"
+        default: "instafel change_home_long_click custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture clone"
         type: string
       cache_key:
         description: "Cache key suffix for assembled instagram.apk"
@@ -450,6 +450,12 @@ jobs:
           # Non-production local patching config (no tokens or secrets)
           printf '%s\n' '{ "manifestVersion": 1, "productionMode": false, "managerToken": "", "githubPatToken": "", "serverSessionToken": "", "s3AccessKeyId": "", "s3SecretKey": "", "s3ConnectionUrl": "" }' > instagram/config.json
 
+          # Optional local emoji font file (no external download or server).
+          if [[ -f "$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf" ]]; then
+            export IFL_EMOJI_FONT="$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf"
+            echo "Using local emoji font: $IFL_EMOJI_FONT"
+          fi
+
           # shellcheck disable=SC2086
           java -jar "$PATCHER_JAR" run instagram $PATCHES 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-run.log"
           java -jar "$PATCHER_JAR" build instagram 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-build.log"
@@ -620,7 +626,7 @@ jobs:
               if not (has_v1_sig or has_v2_sig):
                   raise SystemExit(f"{label} APK appears unsigned (no v1 META-INF signature and no APK Sig Block).")
               if apksigner_bin:
-                  subprocess.run([apksigner_bin, "verify", "--verbose", apk_path], check=True)
+                  subprocess.run([apksigner_bin, "verify", "--verbose", "--print-certs", apk_path], check=True)
               print(
                   f"VERIFIED [{label}]: file={info['fileName']} pkg={pkg} size={os.path.getsize(apk_path)} "
                   f"dex={dex_count} abis={abis} v1_sig={has_v1_sig} v2_sig={has_v2_sig} "
@@ -640,6 +646,17 @@ jobs:
             work/out/patch-run.log
             work/out/patch-build.log
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload clone.apk only (smaller download for Android phone)
+        if: inputs.mode == 'full_patch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-clone-apk
+          path: |
+            work/patch/instagram/build/clone.apk
+            work/patch/instagram/build/build_info.json
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Upload refreshed ifl_sources.zip & csrc logs

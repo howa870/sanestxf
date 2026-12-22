@@ -42,7 +42,20 @@ public final class EmojiImages {
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a.getWindow() == null || a.getWindow().getDecorView() == null) return;
+                    View decor = a.getWindow().getDecorView();
+                    Object tag = decor.getTag(0x7f0f1f03);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f03, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -88,12 +101,19 @@ public final class EmojiImages {
 
         @Override public boolean onPreDraw() {
             try {
+                if (a.isFinishing() || a.isDestroyed()) return true;
                 if (!FontManager.hasEmoji()) return true;
+                if (a.getWindow() == null) return true;
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return true;
                 View r = row == 0 ? null : decor.findViewById(row);
                 if (r != null && r.isShown()) walk(r, true, 0);
-                // reaction pills under messages live in the chat screen only
-                if (image != 0 && a.getClass().getName().endsWith("ModalActivity")) walk(decor, false, 0);
+                // reaction pills under messages live in chat/modal screens
+                if (image != 0 && (a.getClass().getName().endsWith("ModalActivity")
+                        || a.getClass().getName().contains("Direct")
+                        || decor.findViewById(image) != null)) {
+                    walk(decor, false, 0);
+                }
                 // everywhere else (comment emoji bar, story quick reactions, pickers): any picture
                 // whose label is just an emoji is redrawn too, read a few times a second
                 long now = android.os.SystemClock.uptimeMillis();

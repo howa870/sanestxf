@@ -10,21 +10,31 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Registry of Instagram UI themes controlled from SAFSATA's Themes Store.
+ * Registry of built-in local Instagram UI themes controlled from SAFSATA's Themes settings.
  *
- * IMPORTANT: These themes are applied ONLY to Instagram's own Activities via
- * {@link InstagramThemeEngine} at runtime (never to SAFSATA's settings UI).
- * Stored inside the existing "ifl_look" SharedPreferences under "ig_theme_id"
- * so the existing Instagram night-mode preference ("theme") and all
- * PreferenceKeys remain untouched.
+ * No store, server, or remote downloads are used. All presets and custom colors are stored
+ * locally inside the existing "ifl_look" SharedPreferences and applied ONLY to Instagram's
+ * own Activities via {@link InstagramThemeEngine} at runtime (never to SAFSATA's UI).
  */
 public final class SafsataThemes {
     public static final String PREFS = "ifl_look";
     public static final String KEY_THEME_ID = "ig_theme_id";
     public static final String DEFAULT_ID = "default";
+    public static final String CUSTOM_ID = "custom";
+
+    public static final String KEY_CUSTOM_BG = "custom_bg";
+    public static final String KEY_CUSTOM_CARD = "custom_card";
+    public static final String KEY_CUSTOM_ACCENT = "custom_accent";
+    public static final String KEY_CUSTOM_TEXT = "custom_text";
+
+    public static final int DEFAULT_CUSTOM_BG = 0xFF0A0F1E;
+    public static final int DEFAULT_CUSTOM_CARD = 0xFF141C32;
+    public static final int DEFAULT_CUSTOM_ACCENT = 0xFF38BDF8;
+    public static final int DEFAULT_CUSTOM_TEXT = 0xFFF8FAFC;
 
     public static final String CAT_ALL = "all";
     public static final String CAT_DARK = "dark";
+    public static final String CAT_LIGHT = "light";
     public static final String CAT_COLORFUL = "colorful";
     public static final String CAT_VIBRANT = "vibrant";
     public static final String CAT_MINIMAL = "minimal";
@@ -47,11 +57,21 @@ public final class SafsataThemes {
         public final int heroEnd;
         public final boolean isDefault;
         public final boolean isAmoled;
+        public final boolean isLight;
+        public final boolean isCustom;
 
         ThemeSpec(String id, String nameAr, String nameEn, String category,
                   int bg, int card, int surface, int stroke, int text, int sub,
                   int accent, int accent2, int heroStart, int heroMid, int heroEnd,
                   boolean isDefault, boolean isAmoled) {
+            this(id, nameAr, nameEn, category, bg, card, surface, stroke, text, sub,
+                    accent, accent2, heroStart, heroMid, heroEnd, isDefault, isAmoled, false);
+        }
+
+        ThemeSpec(String id, String nameAr, String nameEn, String category,
+                  int bg, int card, int surface, int stroke, int text, int sub,
+                  int accent, int accent2, int heroStart, int heroMid, int heroEnd,
+                  boolean isDefault, boolean isAmoled, boolean isCustom) {
             this.id = id;
             this.nameAr = nameAr;
             this.nameEn = nameEn;
@@ -69,6 +89,8 @@ public final class SafsataThemes {
             this.heroEnd = heroEnd;
             this.isDefault = isDefault;
             this.isAmoled = isAmoled;
+            this.isLight = luminance(bg) >= 170;
+            this.isCustom = isCustom;
         }
 
         public String name(boolean ar) {
@@ -91,7 +113,27 @@ public final class SafsataThemes {
                 0xFF000000, 0xFF121212, 0xFF262626, 0x26FFFFFF, 0xFFFFFFFF, 0xFFA8A8A8,
                 0xFF0095F6, 0xFFE1306C, 0xFF0B0B0F, 0xFF1C1C22, 0xFF26262E, true, false));
 
-        // 24 custom Instagram runtime themes
+        // 6 cohesive Light themes
+        list.add(t("pure_light", "أبيض نقي", "Pure Light", CAT_LIGHT,
+                0xFFFFFFFF, 0xFFF5F6F8, 0xFFE8EAEE, 0x1F000000, 0xFF111114, 0xFF63636E,
+                0xFF007AFF, 0xFF5856D6, 0xFFEAF2FF, 0xFFCFE0FF, 0xFF007AFF, false, false));
+        list.add(t("soft_sand", "رملي دافئ", "Soft Sand", CAT_LIGHT,
+                0xFFFAF6F0, 0xFFF1EADF, 0xFFE5DACB, 0x243D2C1A, 0xFF2A2118, 0xFF7A6856,
+                0xFFC67A3D, 0xFF9C5E2D, 0xFFF2E2CF, 0xFFE1C3A0, 0xFFC67A3D, false, false));
+        list.add(t("sky_day", "سماء صافية", "Sky Day", CAT_LIGHT,
+                0xFFF3F8FF, 0xFFE5F0FE, 0xFFD2E4FC, 0x240284C7, 0xFF0F172A, 0xFF475569,
+                0xFF0284C7, 0xFF2563EB, 0xFFDBEAFE, 0xFF93C5FD, 0xFF0284C7, false, false));
+        list.add(t("mint_breeze", "نعناع هادئ", "Mint Breeze", CAT_LIGHT,
+                0xFFF2FBF7, 0xFFE2F4EC, 0xFFCDE9DC, 0x24059669, 0xFF062C22, 0xFF47695E,
+                0xFF059669, 0xFF0D9488, 0xFFD1FAE5, 0xFF6EE7B7, 0xFF059669, false, false));
+        list.add(t("rose_day", "وردي نهاري", "Rose Day", CAT_LIGHT,
+                0xFFFFF5F7, 0xFFFCE7ED, 0xFFF7D4DE, 0x24E11D48, 0xFF2C1018, 0xFF7A4B58,
+                0xFFE11D48, 0xFFEC4899, 0xFFFFE4E6, 0xFFFDA4AF, 0xFFE11D48, false, false));
+        list.add(t("lavender_day", "لافندر فاتح", "Lavender Day", CAT_LIGHT,
+                0xFFF7F5FF, 0xFFECE8FC, 0xFFDDD6FA, 0x247C3AED, 0xFF1F1638, 0xFF5B4E7A,
+                0xFF7C3AED, 0xFF6366F1, 0xFFEDE9FE, 0xFFC4B5FD, 0xFF7C3AED, false, false));
+
+        // 24 dark / AMOLED / vibrant / minimal presets
         list.add(t("amoled", "AMOLED Black", "AMOLED Black", CAT_DARK,
                 0xFF000000, 0xFF0B0B0F, 0xFF16161C, 0x24FFFFFF, 0xFFFFFFFF, 0xFF98989F,
                 0xFF0A84FF, 0xFF5E5CE6, 0xFF0B0B14, 0xFF1B1F4A, 0xFF0A84FF, false, true));
@@ -174,7 +216,7 @@ public final class SafsataThemes {
                                int accent, int accent2, int heroStart, int heroMid, int heroEnd,
                                boolean isDefault, boolean isAmoled) {
         return new ThemeSpec(id, nameAr, nameEn, category, bg, card, surface, stroke,
-                text, sub, accent, accent2, heroStart, heroMid, heroEnd, isDefault, isAmoled);
+                text, sub, accent, accent2, heroStart, heroMid, heroEnd, isDefault, isAmoled, false);
     }
 
     public static List<ThemeSpec> all() {
@@ -182,6 +224,11 @@ public final class SafsataThemes {
     }
 
     public static ThemeSpec byId(String id) {
+        if (CUSTOM_ID.equals(id)) {
+            ThemeSpec s = cached;
+            if (s != null && s.isCustom) return s;
+            return makeCustomSpec(DEFAULT_CUSTOM_BG, DEFAULT_CUSTOM_CARD, DEFAULT_CUSTOM_ACCENT, DEFAULT_CUSTOM_TEXT);
+        }
         if (id != null) {
             for (ThemeSpec spec : ALL) {
                 if (spec.id.equals(id)) return spec;
@@ -190,12 +237,54 @@ public final class SafsataThemes {
         return ALL.get(0);
     }
 
+    public static ThemeSpec byId(Context c, String id) {
+        if (CUSTOM_ID.equals(id)) {
+            return customSpec(c);
+        }
+        return byId(id);
+    }
+
+    public static ThemeSpec customSpec(Context c) {
+        int bg = DEFAULT_CUSTOM_BG;
+        int card = DEFAULT_CUSTOM_CARD;
+        int accent = DEFAULT_CUSTOM_ACCENT;
+        int text = DEFAULT_CUSTOM_TEXT;
+        if (c != null) {
+            try {
+                SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                bg = ensureOpaque(sp.getInt(KEY_CUSTOM_BG, bg));
+                card = ensureOpaque(sp.getInt(KEY_CUSTOM_CARD, card));
+                accent = ensureOpaque(sp.getInt(KEY_CUSTOM_ACCENT, accent));
+                text = ensureOpaque(sp.getInt(KEY_CUSTOM_TEXT, text));
+            } catch (Throwable ignored) { }
+        }
+        return makeCustomSpec(bg, card, accent, text);
+    }
+
+    public static ThemeSpec makeCustomSpec(int bg, int card, int accent, int text) {
+        bg = ensureOpaque(bg);
+        card = ensureOpaque(card);
+        accent = ensureOpaque(accent);
+        text = ensureOpaque(text);
+        boolean light = luminance(bg) >= 170;
+        int surface = blend(card, light ? 0xFF000000 : 0xFFFFFFFF, light ? 0.08f : 0.12f);
+        int stroke = light ? withAlpha(0xFF000000, 0x22) : withAlpha(accent, 0x38);
+        int sub = blend(text, bg, 0.36f);
+        int accent2 = blend(accent, light ? 0xFF000000 : 0xFFFFFFFF, 0.22f);
+        int heroStart = blend(card, accent, 0.16f);
+        int heroMid = blend(card, accent, 0.34f);
+        boolean amoled = !light && luminance(bg) <= 6;
+        return new ThemeSpec(CUSTOM_ID, "ألوانك المخصصة", "Custom Colors", light ? CAT_LIGHT : CAT_DARK,
+                bg, card, surface, stroke, text, sub, accent, accent2,
+                heroStart, heroMid, accent, false, amoled, true);
+    }
+
     public static ThemeSpec current(Context c) {
         if (c != null) {
             try {
                 SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                 String id = sp.getString(KEY_THEME_ID, DEFAULT_ID);
-                ThemeSpec spec = byId(id);
+                ThemeSpec spec = CUSTOM_ID.equals(id) ? customSpec(c) : byId(id);
                 cached = spec;
                 return spec;
             } catch (Throwable ignored) { }
@@ -212,9 +301,9 @@ public final class SafsataThemes {
         return GENERATION.get();
     }
 
-    /** Saves the selected Instagram theme and notifies InstagramThemeEngine to repaint immediately. */
+    /** Saves the selected preset Instagram theme and notifies InstagramThemeEngine to repaint immediately. */
     public static ThemeSpec apply(Context c, String id) {
-        ThemeSpec spec = byId(id);
+        ThemeSpec spec = byId(c, id);
         cached = spec;
         if (c != null) {
             try {
@@ -229,8 +318,50 @@ public final class SafsataThemes {
         return spec;
     }
 
+    /** Saves custom colors locally and activates the custom theme immediately. */
+    public static ThemeSpec saveCustom(Context c, int bg, int card, int accent, int text) {
+        ThemeSpec spec = makeCustomSpec(bg, card, accent, text);
+        cached = spec;
+        if (c != null) {
+            try {
+                c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_THEME_ID, CUSTOM_ID)
+                        .putInt(KEY_CUSTOM_BG, spec.bg)
+                        .putInt(KEY_CUSTOM_CARD, spec.card)
+                        .putInt(KEY_CUSTOM_ACCENT, spec.accent)
+                        .putInt(KEY_CUSTOM_TEXT, spec.text)
+                        .apply();
+            } catch (Throwable ignored) { }
+        }
+        GENERATION.incrementAndGet();
+        InstagramThemeEngine.requestRefresh();
+        return spec;
+    }
+
+    public static ThemeSpec resetToDefault(Context c) {
+        return apply(c, DEFAULT_ID);
+    }
+
     public static int withAlpha(int color, int alpha) {
         return Color.argb(Math.max(0, Math.min(255, alpha)),
                 Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    public static int ensureOpaque(int color) {
+        return 0xFF000000 | (color & 0x00FFFFFF);
+    }
+
+    public static int blend(int from, int to, float ratio) {
+        float r = Math.max(0f, Math.min(1f, ratio));
+        float inv = 1f - r;
+        return Color.rgb(
+                Math.round(Color.red(from) * inv + Color.red(to) * r),
+                Math.round(Color.green(from) * inv + Color.green(to) * r),
+                Math.round(Color.blue(from) * inv + Color.blue(to) * r));
+    }
+
+    public static int luminance(int color) {
+        return (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000;
     }
 }

@@ -772,6 +772,7 @@ public final class InstagramChromeLayout {
                     }
                     img.clearColorFilter();
                 }
+                suppressLogoDropdown(anchor, img);
             } else if (tv != null) {
                 CharSequence current = tv.getText();
                 if (current == null || !WORDMARK_TEXT.equals(current.toString())) {
@@ -791,6 +792,72 @@ public final class InstagramChromeLayout {
                 if (!loggedLogo) {
                     loggedLogo = true;
                     Trace.step("ig.chrome", "replaced title_logo TextView with SAFSATA");
+                }
+                suppressLogoDropdown(anchor, tv);
+            }
+        }
+
+        /**
+         * Removes Instagram's unwanted Following/Favorites dropdown menu from the top-bar
+         * SAFSATA wordmark and hides its chevron arrow, without affecting HomeButton's "S" badge
+         * or the Home tab long-press (AppHomeSheet).
+         */
+        private void suppressLogoDropdown(View anchor, View logoLeaf) {
+            if (logoLeaf != null) {
+                disableClickIfLogo(logoLeaf);
+            }
+            if (anchor != null) {
+                disableClickIfLogo(anchor);
+                if (anchor instanceof ViewGroup) {
+                    hideDropdownChevrons((ViewGroup) anchor);
+                }
+                Object parentObj = anchor.getParent();
+                if (parentObj instanceof View) {
+                    View parent = (View) parentObj;
+                    String pName = safeIdName(parent);
+                    if (pName.contains("title_logo") || pName.contains("logo_chevron") || pName.contains("title_logo_chevron")) {
+                        disableClickIfLogo(parent);
+                        if (parent instanceof ViewGroup) {
+                            hideDropdownChevrons((ViewGroup) parent);
+                        }
+                    }
+                }
+            }
+            if (logoLeaf != null && logoLeaf.getParent() instanceof View) {
+                View p = (View) logoLeaf.getParent();
+                String pName = safeIdName(p);
+                if (pName.contains("title_logo") || pName.contains("logo_chevron")) {
+                    disableClickIfLogo(p);
+                    if (p instanceof ViewGroup) {
+                        hideDropdownChevrons((ViewGroup) p);
+                    }
+                }
+            }
+        }
+
+        private void disableClickIfLogo(View v) {
+            if (v == null) return;
+            v.setOnClickListener(null);
+            v.setClickable(false);
+            v.setFocusable(false);
+            v.setLongClickable(false);
+            v.setOnLongClickListener(null);
+            if (Build.VERSION.SDK_INT >= 21) {
+                v.setBackground(null);
+            }
+        }
+
+        private void hideDropdownChevrons(ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View ch = g.getChildAt(i);
+                String n = safeIdName(ch);
+                if (n.contains("chevron") || n.contains("arrow") || n.contains("dropdown")) {
+                    if (ch.getVisibility() != View.GONE) {
+                        ch.setVisibility(View.GONE);
+                    }
+                    disableClickIfLogo(ch);
+                } else if (ch instanceof ViewGroup && (n.contains("title_logo") || n.contains("logo_chevron"))) {
+                    hideDropdownChevrons((ViewGroup) ch);
                 }
             }
         }

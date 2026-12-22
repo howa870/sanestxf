@@ -725,14 +725,31 @@ public final class UrlDownloader {
             DownloadProgress.saved(rel + "/" + name, file.length());
             return rel + "/" + name;
         }
-        File dir = app.getExternalFilesDir(root.equals("Pictures") ? Environment.DIRECTORY_PICTURES
-                : root.equals("Movies") ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_MUSIC);
-        if (dir == null) throw new IOException("No external storage");
+        String type = root.equals("Pictures") ? Environment.DIRECTORY_PICTURES
+                : root.equals("Movies") ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_MUSIC;
+        File dir = new File(Environment.getExternalStoragePublicDirectory(type), FOLDER);
+        boolean publicOk = (dir.isDirectory() || dir.mkdirs()) && dir.canWrite();
+        if (!publicOk) {
+            File priv = app.getExternalFilesDir(type);
+            dir = priv == null ? null : new File(priv, FOLDER);
+            if (dir != null && !dir.isDirectory()) dir.mkdirs();
+        }
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("No external storage");
         File dest = new File(dir, name);
         try (InputStream in = new FileInputStream(file); OutputStream out = new FileOutputStream(dest)) {
             byte[] buf = new byte[64 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        if (publicOk) {
+            try {
+                android.media.MediaScannerConnection.scanFile(
+                        app,
+                        new String[]{dest.getAbsolutePath()},
+                        new String[]{mime},
+                        null
+                );
+            } catch (Throwable ignored) { }
         }
         DownloadProgress.saved(dest.getAbsolutePath(), file.length());
         return dest.getAbsolutePath();

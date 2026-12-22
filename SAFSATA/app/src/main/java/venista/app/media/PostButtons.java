@@ -44,8 +44,9 @@ public final class PostButtons extends Overlay {
     @Override protected void anchors(Screen screen, List<View> out) {
         // an open comment sheet covers the feed, so no post buttons on top of it
         if (screen.first("comment_composer_edit_text", "layout_comment_thread_edittext", "comment_list_view") != null) return;
-        // Reels: "save video" and "save sound" are in the reel's own "..." menu (SheetExtras).
-        if (screen.first("clips_video_container") != null) return;
+        // Only suppress feed post buttons when a fullscreen reel viewer is actually open.
+        // Checking clips_video_container hid every feed post button whenever an inline reel appeared.
+        if (screen.first("reel_viewer_root") != null) return;
         screen.collect(screen.decor, out, "row_feed_button_save");
         // every page of a carousel gets its own button, so each photo or video can be saved
         screen.collect(screen.decor, out, "carousel_image", "carousel_video_image");
@@ -101,14 +102,20 @@ public final class PostButtons extends Overlay {
             if (mid != 0 && (mid == screen.id("carousel_image") || mid == screen.id("carousel_video_image"))) return false;
         }
         Rect visible = new Rect();
-        if (!media.getGlobalVisibleRect(visible) || visible.height() < size + screen.dp(24)) return false;
+        if (!media.getGlobalVisibleRect(visible) || visible.width() < size + screen.dp(16) || visible.height() < size + screen.dp(20)) {
+            return false;
+        }
         int[] at = new int[2];
         screen.locate(media, at);
-        int[] onScreen = new int[2];
-        media.getLocationOnScreen(onScreen);
-        if (visible.top > onScreen[1] + screen.dp(4)) return false; // its top is scrolled away
+        int[] layerScreen = new int[2];
+        screen.layer.getLocationOnScreen(layerScreen);
+        int visTopInLayer = visible.top - layerScreen[1];
+        int visBottomInLayer = visible.bottom - layerScreen[1];
+        // Keep button inside the visible portion of the media even after scrolling past the top edge
+        int desiredY = Math.max(at[1] + screen.dp(10), visTopInLayer + screen.dp(10));
+        if (desiredY + size + screen.dp(6) > visBottomInLayer) return false;
         out[0] = rtl ? at[0] + media.getWidth() - size - screen.dp(10) : at[0] + screen.dp(10);
-        out[1] = at[1] + screen.dp(10);
+        out[1] = Math.max(0, desiredY);
         return true;
     }
 

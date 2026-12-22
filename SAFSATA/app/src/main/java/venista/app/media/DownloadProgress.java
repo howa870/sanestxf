@@ -126,6 +126,11 @@ public final class DownloadProgress {
                 PendingIntent pi = PendingIntent.getBroadcast(j.app, j.id, cancel, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 b.addAction(new Notification.Action.Builder(null, Txt.s(R.string.ifl_dl_cancel), pi).build());
             }
+            if (Build.VERSION.SDK_INT >= 33
+                    && j.app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
             nm.notify("ifl_dl", j.id, b.build());
         } catch (Throwable ignored) { }
     }

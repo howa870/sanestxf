@@ -56,6 +56,8 @@ import venista.app.trace.Trace;
  */
 public final class InstagramThemeEngine {
     private static final int TAG_WATCHER = 0x7f0f1f12;
+    private static final int TAG_TAB_HAIRLINE = 0x7f0f1f16;
+    private static final String TAB_HAIRLINE_MARK = "ifl_tab_hairline";
 
     private static boolean installed;
     private static final List<WeakReference<Watcher>> WATCHERS = new ArrayList<>();
@@ -90,6 +92,20 @@ public final class InstagramThemeEngine {
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
             @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    Window win = a.getWindow();
+                    View decor = win != null ? win.getDecorView() : null;
+                    if (decor != null) {
+                        Object tag = decor.getTag(TAG_WATCHER);
+                        if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                            ViewTreeObserver vto = decor.getViewTreeObserver();
+                            if (vto != null && vto.isAlive()) {
+                                vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                            }
+                        }
+                        decor.setTag(TAG_WATCHER, null);
+                    }
+                } catch (Throwable ignored) { }
                 synchronized (WATCHERS) {
                     for (int i = WATCHERS.size() - 1; i >= 0; i--) {
                         Watcher w = WATCHERS.get(i).get();
@@ -166,7 +182,7 @@ public final class InstagramThemeEngine {
             if (Build.VERSION.SDK_INT >= 28) {
                 w.setNavigationBarDividerColor(theme.stroke);
             }
-            setDarkSystemBarIcons(w, false);
+            setDarkSystemBarIcons(w, theme.isLight);
         } catch (Throwable ignored) { }
     }
 
@@ -307,7 +323,7 @@ public final class InstagramThemeEngine {
                 if (Build.VERSION.SDK_INT >= 28) {
                     win.setNavigationBarDividerColor(theme.stroke);
                 }
-                setDarkSystemBarIcons(win, false);
+                setDarkSystemBarIcons(win, theme.isLight);
             } catch (Throwable ignored) { }
         }
 
@@ -452,6 +468,8 @@ public final class InstagramThemeEngine {
         }
 
         private void recolorBackground(View v, SafsataThemes.ThemeSpec theme, boolean isBar) {
+            // Do not overwrite InstagramChromeLayout's custom tabBar hairline LayerDrawable.
+            if (TAB_HAIRLINE_MARK.equals(v.getTag(TAG_TAB_HAIRLINE))) return;
             Drawable bg = v.getBackground();
             if (bg == null) {
                 if (isBar) {
@@ -527,7 +545,13 @@ public final class InstagramThemeEngine {
                     target = theme.accent;
                 } else if (isLowSat(orig, 22)) {
                     int lum = luminance(orig);
-                    target = lum >= 220 ? theme.text : theme.sub;
+                    if (lum >= 115) {
+                        // Originally light text (from dark IG mode)
+                        target = lum >= 220 ? theme.text : theme.sub;
+                    } else {
+                        // Originally dark text (from light IG mode)
+                        target = lum <= 50 ? theme.text : theme.sub;
+                    }
                 } else {
                     return;
                 }
@@ -584,8 +608,8 @@ public final class InstagramThemeEngine {
             if (a < 210) return false;
             if (!isLowSat(color, 26)) return false;
             int lum = luminance(color);
-            // Match Instagram's dark/AMOLED/elevated-dark/sheet surfaces cleanly (avoid recoloring light photos/badges)
-            return lum <= 96;
+            // Match Instagram's neutral dark surfaces (dark mode) and neutral light surfaces (light mode)
+            return lum <= 96 || lum >= 210;
         }
 
         private static int mapSurfaceColor(int origColor, SafsataThemes.ThemeSpec theme, boolean isBar) {
@@ -594,6 +618,10 @@ public final class InstagramThemeEngine {
             int target;
             if (isBar) {
                 target = theme.card;
+            } else if (lum >= 210) {
+                if (lum >= 244) target = theme.bg;
+                else if (lum >= 225) target = theme.card;
+                else target = theme.surface;
             } else if (lum <= 22) {
                 target = theme.bg;
             } else if (lum <= 58) {
@@ -607,9 +635,8 @@ public final class InstagramThemeEngine {
         private static boolean isThemeableTextColor(int color) {
             if (Color.alpha(color) < 180) return false;
             if (isInstagramBlue(color)) return true;
-            if (!isLowSat(color, 22)) return false;
-            int lum = luminance(color);
-            return lum >= 115;
+            // Any opaque low-saturation neutral text (dark on light mode or light on dark mode)
+            return isLowSat(color, 22);
         }
 
         private static boolean isInstagramBlue(int color) {

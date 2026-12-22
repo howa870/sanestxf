@@ -119,6 +119,13 @@ class CopyInstafelSources: InstafelPatch() {
                     })
                 }
 
+                // download progress & completion notifications on Android 13+
+                if ("android.permission.POST_NOTIFICATIONS" !in declared) {
+                    manifestElement.appendChild(manifestDoc.createElement("uses-permission").apply {
+                        setAttribute("android:name", "android.permission.POST_NOTIFICATIONS")
+                    })
+                }
+
                 ResourceParser.buildXmlFile(manifestDoc, manifestFile) // build manifest xml file
                 success("Activities & providers added successfully from Instafel base")
             }

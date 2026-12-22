@@ -64,20 +64,33 @@ public final class MediaGrab {
     static void savePicture(Activity a, ImageView view) {
         try {
             Drawable d = view == null ? null : view.getDrawable();
-            if (d == null || Build.VERSION.SDK_INT < 28) {
+            if (d == null) {
                 toast(a, R.string.ifl_grab_open_first);
                 return;
             }
             int w = d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : view.getWidth();
             int h = d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : view.getHeight();
+            if (w <= 0 || h <= 0) {
+                toast(a, R.string.ifl_grab_open_first);
+                return;
+            }
             Rect old = d.copyBounds();
-            Picture picture = new Picture();
-            Canvas canvas = picture.beginRecording(w, h);
-            d.setBounds(0, 0, w, h);
-            d.draw(canvas);
-            picture.endRecording();
-            d.setBounds(old);
-            Bitmap bitmap = Bitmap.createBitmap(picture, w, h, Bitmap.Config.ARGB_8888);
+            Bitmap bitmap;
+            if (Build.VERSION.SDK_INT >= 28) {
+                Picture picture = new Picture();
+                Canvas canvas = picture.beginRecording(w, h);
+                d.setBounds(0, 0, w, h);
+                d.draw(canvas);
+                picture.endRecording();
+                d.setBounds(old);
+                bitmap = Bitmap.createBitmap(picture, w, h, Bitmap.Config.ARGB_8888);
+            } else {
+                bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bitmap);
+                d.setBounds(0, 0, w, h);
+                d.draw(canvas);
+                d.setBounds(old);
+            }
             new Thread(() -> {
                 try {
                     UrlDownloader.saveBitmap(a.getApplicationContext(), bitmap);
@@ -96,14 +109,20 @@ public final class MediaGrab {
     /** Draws just this view (the story's picture) into a file. */
     static void saveView(Activity a, View view) {
         try {
-            if (view == null || view.getWidth() < 100 || Build.VERSION.SDK_INT < 28) {
+            if (view == null || view.getWidth() < 100 || view.getHeight() < 100) {
                 toast(a, R.string.ifl_grab_open_first);
                 return;
             }
-            Picture picture = new Picture();
-            view.draw(picture.beginRecording(view.getWidth(), view.getHeight()));
-            picture.endRecording();
-            Bitmap bitmap = Bitmap.createBitmap(picture, view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            Bitmap bitmap;
+            if (Build.VERSION.SDK_INT >= 28) {
+                Picture picture = new Picture();
+                view.draw(picture.beginRecording(view.getWidth(), view.getHeight()));
+                picture.endRecording();
+                bitmap = Bitmap.createBitmap(picture, view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            } else {
+                bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+                view.draw(new Canvas(bitmap));
+            }
             new Thread(() -> {
                 try {
                     UrlDownloader.saveBitmap(a.getApplicationContext(), bitmap);
@@ -176,18 +195,28 @@ public final class MediaGrab {
     /** A view drawn as it looks, as a PNG with see-through rounded corners. */
     public static void saveCard(Activity a, View view, float radius) {
         try {
-            if (view.getWidth() < 100 || Build.VERSION.SDK_INT < 28) {
+            if (view == null || view.getWidth() < 100 || view.getHeight() < 100) {
                 toast(a, R.string.ifl_grab_open_first);
                 return;
             }
-            Picture picture = new Picture();
-            Canvas canvas = picture.beginRecording(view.getWidth(), view.getHeight());
-            Path round = new Path();
-            round.addRoundRect(0, 0, view.getWidth(), view.getHeight(), radius, radius, Path.Direction.CW);
-            canvas.clipPath(round);
-            view.draw(canvas);
-            picture.endRecording();
-            Bitmap bitmap = Bitmap.createBitmap(picture, view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            Bitmap bitmap;
+            if (Build.VERSION.SDK_INT >= 28) {
+                Picture picture = new Picture();
+                Canvas canvas = picture.beginRecording(view.getWidth(), view.getHeight());
+                Path round = new Path();
+                round.addRoundRect(0, 0, view.getWidth(), view.getHeight(), radius, radius, Path.Direction.CW);
+                canvas.clipPath(round);
+                view.draw(canvas);
+                picture.endRecording();
+                bitmap = Bitmap.createBitmap(picture, view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            } else {
+                bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bitmap);
+                Path round = new Path();
+                round.addRoundRect(0, 0, view.getWidth(), view.getHeight(), radius, radius, Path.Direction.CW);
+                canvas.clipPath(round);
+                view.draw(canvas);
+            }
             new Thread(() -> {
                 try {
                     UrlDownloader.savePng(a.getApplicationContext(), bitmap);
