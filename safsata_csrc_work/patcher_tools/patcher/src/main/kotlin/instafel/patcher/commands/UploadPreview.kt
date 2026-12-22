@@ -26,21 +26,19 @@ class UploadPreview: Command {
 
             val srcFolder = File(Paths.get(Utils.USER_DIR, args[0]).toString())
 
-            Thread {
-                CoreHandler.invokeKotlinObjectWithParams(
-                    "jobs.UploadPreview",
-                    "runJob",
-                    arrayOf(
-                        srcFolder,
-                        Utils.PROP_CLI_VERSION,
-                        Utils.PROP_CORE_COMMIT
-                    )
+            CoreHandler.invokeKotlinObjectWithParams(
+                "jobs.UploadPreview",
+                "runJob",
+                arrayOf(
+                    srcFolder,
+                    Utils.PROP_CLI_VERSION,
+                    Utils.PROP_CORE_COMMIT
                 )
-            }.start()
-        } catch (e: Exception) {
+            )
+        } catch (e: Throwable) {
             e.printStackTrace()
-            Log.severe("An error occurred while running command")
-            exitProcess(-1)
+            Log.severe("An error occurred while running command: ${e.message}")
+            exitProcess(1)
         }
     }
 }

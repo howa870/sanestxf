@@ -246,8 +246,17 @@ object CoreHandler {
             val instanceField = clazz.getField("INSTANCE").get(null)
             val runJobMethod = clazz.getMethod(methodName, Array<Any>::class.java)
             runJobMethod.invoke(instanceField, arrayOf(*args))
+        } catch (e: java.lang.reflect.InvocationTargetException) {
+            val rootCause = e.targetException ?: e
+            throw Exception(
+                "An error occurred while executing $CORE_PACKAGE_NAME.$className.$methodName: ${rootCause::class.java.name}: ${rootCause.message}",
+                rootCause
+            )
         } catch (e: Exception) {
-            throw Exception("An error occurred while reflecting the class $CORE_PACKAGE_NAME.$className", e)
+            throw Exception(
+                "An error occurred while reflecting the class $CORE_PACKAGE_NAME.$className: ${e::class.java.name}: ${e.message}",
+                e
+            )
         }
     }
 

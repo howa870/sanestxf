@@ -37,15 +37,17 @@ object BuildProject: CLIJob {
     lateinit var sourceManager: SourceManager
     lateinit var IG_VERSION: String
     lateinit var IG_VER_CODE: String
-    lateinit var GENERATION_ID: String
+    var GENERATION_ID: String = "NOT_PROD_MODE"
     var IFL_VERSION = 0
     lateinit var APK_UC: File
     lateinit var APK_C: File
     lateinit var buildFolder: File
+    lateinit var sourcesFolder: File
     lateinit var APK_SIGNER_JAR: File
     lateinit var TESTKEY_KS: File
     lateinit var BUILD_TS: String
     lateinit var cloneRefFolder: File
+    private val movedCloneFiles = mutableListOf<String>()
 
     var isCloneGenerated = false
     var isProductionMode = false
@@ -61,31 +63,68 @@ object BuildProject: CLIJob {
             exitProcess(-1)
         }
 
-        Env.PROJECT_DIR = WorkingDir.getExistsWorkingDir(workingDir)
-        Env.setupConfig()
-        Env.setupProject()
+        try {
+            Env.PROJECT_DIR = WorkingDir.getExistsWorkingDir(workingDir)
+            Env.setupConfig()
+            Env.setupProject()
 
-        Log.info("Building \"${workingDir.name}\" project...")
-        configureEnvironment()
-        setOutputAPKFiles()
-        updateAppEnv(coreCommit, projectTag, projectVersion)
-        generateAPKs()
-        signOutputs()
-        generateBuildInfo(coreCommit, projectTag, projectVersion)
-        Log.info("Project successfully built into /build folder of project")
+            Log.info("Building \"${workingDir.name}\" project...")
+            configureEnvironment()
+            setOutputAPKFiles()
+            updateAppEnv(coreCommit, projectTag, projectVersion)
+            generateAPKs()
+            signOutputs()
+            generateBuildInfo(coreCommit, projectTag, projectVersion)
+            Log.info("Project successfully built into /build folder of project")
 
-        Env.saveConfig()
-        Env.saveProject()
+            Env.saveConfig()
+            Env.saveProject()
+        } catch (e: Throwable) {
+            e.printStackTrace()
+            Log.severe("BuildProject failed: ${e::class.java.name}: ${e.message}")
+            exitProcess(1)
+        }
+    }
+
+    private fun isCloneRequested(): Boolean {
+        val groupHit = Env.Project.appliedPatches.groupPatches.any { group ->
+            group.shortname == "clone" ||
+                group.patches.any { it.shortname == "clone_general" || it.shortname == "clone_replace_strs" }
+        }
+        val singleHit = Env.Project.appliedPatches.singlePatches.any {
+            it.shortname == "clone" || it.shortname == "clone_general" || it.shortname == "clone_replace_strs"
+        }
+        return groupHit || singleHit
+    }
+
+    private fun requireValidApk(file: File, label: String) {
+        if (!file.isFile || file.length() <= 0L) {
+            Log.severe("$label APK is missing or empty: ${file.absolutePath}")
+            exitProcess(1)
+        }
     }
 
     fun signOutputs() {
-        APKSigner.moveOrDeleteApkSigner(true, APK_SIGNER_JAR, TESTKEY_KS)
+        requireValidApk(APK_UC, "Unclone")
         if (isCloneGenerated) {
-            signAPKs(APK_UC, APK_C)
-        } else {
-            signAPKs(APK_UC)
+            requireValidApk(APK_C, "Clone")
         }
-        APKSigner.moveOrDeleteApkSigner(false, APK_SIGNER_JAR, TESTKEY_KS)
+
+        APKSigner.moveOrDeleteApkSigner(true, APK_SIGNER_JAR, TESTKEY_KS)
+        try {
+            if (isCloneGenerated) {
+                signAPKs(APK_UC, APK_C)
+            } else {
+                signAPKs(APK_UC)
+            }
+        } finally {
+            APKSigner.moveOrDeleteApkSigner(false, APK_SIGNER_JAR, TESTKEY_KS)
+        }
+
+        requireValidApk(APK_UC, "Signed unclone")
+        if (isCloneGenerated) {
+            requireValidApk(APK_C, "Signed clone")
+        }
     }
 
     fun signAPKs(vararg APKs: File) {
@@ -113,12 +152,27 @@ object BuildProject: CLIJob {
         if (exitCode == 0) {
             Log.info("All APKs successfully signed")
         } else {
-            Log.severe("Error while signing APKs, clearing /build directory and force exiting")
-            exitProcess(-1)
+            Log.severe("Error while signing APKs (exit code $exitCode), clearing /build directory and force exiting")
+            if (buildFolder.exists()) {
+                FileUtils.deleteQuietly(buildFolder)
+            }
+            exitProcess(1)
         }
     }
 
     fun generateBuildInfo(coreCommit: String, patcherTag: String, patcherVersion: String) {
+        requireValidApk(APK_UC, "Unclone")
+        val cloneInfo = if (isCloneGenerated) {
+            requireValidApk(APK_C, "Clone")
+            FileInfo(
+                fileName = APK_C.name,
+                fileHash = Utils.getFileMD5(APK_C)
+            )
+        } else {
+            Log.info("Clone variant was not generated; omitting clone entry in build_info.json.")
+            null
+        }
+
         val buildInfo = BuildInfo(
             manifestVersion = 1,
             patcher = Patcher(
@@ -138,15 +192,16 @@ object BuildProject: CLIJob {
                     fileName = APK_UC.name,
                     fileHash = Utils.getFileMD5(APK_UC)
                 ),
-                clone = FileInfo(
-                    fileName = APK_C.name,
-                    fileHash = Utils.getFileMD5(APK_C)
-                )
+                clone = cloneInfo
             ),
         )
 
         val bInfoFile = File(Utils.mergePaths(buildFolder.absolutePath, "build_info.json"))
-        FileUtils.writeStringToFile(bInfoFile, Env.gson.toJson(buildInfo, BuildInfo::class.java))
+        FileUtils.writeStringToFile(bInfoFile, Env.gson.toJson(buildInfo, BuildInfo::class.java), Charsets.UTF_8)
+        if (!bInfoFile.isFile || bInfoFile.length() <= 0L) {
+            Log.severe("Failed to write build_info.json: ${bInfoFile.absolutePath}")
+            exitProcess(1)
+        }
         Log.info("Build information file saved.")
     }
 
@@ -155,13 +210,23 @@ object BuildProject: CLIJob {
         Log.info("Generating APKs...")
         Log.info("Generating unclone variant...")
         sourceManager.build(APK_UC.name)
-        Log.info("Unclone APK successfully generated...")
+        requireValidApk(APK_UC, "Unclone")
+        Log.info("Unclone APK successfully generated.")
+
         if (isCloneGenerated) {
-            Log.info("Generating clone variant....")
-            replaceSourceFiles(true);
-            sourceManager.build(APK_C.name)
-            replaceSourceFiles(false);
-            Log.info("Clone APK successfully generated.")
+            Log.info("Generating clone variant...")
+            var swapped = false
+            try {
+                replaceSourceFiles(true)
+                swapped = true
+                sourceManager.build(APK_C.name)
+                requireValidApk(APK_C, "Clone")
+                Log.info("Clone APK successfully generated.")
+            } finally {
+                if (swapped || movedCloneFiles.isNotEmpty()) {
+                    replaceSourceFiles(false)
+                }
+            }
         }
     }
 
@@ -169,31 +234,56 @@ object BuildProject: CLIJob {
         val originalTempDir = File(Utils.mergePaths(Env.PROJECT_DIR, "orig_temp"))
         FileUtils.forceMkdir(originalTempDir)
 
-        val filesAndDirs = FileUtils.listFilesAndDirs(
-            cloneRefFolder,
-            TrueFileFilter.TRUE,
-            TrueFileFilter.TRUE
-        )
-
         if (type) {
-            for (cloneFile in filesAndDirs) {
-                if (!cloneFile.isDirectory) {
-                    val sourceFile = File(cloneFile.absolutePath.replace("clone_ref", "sources"))
-                    val tempOrigFile = File(cloneFile.absolutePath.replace("clone_ref", "orig_temp"))
+            movedCloneFiles.clear()
+            val cloneFiles = FileUtils.listFiles(
+                cloneRefFolder,
+                TrueFileFilter.TRUE,
+                TrueFileFilter.TRUE
+            ).sortedBy { it.absolutePath }
 
+            if (cloneFiles.isEmpty()) {
+                Log.severe("clone_ref directory contains no files: ${cloneRefFolder.absolutePath}")
+                exitProcess(1)
+            }
+
+            for (cloneFile in cloneFiles) {
+                val relPath = cloneFile.relativeTo(cloneRefFolder).path
+                val sourceFile = File(sourcesFolder, relPath)
+                val tempOrigFile = File(originalTempDir, relPath)
+
+                if (sourceFile.exists()) {
+                    tempOrigFile.parentFile?.let { FileUtils.forceMkdir(it) }
                     FileUtils.moveFile(sourceFile, tempOrigFile)
-                    FileUtils.moveFile(cloneFile, sourceFile)
                 }
+                sourceFile.parentFile?.let { FileUtils.forceMkdir(it) }
+                FileUtils.moveFile(cloneFile, sourceFile)
+                movedCloneFiles.add(relPath)
             }
         } else {
-            for (cloneFile in filesAndDirs) {
-                if (!cloneFile.isDirectory) {
-                    val originalFileFromTemp = File(cloneFile.absolutePath.replace("clone_ref", "orig_temp"))
-                    val originalFile = File(cloneFile.absolutePath.replace("clone_ref", "sources"))
+            val restoreErrors = mutableListOf<String>()
+            for (relPath in movedCloneFiles.toList()) {
+                try {
+                    val originalFileFromTemp = File(originalTempDir, relPath)
+                    val sourceFile = File(sourcesFolder, relPath)
+                    val cloneTarget = File(cloneRefFolder, relPath)
 
-                    FileUtils.deleteQuietly(originalFile)
-                    FileUtils.moveFile(originalFileFromTemp, originalFile)
+                    if (sourceFile.exists()) {
+                        cloneTarget.parentFile?.let { FileUtils.forceMkdir(it) }
+                        if (cloneTarget.exists()) FileUtils.deleteQuietly(cloneTarget)
+                        FileUtils.moveFile(sourceFile, cloneTarget)
+                    }
+                    if (originalFileFromTemp.exists()) {
+                        sourceFile.parentFile?.let { FileUtils.forceMkdir(it) }
+                        FileUtils.moveFile(originalFileFromTemp, sourceFile)
+                    }
+                } catch (e: Exception) {
+                    restoreErrors.add("$relPath: ${e.message}")
                 }
+            }
+            movedCloneFiles.clear()
+            if (restoreErrors.isNotEmpty()) {
+                throw IllegalStateException("Failed to restore source files after clone build: ${restoreErrors.joinToString("; ")}")
             }
         }
     }
@@ -203,11 +293,31 @@ object BuildProject: CLIJob {
 
         smaliUtils = SmaliUtils(Env.PROJECT_DIR)
         BUILD_TS = Instant.now().toString()
-        buildFolder =  File(Utils.mergePaths(Env.PROJECT_DIR, "build"))
+        buildFolder = File(Utils.mergePaths(Env.PROJECT_DIR, "build"))
+        sourcesFolder = File(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
         APK_SIGNER_JAR = File(Utils.mergePaths(Env.PROJECT_DIR, "build", "signer.jar"))
         TESTKEY_KS = File(Utils.mergePaths(Env.PROJECT_DIR, "build", "testkey.keystore"))
         cloneRefFolder = File(Env.PROJECT_DIR, "clone_ref")
-        isCloneGenerated = cloneRefFolder.exists()
+        val cloneRequested = isCloneRequested()
+        val cloneRefHasFiles = cloneRefFolder.isDirectory &&
+            FileUtils.listFiles(cloneRefFolder, TrueFileFilter.TRUE, TrueFileFilter.TRUE).isNotEmpty()
+
+        if (cloneRequested) {
+            val cloneManifest = File(cloneRefFolder, "AndroidManifest.xml")
+            if (!cloneRefHasFiles || !cloneManifest.isFile || cloneManifest.length() <= 0L) {
+                Log.severe("Clone patch was applied, but clone_ref is missing or lacks AndroidManifest.xml: ${cloneRefFolder.absolutePath}")
+                exitProcess(1)
+            }
+            isCloneGenerated = true
+        } else {
+            isCloneGenerated = cloneRefHasFiles
+            if (isCloneGenerated) {
+                Log.info("clone_ref directory detected; clone APK will also be generated.")
+            } else {
+                Log.info("Clone patch not applied and no clone_ref files found; building unclone APK only.")
+            }
+        }
+
         isProductionMode = Env.Config.productionMode
         IG_VER_CODE = Env.Project.igVersionCode.ifEmpty { "E" }
         IG_VERSION = Env.Project.igVersion.ifEmpty { "E" }
@@ -216,20 +326,24 @@ object BuildProject: CLIJob {
             FileUtils.deleteDirectory(buildFolder)
             Log.info("Old build directory got deleted.")
         }
+        FileUtils.forceMkdir(buildFolder)
 
         if (isProductionMode) {
             IFL_VERSION = Env.Project.iflVersion
-            GENERATION_ID = Env.Project.generationId
+            GENERATION_ID = Env.Project.generationId.ifEmpty { "E" }
 
             if (IFL_VERSION == 0 && GENERATION_ID == "E") {
                 Log.severe("Environment file is not compatible for building..")
-                exitProcess(-1)
+                exitProcess(1)
             }
+        } else {
+            IFL_VERSION = 0
+            GENERATION_ID = "NOT_PROD_MODE"
         }
 
         if (IG_VERSION == "E" && IG_VER_CODE == "E") {
             Log.severe("Environment file is not compatible for building..")
-            exitProcess(-1)
+            exitProcess(1)
         }
 
         sourceManager = SourceManager().apply {
@@ -237,7 +351,7 @@ object BuildProject: CLIJob {
             config.frameworkDirectory = SourceUtils.getDefaultFrameworkDirectory()
         }
 
-        Log.info("Building environment is configured successfully")
+        Log.info("Building environment is configured successfully (clone=$isCloneGenerated, production=$isProductionMode)")
     }
 
     fun setOutputAPKFiles() {
@@ -286,6 +400,10 @@ object BuildProject: CLIJob {
             if (origEnvFile.exists()) {
                 FileUtils.copyFile(origEnvFile, envFile)
             } else {
+                if (!envFile.isFile) {
+                    Log.severe("AppEnv.smali not found at: ${envFile.absolutePath}")
+                    exitProcess(1)
+                }
                 FileUtils.copyFile(envFile, origEnvFile)
             }
 

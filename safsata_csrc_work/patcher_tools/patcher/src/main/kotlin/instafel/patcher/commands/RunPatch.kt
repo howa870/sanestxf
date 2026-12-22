@@ -20,31 +20,29 @@ class RunPatch: Command {
     override fun execute(args: Array<String>) {
         try {
             if (args.count() == 0) {
-                Log.info("Wrong command usage, use like that:")
-                Log.info("java -jar patcher.jar run <wdir> <patch_name> [<patch_name> ...]")
-                return;
+                Log.severe("Wrong command usage, use like that:")
+                Log.severe("java -jar patcher.jar run <wdir> <patch_name> [<patch_name> ...]")
+                exitProcess(1)
             }
 
             val projectDir = File(Paths.get(Utils.USER_DIR, args[0]).toString());
             if (!projectDir.exists()) {
                 Log.severe("Working directory doesn't exists: $projectDir")
-                return;
+                exitProcess(1)
             }
 
-            Thread {
-                CoreHandler.invokeKotlinObjectWithParams(
-                    "jobs.RunPatches",
-                    "runJob",
-                    arrayOf(
-                        projectDir,
-                        args.copyOf()
-                    )
+            CoreHandler.invokeKotlinObjectWithParams(
+                "jobs.RunPatches",
+                "runJob",
+                arrayOf(
+                    projectDir,
+                    args.copyOf()
                 )
-            }.start()
-        } catch (e: Exception) {
+            )
+        } catch (e: Throwable) {
             e.printStackTrace()
-            Log.severe("Error while running patches")
-            exitProcess(-1)
+            Log.severe("Error while running patches: ${e.message}")
+            exitProcess(1)
         }
     }
 }

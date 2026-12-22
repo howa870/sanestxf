@@ -45,7 +45,7 @@ class CloneGeneral: InstafelPatch() {
         slurp(CloneGeneral::class.java.getResourceAsStream("/blacklisted_perms.json"))
     )
     val NEW_PACKAGE_NAME = "com.safsata.app"
-    val NEW_APP_NAME = "Venista"
+    val NEW_APP_NAME = "SAFSATA"
     val TN_ANDROID_AUTHORITIES = "android:authorities"
     val TN_ANDROID_NAME = "android:name"
     val TN_ANDROID_LABEL = "android:label"
@@ -81,11 +81,13 @@ class CloneGeneral: InstafelPatch() {
                         listOf(
                             "ig_launcher_foreground.png" to asset("ifl_clone_foreground")
                         ).forEach { (fileName, assetPath) ->
+                            val sourcesDir = File(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
                             val targetFile = File(Utils.mergePaths(dir.absolutePath, fileName))
                             if (targetFile.exists()) {
+                                val relPath = targetFile.relativeTo(sourcesDir).path
                                 copyAssetFromResources(
                                     assetPath,
-                                    File(targetFile.absolutePath.replace("sources", "clone_ref"))
+                                    File(cloneRefFolder, relPath)
                                 )
                                 Log.info("${fileName.substringBeforeLast('.').replace('_', ' ').capitalize()} ($assetPath) copied to clone_ref in ${dir.name}")
                             }
@@ -131,41 +133,61 @@ class CloneGeneral: InstafelPatch() {
         object: InstafelTask() {
             override fun execute() {
                 val providers = ResourceParser.getElementsFromResFile(manifest, "provider")
+                val seenAuthorityPairs = linkedMapOf<String, String>()
                 providers.forEach { provider ->
-                    val oldAuthority = provider.getAttribute(TN_ANDROID_AUTHORITIES)
-                    val newAuthority = if ("com.instagram.android" in oldAuthority) {
-                        oldAuthority.replace("com.instagram.android", NEW_PACKAGE_NAME)
-                    } else {
-                        "patcher_renamed_$oldAuthority"
+                    val rawAuthority = provider.getAttribute(TN_ANDROID_AUTHORITIES)
+                    if (rawAuthority.isBlank()) return@forEach
+                    val segments = rawAuthority.split(";").map { it.trim() }.filter { it.isNotEmpty() }
+                    val updatedSegments = segments.map { oldAuthority ->
+                        val newAuthority = if ("com.instagram.android" in oldAuthority) {
+                            oldAuthority.replace("com.instagram.android", NEW_PACKAGE_NAME)
+                        } else if (oldAuthority.startsWith("patcher_renamed_")) {
+                            oldAuthority
+                        } else {
+                            "patcher_renamed_$oldAuthority"
+                        }
+                        if (oldAuthority != newAuthority) {
+                            seenAuthorityPairs[oldAuthority] = newAuthority
+                        }
+                        newAuthority
                     }
+                    val joinedAuthority = updatedSegments.joinToString(";")
+                    provider.setAttribute(TN_ANDROID_AUTHORITIES, joinedAuthority)
+                    Log.info("Authority changed, $joinedAuthority")
+                }
 
-                    provider.setAttribute(TN_ANDROID_AUTHORITIES, newAuthority)
-                    val providerData = ProviderData(oldAuthority, newAuthority)
-                    providerDatas.add(providerData)
-                    Log.info("Authority changed, ${providerData.newAuthority}")
+                seenAuthorityPairs.forEach { (oldAuth, newAuth) ->
+                    providerDatas.add(ProviderData(oldAuth, newAuth))
                 }
 
                 updateRefManifest(manifest)
                 Log.info("All authorities (${providerDatas.size}) of providers are changed in manifest")
                 Log.info("Changing providers in smali files...")
 
+                val sourcesDir = File(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
                 smaliUtils.smaliFolders.forEach { folder ->
                     FileUtils.iterateFiles(File(folder.absolutePath), null, true).forEach { file ->
                         val fContent = smaliUtils.getSmaliFileContent(file.absolutePath).toMutableList()
                         var fileModified = false
 
                         fContent.forEachIndexed { index, line ->
+                            var updatedLine = line
                             providerDatas.forEach { pData ->
-                                if (line.contains(pData.oldAuthority)) {
-                                    fContent[index] = line.replace(pData.oldAuthority, pData.newAuthority)
-                                    Log.info("Provider fixed in ${Utils.makeSmaliPathShort(file)}")
+                                if (updatedLine.contains(pData.oldAuthority)) {
+                                    updatedLine = updatedLine.replace(pData.oldAuthority, pData.newAuthority)
                                     fileModified = true
                                 }
+                            }
+                            if (updatedLine != line) {
+                                fContent[index] = updatedLine
+                                Log.info("Provider fixed in ${Utils.makeSmaliPathShort(file)}")
                             }
                         }
 
                         if (fileModified) {
-                            val cloneFile = File(file.absolutePath.replace("sources", "clone_ref"))
+                            val relPath = file.relativeTo(sourcesDir).path
+                            val cloneFile = File(cloneRefFolder, relPath)
+                            cloneFile.parentFile?.let { FileUtils.forceMkdir(it) }
                             FileUtils.writeLines(cloneFile, fContent)
                         }
                     }
@@ -180,20 +202,45 @@ class CloneGeneral: InstafelPatch() {
                 val permissions = mutableListOf<Element>().apply {
                     addAll(ResourceParser.getElementsFromResFile(manifest, "permission"))
                     addAll(ResourceParser.getElementsFromResFile(manifest, "uses-permission"))
+                    addAll(ResourceParser.getElementsFromResFile(manifest, "uses-permission-sdk-23"))
                 }
 
                 permissions.removeIf { perm ->
+                    val permName = perm.getAttribute(TN_ANDROID_NAME)
                     (0 until blacklistedPermissions.length()).any { i ->
-                        perm.getAttribute(TN_ANDROID_NAME).startsWith(blacklistedPermissions.getString(i))
+                        permName.startsWith(blacklistedPermissions.getString(i))
                     }
                 }
 
+                val renamedPermissions = mutableMapOf<String, String>()
                 permissions.forEach { perm ->
-                    var name = perm.getAttribute(TN_ANDROID_NAME)
-                    if ("com.instagram.android" in name) {
-                        name = name.replace("com.instagram.android", NEW_PACKAGE_NAME)
-                        perm.setAttribute(TN_ANDROID_NAME, name)
-                        Log.info("Updated ${perm.tagName} to $name")
+                    val oldName = perm.getAttribute(TN_ANDROID_NAME)
+                    if ("com.instagram.android" in oldName) {
+                        val newName = oldName.replace("com.instagram.android", NEW_PACKAGE_NAME)
+                        perm.setAttribute(TN_ANDROID_NAME, newName)
+                        renamedPermissions[oldName] = newName
+                        Log.info("Updated ${perm.tagName} to $newName")
+                    }
+                }
+
+                if (renamedPermissions.isNotEmpty()) {
+                    val permAttrs = listOf("android:permission", "android:readPermission", "android:writePermission")
+                    val allElements = manifest.getElementsByTagName("*")
+                    for (i in 0 until allElements.length) {
+                        val el = allElements.item(i) as? Element ?: continue
+                        permAttrs.forEach { attr ->
+                            val value = el.getAttribute(attr)
+                            if (value.isNotEmpty()) {
+                                val mapped = renamedPermissions[value]
+                                    ?: if ("com.instagram.android" in value) {
+                                        value.replace("com.instagram.android", NEW_PACKAGE_NAME)
+                                    } else null
+                                if (mapped != null && mapped != value) {
+                                    el.setAttribute(attr, mapped)
+                                    Log.info("Updated $attr on <${el.tagName}> to $mapped")
+                                }
+                            }
+                        }
                     }
                 }
 

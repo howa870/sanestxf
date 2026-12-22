@@ -71,6 +71,8 @@ jobs:
               b"Lvenista/app/utils/AppInit;",
               b"Lvenista/app/activity/ifl_a_menu;",
               b"Lvenista/app/voice/VoiceBridge;",
+              b"Lvenista/app/ui/InstagramChromeLayout;",
+              b"Lvenista/app/ui/HomeButton;",
           ]:
               if marker not in dex_bytes:
                   raise SystemExit(f"Missing required class in DEX: {marker!r}")

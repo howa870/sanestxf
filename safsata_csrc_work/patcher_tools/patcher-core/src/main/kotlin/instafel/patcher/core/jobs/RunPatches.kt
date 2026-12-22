@@ -39,7 +39,7 @@ object RunPatches: CLIJob {
 
         if (runnablePatches.isEmpty()) {
             Log.severe("No any patch loaded to execute")
-            return;
+            exitProcess(1)
         }
         Log.info("Executing loaded patches...")
 
@@ -58,7 +58,8 @@ object RunPatches: CLIJob {
                 Log.info("${patch.tasks.size} task loaded")
             } catch (e: Exception) {
                 e.printStackTrace()
-                Log.severe("Error while loading task in ${patch.name}")
+                Log.severe("Error while loading task in ${patch.name}: ${e.message}")
+                exitProcess(1)
             }
 
             Log.info("Executing tasks...")

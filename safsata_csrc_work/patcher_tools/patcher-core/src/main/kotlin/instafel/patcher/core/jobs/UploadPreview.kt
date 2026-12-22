@@ -37,7 +37,7 @@ object UploadPreview : CLIJob {
 
     lateinit var F_BUILD_INFO: File
     lateinit var APK_UC: File
-    lateinit var APK_C: File
+    var APK_C: File? = null
     lateinit var buildInfo: BuildInfo
     lateinit var buildFolder: File
     lateinit var GITHUB_PAT: String
@@ -87,6 +87,10 @@ object UploadPreview : CLIJob {
         Log.info("Loading build files...")
 
         F_BUILD_INFO = File(Utils.mergePaths(buildFolder.absolutePath, "build_info.json"))
+        if (!F_BUILD_INFO.isFile) {
+            Log.severe("build_info.json not found in ${buildFolder.absolutePath}")
+            exitProcess(1)
+        }
         val jsonStr =
                 Files.readAllBytes(Paths.get(F_BUILD_INFO.absolutePath)).toString(Charsets.UTF_8)
         buildInfo = Env.gson.fromJson(jsonStr, BuildInfo::class.java)
@@ -97,17 +101,33 @@ object UploadPreview : CLIJob {
                                 buildInfo.fileInfos.unclone.fileName
                         )
                 )
-        APK_C = File(Utils.mergePaths(buildFolder.absolutePath, buildInfo.fileInfos.clone.fileName))
+        APK_C = buildInfo.fileInfos.clone?.let {
+            File(Utils.mergePaths(buildFolder.absolutePath, it.fileName))
+        }
+        if (!APK_UC.isFile || APK_UC.length() <= 0L) {
+            Log.severe("Unclone APK not found or empty: ${APK_UC.absolutePath}")
+            exitProcess(1)
+        }
+        APK_C?.let {
+            if (!it.isFile || it.length() <= 0L) {
+                Log.severe("Clone APK listed in build_info.json is missing or empty: ${it.absolutePath}")
+                exitProcess(1)
+            }
+        }
         Log.info("Build files & properties loaded")
     }
 
     fun createRelease(patcherVersion: String, patcherCommit: String) {
         Log.info("Uploading build files to CDN...")
 
+        val filesToUpload = mutableListOf<File>().apply {
+            APK_C?.let { add(it) }
+            add(APK_UC)
+        }
         val success =
                 uploadBuildArtifactsIntoCdn(
                         buildInfo.patcherData.generationId,
-                        listOf(APK_C, APK_UC)
+                        filesToUpload
                 )
 
         if (!success) {

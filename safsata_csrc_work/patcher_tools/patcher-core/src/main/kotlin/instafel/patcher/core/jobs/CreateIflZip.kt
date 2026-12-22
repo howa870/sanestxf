@@ -215,7 +215,8 @@ fun parseResources() {
         resDataBuilder.buildXml()  
     } catch (e: Exception) {  
         e.printStackTrace()  
-        Log.severe("Error while parsing / extracting resources")  
+        Log.severe("Error while parsing / extracting resources: ${e.message}")  
+        exitProcess(1)  
     }  
 }  
 

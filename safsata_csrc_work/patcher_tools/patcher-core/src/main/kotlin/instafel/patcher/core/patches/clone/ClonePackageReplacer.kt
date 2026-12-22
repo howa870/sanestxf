@@ -33,10 +33,15 @@ class ClonePackageReplacer: InstafelPatch() {
                 Log.info("Changing package name strings in smali files.")
                 var changedLineCount = 0
 
+                val sourcesDir = File(Utils.mergePaths(instafel.patcher.core.utils.Env.PROJECT_DIR, "sources"))
+                val cloneRefDir = File(Utils.mergePaths(instafel.patcher.core.utils.Env.PROJECT_DIR, "clone_ref"))
+
                 smaliUtils.smaliFolders.forEach { folder ->
                     FileUtils.iterateFiles(File(folder.absolutePath), null, true).forEach { sourcesFile ->
-                        if (!sourcesFile.absolutePath.contains("/venista/app")) {
-                            val cloneFile = File(sourcesFile.absolutePath.replace("sources", "clone_ref"))
+                        val normalizedPath = sourcesFile.absolutePath.replace(File.separatorChar, '/')
+                        if (!normalizedPath.contains("/venista/app/")) {
+                            val relPath = sourcesFile.relativeTo(sourcesDir).path
+                            val cloneFile = File(cloneRefDir, relPath)
                             val file = if (cloneFile.exists()) cloneFile else sourcesFile
                             val fContent = smaliUtils.getSmaliFileContent(file.absolutePath).toMutableList()
                             var fileModified = false
@@ -47,15 +52,15 @@ class ClonePackageReplacer: InstafelPatch() {
                                         "\"com.instagram.android\"",
                                         "\"$NEW_PACKAGE_NAME\""
                                     )
-                                    Log.info("Constraint updated in ${Utils.makeSmaliPathShort(file)} at line $index")
+                                    Log.info("Constraint updated in ${Utils.makeSmaliPathShort(sourcesFile)} at line $index")
                                     changedLineCount++
                                     fileModified = true
                                 }
                             }
 
                             if (fileModified) {
-                                val targetFile = File(file.absolutePath.replace("sources", "clone_ref"))
-                                FileUtils.writeLines(targetFile, fContent)
+                                cloneFile.parentFile?.let { FileUtils.forceMkdir(it) }
+                                FileUtils.writeLines(cloneFile, fContent)
                             }
                         }
                     }

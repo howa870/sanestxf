@@ -26,30 +26,30 @@ class InitProject: Command {
 
                     if (!apkFile.exists()) {
                         Log.severe("The specified file does not exist: ${apkFile.absolutePath}")
-                        return;
+                        exitProcess(1)
                     }
 
-                    Thread {
-                        CoreHandler.invokeKotlinObjectWithParams(
-                            "jobs.InitProject",
-                            "runJob",
-                            arrayOf(
-                                File(Utils.USER_DIR),
-                                apkFile
-                            )
+                    CoreHandler.invokeKotlinObjectWithParams(
+                        "jobs.InitProject",
+                        "runJob",
+                        arrayOf(
+                            File(Utils.USER_DIR),
+                            apkFile
                         )
-                    }.start()
+                    )
                 } else {
-                    Log.warning("Please select an .apk file")
+                    Log.severe("Please select an .apk file")
+                    exitProcess(1)
                 }
             } else {
-                Log.info("Wrong command usage, use like that;")
-                Log.info("java -jar patcher.jar init instagram.apk")
+                Log.severe("Wrong command usage, use like that;")
+                Log.severe("java -jar patcher.jar init instagram.apk")
+                exitProcess(1)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             e.printStackTrace()
-            Log.severe("An error occurred while running command tasks")
-            exitProcess(-1)
+            Log.severe("An error occurred while running command tasks: ${e.message}")
+            exitProcess(1)
         }
     }
 }

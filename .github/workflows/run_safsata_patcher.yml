@@ -406,8 +406,20 @@ jobs:
                           smali_file_count = sum(1 for n in names if n.endswith(".smali"))
                           details = f"{len(names)} entries ({smali_file_count} .smali files)"
                           joined = "\n".join(names)
-                          for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine"):
+                          for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
                               markers.append({"name": m, "found": m in joined})
+                          if "app/ui/InstagramChromeLayout.smali" in names:
+                              chrome_bytes = z.read("app/ui/InstagramChromeLayout.smali")
+                              markers.append({"name": "SafsataWordmarkDrawable", "found": b"SafsataWordmarkDrawable" in chrome_bytes})
+                          else:
+                              markers.append({"name": "SafsataWordmarkDrawable", "found": False})
+                          if "app/ui/HomeButton.smali" in names:
+                              home_bytes = z.read("app/ui/HomeButton.smali")
+                              markers.append({"name": "HomeButton.SBadgeDrawable", "found": b"SBadgeDrawable" in home_bytes})
+                              markers.append({"name": "HomeButton.WeakReference", "found": b"WeakReference" in home_bytes})
+                          else:
+                              markers.append({"name": "HomeButton.SBadgeDrawable", "found": False})
+                              markers.append({"name": "HomeButton.WeakReference", "found": False})
               else:
                   root = ET.parse(p).getroot()
                   details = f"Valid XML (<{root.tag}>, {len(list(root))} children)"

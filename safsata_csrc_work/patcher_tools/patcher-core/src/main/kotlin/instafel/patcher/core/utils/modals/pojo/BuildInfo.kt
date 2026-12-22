@@ -31,6 +31,6 @@ data class PatcherData(
         var igVersionCode: String
 )
 
-data class FileInfos(var unclone: FileInfo, var clone: FileInfo)
+data class FileInfos(var unclone: FileInfo, var clone: FileInfo? = null)
 
 data class FileInfo(var fileName: String, var fileHash: String)

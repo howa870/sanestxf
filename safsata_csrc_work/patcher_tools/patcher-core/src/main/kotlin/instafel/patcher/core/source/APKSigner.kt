@@ -50,8 +50,8 @@ object APKSigner {
                 }
             } ?: throw IOException("testkey.keystore not found in core resources")
         } else {
-            FileUtils.delete(apkSignerJar)
-            FileUtils.delete(keystore)
+            FileUtils.deleteQuietly(apkSignerJar)
+            FileUtils.deleteQuietly(keystore)
         }
     }
 }

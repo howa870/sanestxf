@@ -20,29 +20,26 @@ class CreateIflSourceZip: Command {
     override fun execute(args: Array<String>) {
         try {
             if (args.count() == 0) {
-                Log.info("Wrong commage usage type, use like that;");
-                Log.info("java -jar patcher.jar init instagram.apk");
-                return;
+                Log.severe("Wrong command usage type, use like that;")
+                Log.severe("java -jar patcher.jar csrc <app.apk>")
+                exitProcess(1)
             }
 
             if (!args[0].contains(".apk")) {
-                Log.warning("Please select an .apk file");
-                return;
+                Log.severe("Please select an .apk file")
+                exitProcess(1)
             }
-            Thread {
-                CoreHandler.invokeKotlinObjectWithParams(
-                    "jobs.CreateIflZip",
-                    "runJob",
-                    arrayOf(
-                        File(Paths.get(Utils.USER_DIR, args[0]).toString()
-                        ).absolutePath
-                    )
+            CoreHandler.invokeKotlinObjectWithParams(
+                "jobs.CreateIflZip",
+                "runJob",
+                arrayOf(
+                    File(Paths.get(Utils.USER_DIR, args[0]).toString()).absolutePath
                 )
-            }.start()
-        } catch (e: Exception) {
+            )
+        } catch (e: Throwable) {
             e.printStackTrace()
-            Log.info("An error occurred while running command")
-            exitProcess(-1)
+            Log.severe("An error occurred while running command: ${e.message}")
+            exitProcess(1)
         }
     }
 }
