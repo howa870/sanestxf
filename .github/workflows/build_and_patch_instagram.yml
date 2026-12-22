@@ -26,6 +26,11 @@ on:
         required: false
         default: "main"
         type: string
+      refresh_ifl_sources:
+        description: "Build SAFSATA APK and regenerate ifl_sources.zip automatically before patching (full_patch only)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ jobs:
       PATCHES: ${{ inputs.patches }}
       CACHE_KEY: ${{ inputs.cache_key }}
       DEVVV_REF: ${{ inputs.devvv_ref }}
+      REFRESH_IFL_SOURCES: ${{ inputs.refresh_ifl_sources }}
       DEVVV_REPO: "howa870/devvv"
       APKEDITOR_URL: "https://github.com/REAndroid/APKEditor/releases/download/V1.4.5/APKEditor-1.4.5.jar"
       # Optional: leave unset while howa870/devvv is public.
@@ -229,7 +235,6 @@ jobs:
           python3 - <<'PY' .output
           import io, os, sys, zipfile
           out_dir = sys.argv[1]
-          run_mode = os.environ.get("RUN_MODE", "")
           files = os.listdir(out_dir)
           core_jars = [f for f in files if f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
           cli_jars = [f for f in files if f.startswith("ifl-patcher-") and not f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
@@ -251,25 +256,165 @@ jobs:
                   bad = sz.testzip()
                   if bad is not None:
                       raise SystemExit(f"Corrupt entry inside embedded ifl_sources.zip: {bad}")
-                  snames = set(sz.namelist())
-                  if run_mode == "full_patch":
-                      for req_smali in (
-                          "app/ui/InstagramChromeLayout.smali",
-                          "app/ui/HomeButton.smali",
-                          "app/utils/AppInit.smali",
-                      ):
-                          if req_smali not in snames:
-                              raise SystemExit(
-                                  f"Embedded ifl_sources.zip is stale: missing {req_smali}. "
-                                  "Rebuild SAFSATA payload and regenerate ifl_sources.zip via run_safsata_patcher.yml first."
-                              )
-                      chrome_smali = sz.read("app/ui/InstagramChromeLayout.smali")
-                      home_smali = sz.read("app/ui/HomeButton.smali")
-                      if b"SafsataWordmarkDrawable" not in chrome_smali:
-                          raise SystemExit("InstagramChromeLayout.smali missing SafsataWordmarkDrawable marker.")
-                      if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
-                          raise SystemExit("HomeButton.smali is stale (missing SBadgeDrawable or WeakReference).")
-          print(f"Verified built JARs: CLI={cli_jars[0]} CORE={core_jars[0]}")
+          print(f"Verified initial built JARs: CLI={cli_jars[0]} CORE={core_jars[0]}")
+          PY
+
+      - name: Set up Android SDK (refresh ifl_sources)
+        if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Build SAFSATA APK & regenerate ifl_sources.zip
+        if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
+        run: |
+          set -euo pipefail
+
+          echo "=== 1/4 Building SAFSATA APK ==="
+          (
+            cd SAFSATA
+            chmod +x ./gradlew
+            ./gradlew --no-daemon :app:generate-app-debug 2>&1 | tee "$GITHUB_WORKSPACE/work/out/safsata-apk-build.log"
+          )
+
+          APK_SRC="$(ls -1 SAFSATA/.output/ifl-app-*-debug.apk | head -n 1)"
+          test -s "$APK_SRC"
+
+          python3 - <<'PY' "$APK_SRC"
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in SAFSATA APK: {bad}")
+              dex_bytes = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+          for marker in (
+              b"Lvenista/app/utils/AppInit;",
+              b"Lvenista/app/activity/ifl_a_menu;",
+              b"Lvenista/app/voice/VoiceBridge;",
+              b"Lvenista/app/ui/InstagramChromeLayout;",
+              b"Lvenista/app/ui/HomeButton;",
+          ):
+              if marker not in dex_bytes:
+                  raise SystemExit(f"Missing required class in SAFSATA APK DEX: {marker!r}")
+          print(f"Verified SAFSATA APK DEX markers: {sys.argv[1]}")
+          PY
+
+          echo "=== 2/4 Running local patcher csrc to extract fresh Smali ==="
+          rm -rf work/csrc
+          mkdir -p work/csrc
+          cp safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar work/csrc/
+          cp "$APK_SRC" work/csrc/safsata_payload.apk
+
+          (
+            cd work/csrc
+            PATCHER_JAR="$(ls -1 ifl-patcher-*.jar | grep -v 'ifl-patcher-core' | head -n 1)"
+            echo "Running ${PATCHER_JAR} csrc safsata_payload.apk..."
+            java -jar "$PATCHER_JAR" csrc safsata_payload.apk 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-csrc.log"
+          )
+
+          if ! grep -Fq "Patcher uses debug core" work/out/patch-csrc.log; then
+            echo "ERROR: csrc did not load local SAFSATA patcher-core JAR!"
+            exit 1
+          fi
+
+          python3 - <<'PY' work/out/patch-csrc.log work/csrc/safsata_payload_temp/ifl_sources.zip
+          import hashlib, os, sys, zipfile
+          log_path, zip_path = sys.argv[1], sys.argv[2]
+          log_txt = open(log_path, encoding="utf-8", errors="ignore").read()
+          for pat in (
+              "An error occurred while reflecting",
+              "An error occurred while executing",
+              "Exception in thread",
+              "Error while parsing / extracting resources",
+              "FAILURE:",
+          ):
+              if pat in log_txt:
+                  raise SystemExit(f"Fatal error marker {pat!r} detected in {log_path}")
+          if not os.path.isfile(zip_path) or os.path.getsize(zip_path) <= 0:
+              raise SystemExit(f"Generated ifl_sources.zip is missing or empty: {zip_path}")
+          with zipfile.ZipFile(zip_path, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in generated ifl_sources.zip: {bad}")
+              names = set(z.namelist())
+              joined = "\n".join(names)
+              for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
+                  if m not in joined:
+                      raise SystemExit(f"Missing expected entry/marker {m!r} in generated ifl_sources.zip")
+              for req in (
+                  "app/ui/InstagramChromeLayout.smali",
+                  "app/ui/HomeButton.smali",
+                  "app/utils/AppInit.smali",
+              ):
+                  if req not in names:
+                      raise SystemExit(f"Missing required smali file in generated ifl_sources.zip: {req}")
+              chrome_smali = z.read("app/ui/InstagramChromeLayout.smali")
+              home_smali = z.read("app/ui/HomeButton.smali")
+              if b"SafsataWordmarkDrawable" not in chrome_smali:
+                  raise SystemExit("Generated InstagramChromeLayout.smali missing SafsataWordmarkDrawable.")
+              if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
+                  raise SystemExit("Generated HomeButton.smali missing SBadgeDrawable or WeakReference.")
+              smali_count = sum(1 for n in names if n.endswith(".smali"))
+          h = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
+          print(f"Verified fresh ifl_sources.zip: {os.path.getsize(zip_path)} B, {smali_count} .smali files, sha256={h}")
+          PY
+
+          echo "=== 3/4 Replacing ifl_sources.zip only (preserving resources & ifl_data.xml) ==="
+          cp work/csrc/safsata_payload_temp/ifl_sources.zip work/out/ifl_sources.zip
+          cp work/csrc/safsata_payload_temp/ifl_sources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_sources.zip
+          rm -rf work/csrc
+
+          echo "=== 4/4 Rebuilding patcher-core JAR with fresh ifl_sources.zip ==="
+          (
+            cd safsata_csrc_work/patcher_tools
+            ./gradlew --no-daemon --stacktrace :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild.log"
+          )
+
+      - name: Verify embedded ifl_sources.zip in core JAR (full_patch)
+        if: inputs.mode == 'full_patch'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' safsata_csrc_work/patcher_tools/.output work/out/ifl_sources.zip
+          import hashlib, io, os, sys, zipfile
+          out_dir, refreshed_zip = sys.argv[1], sys.argv[2]
+          refresh_enabled = os.environ.get("REFRESH_IFL_SOURCES", "true").lower() == "true"
+          files = os.listdir(out_dir)
+          core_jars = [f for f in files if f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
+          if not core_jars:
+              raise SystemExit(f"Core JAR missing in {out_dir}: {files}")
+          core_path = os.path.join(out_dir, core_jars[0])
+          with zipfile.ZipFile(core_path, "r") as z:
+              src_bytes = z.read("ifl_sources/ifl_sources.zip")
+          embedded_sha = hashlib.sha256(src_bytes).hexdigest()
+          if refresh_enabled:
+              expected_sha = hashlib.sha256(open(refreshed_zip, "rb").read()).hexdigest()
+              if embedded_sha != expected_sha:
+                  raise SystemExit(
+                      f"Core JAR embedded ifl_sources.zip SHA-256 ({embedded_sha}) does not match "
+                      f"refreshed ifl_sources.zip ({expected_sha})."
+                  )
+          with zipfile.ZipFile(io.BytesIO(src_bytes), "r") as sz:
+              bad = sz.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry inside embedded ifl_sources.zip: {bad}")
+              snames = set(sz.namelist())
+              for req_smali in (
+                  "app/ui/InstagramChromeLayout.smali",
+                  "app/ui/HomeButton.smali",
+                  "app/utils/AppInit.smali",
+              ):
+                  if req_smali not in snames:
+                      raise SystemExit(
+                          f"Embedded ifl_sources.zip is stale: missing {req_smali}. "
+                          "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                      )
+              chrome_smali = sz.read("app/ui/InstagramChromeLayout.smali")
+              home_smali = sz.read("app/ui/HomeButton.smali")
+              if b"SafsataWordmarkDrawable" not in chrome_smali:
+                  raise SystemExit("InstagramChromeLayout.smali missing SafsataWordmarkDrawable marker.")
+              if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
+                  raise SystemExit("HomeButton.smali is stale (missing SBadgeDrawable or WeakReference).")
+          print(f"Verified core JAR embedded ifl_sources.zip ({len(src_bytes)} B, sha256={embedded_sha})")
           PY
 
       - name: Upload built Patcher JARs & preparation report
@@ -497,6 +642,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload refreshed ifl_sources.zip & csrc logs
+        if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: safsata-refreshed-ifl-sources
+          path: |
+            work/out/ifl_sources.zip
+            work/out/safsata-apk-build.log
+            work/out/patch-csrc.log
+            work/out/gradle-core-rebuild.log
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload patch logs on failure (full_patch mode only)
         if: failure() && inputs.mode == 'full_patch'
         uses: actions/upload-artifact@v4
@@ -505,6 +663,9 @@ jobs:
           path: |
             work/out/prepare_report.json
             work/out/gradle-build.log
+            work/out/safsata-apk-build.log
+            work/out/patch-csrc.log
+            work/out/gradle-core-rebuild.log
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
