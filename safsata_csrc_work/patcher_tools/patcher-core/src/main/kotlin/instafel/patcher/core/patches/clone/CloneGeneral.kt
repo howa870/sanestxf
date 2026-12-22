@@ -76,10 +76,11 @@ class CloneGeneral: InstafelPatch() {
                             val sized = "/clone_assets/${base}$suffix.png"
                             return if (CloneGeneral::class.java.getResource(sized) != null) sized else "/clone_assets/$base.png"
                         }
-                        // Keep Instagram's own launcher background (its gradient) and only swap the
-                        // foreground for the Venista logo, drawn smaller so it sits inside the icon.
+                        // Replace both foreground and background so the new black-framed SAFSATA
+                        // icon renders cleanly inside all Android adaptive launcher masks.
                         listOf(
-                            "ig_launcher_foreground.png" to asset("ifl_clone_foreground")
+                            "ig_launcher_foreground.png" to asset("ifl_clone_foreground"),
+                            "ig_launcher_background.png" to asset("ifl_clone_background")
                         ).forEach { (fileName, assetPath) ->
                             val sourcesDir = File(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
                             val targetFile = File(Utils.mergePaths(dir.absolutePath, fileName))
