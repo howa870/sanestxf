@@ -32,11 +32,55 @@ import java.util.UUID;
 /** Downloads one catalog entry and files it in the gallery, music or movies folder. Call off the main thread. */
 public final class UrlDownloader {
 
-    private static final String FOLDER = "SAFSATA";
+    public static final String DEFAULT_FOLDER = "SAFSATA";
+    private static final String PREFS = "ifl_features";
+    private static final String KEY_SAVE_FOLDER = "save_folder";
     private static final long MAX_BYTES = 600L * 1024 * 1024;
     private static final String AGENT = "Instagram 459.0.0.0.41 Android";
 
     private UrlDownloader() {}
+
+    /** Returns the configured relative subfolder name (e.g. "SAFSATA" or "SAFSATA/Reels"). */
+    public static String saveFolder(Context context) {
+        if (context == null) return DEFAULT_FOLDER;
+        try {
+            String raw = context.getApplicationContext()
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_SAVE_FOLDER, DEFAULT_FOLDER);
+            return sanitizeFolder(raw);
+        } catch (Throwable ignored) {
+            return DEFAULT_FOLDER;
+        }
+    }
+
+    /** Persists a safe relative subfolder name under Pictures / Movies / Music. */
+    public static String setSaveFolder(Context context, String raw) {
+        String clean = sanitizeFolder(raw);
+        if (context != null) {
+            try {
+                context.getApplicationContext()
+                        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_SAVE_FOLDER, clean)
+                        .apply();
+            } catch (Throwable ignored) { }
+        }
+        return clean;
+    }
+
+    public static String sanitizeFolder(String raw) {
+        if (raw == null) return DEFAULT_FOLDER;
+        String[] parts = raw.trim().replace('\\', '/').split("/");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            String s = p.trim().replaceAll("[^\\p{L}\\p{N}_\\- ]", "");
+            if (s.isEmpty() || ".".equals(s) || "..".equals(s)) continue;
+            if (sb.length() > 0) sb.append('/');
+            sb.append(s);
+            if (sb.length() >= 48) break;
+        }
+        return sb.length() == 0 ? DEFAULT_FOLDER : sb.toString();
+    }
 
     /** @return a readable place where the file was saved. */
     public static String save(Context context, UrlCatalog.Entry entry) throws IOException {
@@ -184,15 +228,24 @@ public final class UrlDownloader {
     /** Saves a picture taken from the screen (the post that is being shown) to the gallery. */
     public static String saveBitmap(Context context, android.graphics.Bitmap bitmap) throws IOException {
         Context app = context.getApplicationContext();
+        DownloadProgress.Job job = DownloadProgress.begin(app, venista.app.ui.Txt.s(R.string.ifl_dl_image));
         File cache = new File(app.getCacheDir(), "ifl_dl");
-        if (!cache.isDirectory() && !cache.mkdirs()) throw new IOException("No cache folder");
+        if (!cache.isDirectory() && !cache.mkdirs()) {
+            DownloadProgress.end(job, false, "No cache folder");
+            throw new IOException("No cache folder");
+        }
         String stamp = uniqueStamp(); // Avoid overwriting screenshots saved at the same time.
         File f = new File(cache, "s_" + stamp + ".jpg");
         try {
             try (FileOutputStream out = new FileOutputStream(f)) {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 96, out);
             }
-            return publish(app, f, "SAFSATA_" + stamp + ".jpg", "image/jpeg", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            String saved = publish(app, f, "SAFSATA_" + stamp + ".jpg", "image/jpeg", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            DownloadProgress.end(job, true, null);
+            return saved;
+        } catch (IOException | RuntimeException e) {
+            DownloadProgress.end(job, false, e.getMessage());
+            throw e;
         } finally {
             f.delete();
         }
@@ -200,15 +253,24 @@ public final class UrlDownloader {
 
     public static String savePng(Context context, android.graphics.Bitmap bitmap) throws IOException {
         Context app = context.getApplicationContext();
+        DownloadProgress.Job job = DownloadProgress.begin(app, venista.app.ui.Txt.s(R.string.ifl_dl_image));
         File cache = new File(app.getCacheDir(), "ifl_dl");
-        if (!cache.isDirectory() && !cache.mkdirs()) throw new IOException("No cache folder");
+        if (!cache.isDirectory() && !cache.mkdirs()) {
+            DownloadProgress.end(job, false, "No cache folder");
+            throw new IOException("No cache folder");
+        }
         String stamp = uniqueStamp(); // Avoid overwriting PNG exports saved at the same time.
         File f = new File(cache, "s_" + stamp + ".png");
         try {
             try (FileOutputStream out = new FileOutputStream(f)) {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
             }
-            return publish(app, f, "SAFSATA_" + stamp + ".png", "image/png", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            String saved = publish(app, f, "SAFSATA_" + stamp + ".png", "image/png", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            DownloadProgress.end(job, true, null);
+            return saved;
+        } catch (IOException | RuntimeException e) {
+            DownloadProgress.end(job, false, e.getMessage());
+            throw e;
         } finally {
             f.delete();
         }
@@ -695,10 +757,11 @@ public final class UrlDownloader {
     }
 
     private static String publish(Context app, File file, String name, String mime, String root, Uri collection) throws IOException {
-        DownloadProgress.note("publishing as " + root + "/" + FOLDER + "/" + name + " (" + file.length() + " bytes, " + mime + ")");
+        String folder = saveFolder(app);
+        DownloadProgress.note("publishing as " + root + "/" + folder + "/" + name + " (" + file.length() + " bytes, " + mime + ")");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentResolver r = app.getContentResolver();
-            String rel = root + "/" + FOLDER;
+            String rel = root + "/" + folder;
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
@@ -727,11 +790,11 @@ public final class UrlDownloader {
         }
         String type = root.equals("Pictures") ? Environment.DIRECTORY_PICTURES
                 : root.equals("Movies") ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_MUSIC;
-        File dir = new File(Environment.getExternalStoragePublicDirectory(type), FOLDER);
+        File dir = new File(Environment.getExternalStoragePublicDirectory(type), folder);
         boolean publicOk = (dir.isDirectory() || dir.mkdirs()) && dir.canWrite();
         if (!publicOk) {
             File priv = app.getExternalFilesDir(type);
-            dir = priv == null ? null : new File(priv, FOLDER);
+            dir = priv == null ? null : new File(priv, folder);
             if (dir != null && !dir.isDirectory()) dir.mkdirs();
         }
         if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("No external storage");

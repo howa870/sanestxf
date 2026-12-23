@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -26,11 +29,31 @@ public final class SafsataThemes {
     public static final String KEY_CUSTOM_CARD = "custom_card";
     public static final String KEY_CUSTOM_ACCENT = "custom_accent";
     public static final String KEY_CUSTOM_TEXT = "custom_text";
+    public static final String KEY_SAVED_PALETTES = "saved_palettes";
+    public static final int MAX_SAVED_PALETTES = 5;
 
     public static final int DEFAULT_CUSTOM_BG = 0xFF0A0F1E;
     public static final int DEFAULT_CUSTOM_CARD = 0xFF141C32;
     public static final int DEFAULT_CUSTOM_ACCENT = 0xFF38BDF8;
     public static final int DEFAULT_CUSTOM_TEXT = 0xFFF8FAFC;
+
+    public static final class SavedPalette {
+        public final String id;
+        public final String name;
+        public final int bg;
+        public final int card;
+        public final int accent;
+        public final int text;
+
+        public SavedPalette(String id, String name, int bg, int card, int accent, int text) {
+            this.id = id;
+            this.name = name;
+            this.bg = ensureOpaque(bg);
+            this.card = ensureOpaque(card);
+            this.accent = ensureOpaque(accent);
+            this.text = ensureOpaque(text);
+        }
+    }
 
     public static final String CAT_ALL = "all";
     public static final String CAT_DARK = "dark";
@@ -301,7 +324,7 @@ public final class SafsataThemes {
         return GENERATION.get();
     }
 
-    /** Saves the selected preset Instagram theme and notifies InstagramThemeEngine to repaint immediately. */
+    /** Saves the selected preset Instagram theme, syncs IG night mode, and repaints immediately. */
     public static ThemeSpec apply(Context c, String id) {
         ThemeSpec spec = byId(c, id);
         cached = spec;
@@ -312,13 +335,15 @@ public final class SafsataThemes {
                         .putString(KEY_THEME_ID, spec.id)
                         .apply();
             } catch (Throwable ignored) { }
+            syncNightMode(c, spec);
         }
         GENERATION.incrementAndGet();
         InstagramThemeEngine.requestRefresh();
+        InstagramChromeLayout.requestRefresh();
         return spec;
     }
 
-    /** Saves custom colors locally and activates the custom theme immediately. */
+    /** Saves custom colors locally, syncs IG night mode, and activates immediately. */
     public static ThemeSpec saveCustom(Context c, int bg, int card, int accent, int text) {
         ThemeSpec spec = makeCustomSpec(bg, card, accent, text);
         cached = spec;
@@ -333,14 +358,111 @@ public final class SafsataThemes {
                         .putInt(KEY_CUSTOM_TEXT, spec.text)
                         .apply();
             } catch (Throwable ignored) { }
+            syncNightMode(c, spec);
         }
         GENERATION.incrementAndGet();
         InstagramThemeEngine.requestRefresh();
+        InstagramChromeLayout.requestRefresh();
         return spec;
     }
 
     public static ThemeSpec resetToDefault(Context c) {
         return apply(c, DEFAULT_ID);
+    }
+
+    /** Lists up to 5 locally saved favorite custom color palettes. */
+    public static List<SavedPalette> savedPalettes(Context c) {
+        List<SavedPalette> out = new ArrayList<>();
+        if (c == null) return out;
+        try {
+            String raw = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SAVED_PALETTES, "[]");
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length() && out.size() < MAX_SAVED_PALETTES; i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "");
+                String name = o.optString("name", "");
+                if (id.isEmpty()) continue;
+                out.add(new SavedPalette(
+                        id,
+                        name.isEmpty() ? "لوحة مخصصة" : name,
+                        o.optInt("bg", DEFAULT_CUSTOM_BG),
+                        o.optInt("card", DEFAULT_CUSTOM_CARD),
+                        o.optInt("accent", DEFAULT_CUSTOM_ACCENT),
+                        o.optInt("text", DEFAULT_CUSTOM_TEXT)
+                ));
+            }
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
+    /** Saves a favorite custom color palette locally (newest first, capped at MAX_SAVED_PALETTES). */
+    public static SavedPalette savePalette(Context c, String name, int bg, int card, int accent, int text) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty()) clean = "لوحة مخصصة";
+        if (clean.length() > 28) clean = clean.substring(0, 28);
+        String id = "p_" + System.currentTimeMillis();
+        SavedPalette item = new SavedPalette(id, clean, bg, card, accent, text);
+        if (c == null) return item;
+        List<SavedPalette> all = savedPalettes(c);
+        all.add(0, item);
+        while (all.size() > MAX_SAVED_PALETTES) all.remove(all.size() - 1);
+        writePalettes(c, all);
+        return item;
+    }
+
+    /** Deletes a saved favorite custom color palette by id. */
+    public static void deletePalette(Context c, String id) {
+        if (c == null || id == null || id.isEmpty()) return;
+        List<SavedPalette> all = savedPalettes(c);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (id.equals(all.get(i).id)) all.remove(i);
+        }
+        writePalettes(c, all);
+    }
+
+    private static void writePalettes(Context c, List<SavedPalette> list) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (SavedPalette p : list) {
+                JSONObject o = new JSONObject();
+                o.put("id", p.id);
+                o.put("name", p.name);
+                o.put("bg", p.bg);
+                o.put("card", p.card);
+                o.put("accent", p.accent);
+                o.put("text", p.text);
+                arr.put(o);
+            }
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SAVED_PALETTES, arr.toString())
+                    .apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * Syncs Instagram's native UiMode (Android 12+) with the chosen SAFSATA theme so Compose/Litho
+     * and native resources never fight between light and dark modes.
+     */
+    public static void syncNightMode(Context c, ThemeSpec spec) {
+        if (c == null || spec == null) return;
+        try {
+            int themeIdx = spec.isDefault ? 2 : (spec.isLight ? 1 : 0); // 0=dark, 1=light, 2=system
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt("theme", themeIdx)
+                    .apply();
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                android.app.UiModeManager ui = (android.app.UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
+                if (ui != null) {
+                    int mode = spec.isDefault
+                            ? android.app.UiModeManager.MODE_NIGHT_AUTO
+                            : (spec.isLight ? android.app.UiModeManager.MODE_NIGHT_NO : android.app.UiModeManager.MODE_NIGHT_YES);
+                    ui.setApplicationNightMode(mode);
+                }
+            }
+        } catch (Throwable ignored) { }
     }
 
     public static int withAlpha(int color, int alpha) {
@@ -363,5 +485,31 @@ public final class SafsataThemes {
 
     public static int luminance(int color) {
         return (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000;
+    }
+
+    public static double contrastRatio(int c1, int c2) {
+        double l1 = relLuminance(ensureOpaque(c1));
+        double l2 = relLuminance(ensureOpaque(c2));
+        double hi = Math.max(l1, l2);
+        double lo = Math.min(l1, l2);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
+    public static int ensureReadable(int fg, int bg, double minRatio) {
+        int ofg = ensureOpaque(fg);
+        int obg = ensureOpaque(bg);
+        if (contrastRatio(ofg, obg) >= minRatio) return ofg;
+        return luminance(obg) >= 150 ? 0xFF111114 : 0xFFFFFFFF;
+    }
+
+    private static double relLuminance(int color) {
+        double r = linearize(Color.red(color) / 255.0);
+        double g = linearize(Color.green(color) / 255.0);
+        double b = linearize(Color.blue(color) / 255.0);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    private static double linearize(double c) {
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
 }

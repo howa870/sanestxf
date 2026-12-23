@@ -46,6 +46,8 @@ public class ifl_a_menu extends AppCompatActivity {
     private static final int REQ_EMOJI = 4102;
     private MenuView.Row fontRow;
     private MenuView.Row emojiRow;
+    private MenuView.Row folderRow;
+    private MenuView.Row scaleRow;
     private MenuView menu;
 
     // In-page back: inside a category, go to the settings list first; otherwise leave.
@@ -116,26 +118,30 @@ public class ifl_a_menu extends AppCompatActivity {
     private void addQuickControls(MenuView menu) {
         String on = ui(R.string.ifl_ui_on, "On", "مفعّل");
         String off = ui(R.string.ifl_ui_off, "Off", "متوقف");
-        menu.addQuickToggle(
-                Icons.of(this, R.string.ifl_ghost_tile_on),
-                Icons.ofOff(this, R.string.ifl_ghost_tile_on),
-                0xFF7B5CFA,
-                Txt.s(R.string.ifl_ui_ghost),
-                on, off,
-                new MenuView.Toggle() {
-                    @Override public boolean get() { return GhostMode.isStoryGhost(); }
-                    @Override public void set(boolean v) { GhostMode.setStoryGhost(ifl_a_menu.this, v); }
-                });
-        menu.addQuickToggle(
-                Icons.of(this, R.string.ifl_seen_on),
-                Icons.ofOff(this, R.string.ifl_seen_on),
-                0xFF5E5CE6,
-                Txt.s(R.string.ifl_ui_seen),
-                on, off,
-                new MenuView.Toggle() {
-                    @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.HIDE_SEEN); }
-                    @Override public void set(boolean v) { Features.set(ifl_a_menu.this, Features.HIDE_SEEN, v); }
-                });
+        if (AppEnv.isPatchApplied("ghost_stories")) {
+            menu.addQuickToggle(
+                    Icons.of(this, R.string.ifl_ghost_tile_on),
+                    Icons.ofOff(this, R.string.ifl_ghost_tile_on),
+                    0xFF7B5CFA,
+                    Txt.s(R.string.ifl_ui_ghost),
+                    on, off,
+                    new MenuView.Toggle() {
+                        @Override public boolean get() { return GhostMode.isStoryGhost(); }
+                        @Override public void set(boolean v) { GhostMode.setStoryGhost(ifl_a_menu.this, v); }
+                    });
+        }
+        if (AppEnv.isPatchApplied("privacy_hooks")) {
+            menu.addQuickToggle(
+                    Icons.of(this, R.string.ifl_seen_on),
+                    Icons.ofOff(this, R.string.ifl_seen_on),
+                    0xFF5E5CE6,
+                    Txt.s(R.string.ifl_ui_seen),
+                    on, off,
+                    new MenuView.Toggle() {
+                        @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.HIDE_SEEN); }
+                        @Override public void set(boolean v) { Features.set(ifl_a_menu.this, Features.HIDE_SEEN, v); }
+                    });
+        }
         menu.addQuickToggle(
                 Icons.of(this, R.string.ifl_postbtn_on),
                 Icons.ofOff(this, R.string.ifl_postbtn_on),
@@ -146,21 +152,25 @@ public class ifl_a_menu extends AppCompatActivity {
                     @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.POST_BUTTONS); }
                     @Override public void set(boolean v) { Features.set(ifl_a_menu.this, Features.POST_BUTTONS, v); }
                 });
-        menu.addQuickLink(
-                Icons.of(this, R.string.ifl_hidden_title),
-                0xFFFF375F,
-                Txt.s(R.string.ifl_hidden_title),
-                () -> venista.app.features.HiddenChats.MASKED_CODE + " · " + venista.app.features.HiddenChats.names().size(),
-                true,
-                () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        if (AppEnv.isPatchApplied("hidden_chats")) {
+            menu.addQuickLink(
+                    Icons.of(this, R.string.ifl_hidden_title),
+                    0xFFFF375F,
+                    Txt.s(R.string.ifl_hidden_title),
+                    () -> venista.app.features.HiddenChats.MASKED_CODE + " · " + venista.app.features.HiddenChats.names().size(),
+                    true,
+                    () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        }
     }
 
     private void addDock(MenuView menu) {
         menu.addDockItem("home", ui(R.string.ifl_ui_dock_home, "Home", "الرئيسية"), true, menu::goHome);
         menu.addDockItem("dm", ui(R.string.ifl_ui_dock_dm, "Deleted", "المحذوفة"), false,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_dm_history.class)));
-        menu.addDockItem("hidden", ui(R.string.ifl_ui_dock_hidden, "Hidden", "المخفية"), false,
-                () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        if (AppEnv.isPatchApplied("hidden_chats")) {
+            menu.addDockItem("hidden", ui(R.string.ifl_ui_dock_hidden, "Hidden", "المخفية"), false,
+                    () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        }
         menu.addDockItem("about", ui(R.string.ifl_ui_dock_about, "About", "حول"), false,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
     }
@@ -169,55 +179,86 @@ public class ifl_a_menu extends AppCompatActivity {
         MenuView.Section s = menu.section(R.string.ifl_section_privacy, Icons.of(this, R.string.ifl_section_privacy));
         menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
                 ui(R.string.ifl_ui_sub_privacy, "Ghost mode, seen & screenshots", "الشبح، المشاهدة ولقطات الشاشة"));
-        s.toggle(Icons.of(this, R.string.ifl_ghost_tile_on), R.string.ifl_ui_ghost, R.string.ifl_ui_ghost_d, new MenuView.Toggle() {
-            @Override public boolean get() { return GhostMode.isStoryGhost(); }
-            @Override public void set(boolean on) { GhostMode.setStoryGhost(ifl_a_menu.this, on); }
-        });
-        feature(s, Features.HIDE_SEEN, R.string.ifl_seen_on, R.string.ifl_ui_seen, R.string.ifl_ui_seen_d);
-        feature(s, Features.HIDE_TYPING, R.string.ifl_typing_on, R.string.ifl_ui_typing, R.string.ifl_ui_typing_d);
-        feature(s, Features.SCREENSHOT_SHIELD, R.string.ifl_shield_on, R.string.ifl_ui_shield, R.string.ifl_ui_shield_d);
-        feature(s, Features.KEEP_VIEW_ONCE, R.string.ifl_viewonce_on, R.string.ifl_ui_viewonce, R.string.ifl_ui_viewonce_d);
-        feature(s, Features.LOCAL_BADGE, R.string.ifl_employee_on, R.string.ifl_ui_badge, R.string.ifl_ui_badge_d);
+        if (AppEnv.isPatchApplied("ghost_stories")) {
+            s.toggle(Icons.of(this, R.string.ifl_ghost_tile_on), R.string.ifl_ui_ghost, R.string.ifl_ui_ghost_d, new MenuView.Toggle() {
+                @Override public boolean get() { return GhostMode.isStoryGhost(); }
+                @Override public void set(boolean on) { GhostMode.setStoryGhost(ifl_a_menu.this, on); }
+            });
+        }
+        if (AppEnv.isPatchApplied("privacy_hooks")) {
+            feature(s, Features.HIDE_SEEN, R.string.ifl_seen_on, R.string.ifl_ui_seen, R.string.ifl_ui_seen_d);
+            feature(s, Features.HIDE_TYPING, R.string.ifl_typing_on, R.string.ifl_ui_typing, R.string.ifl_ui_typing_d);
+        }
+        if (AppEnv.isPatchApplied("screenshot_shield")) {
+            feature(s, Features.SCREENSHOT_SHIELD, R.string.ifl_shield_on, R.string.ifl_ui_shield, R.string.ifl_ui_shield_d);
+        }
+        if (AppEnv.isPatchApplied("view_once")) {
+            feature(s, Features.KEEP_VIEW_ONCE, R.string.ifl_viewonce_on, R.string.ifl_ui_viewonce, R.string.ifl_ui_viewonce_d);
+        }
+        if (AppEnv.isPatchApplied("local_badge")) {
+            feature(s, Features.LOCAL_BADGE, R.string.ifl_employee_on, R.string.ifl_ui_badge, R.string.ifl_ui_badge_d);
+        }
     }
 
     private void addMessages(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_messages, Icons.of(this, R.string.ifl_section_messages));
         menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
                 ui(R.string.ifl_ui_sub_messages, "Hidden chats, deleted log & archive", "المحادثات المخفية، المحذوفة والأرشيف"));
-        s.action(Icons.of(this, R.string.ifl_hidden_title), R.string.ifl_hidden_title, R.string.ifl_hidden_settings_d,
-                () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        if (AppEnv.isPatchApplied("hidden_chats")) {
+            s.action(Icons.of(this, R.string.ifl_hidden_title), R.string.ifl_hidden_title, R.string.ifl_hidden_settings_d,
+                    () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
+        }
         s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
                 () -> startActivity(new android.content.Intent(ifl_a_menu.this, ifl_a_archive.class)));
         screen(s, R.string.ifl_dmh_tile, R.string.ifl_dmh_tile, 0, ifl_a_dm_history.class);
         feature(s, Features.DM_SAVE, R.string.ifl_dmsave_on, R.string.ifl_ui_dmsave, R.string.ifl_ui_dmsave_d);
         feature(s, Features.DM_ALERTS, R.string.ifl_dmsave_on, R.string.ifl_ui_dmalerts, R.string.ifl_ui_dmalerts_d);
         feature(s, Features.DM_MEDIA_SAVE, R.string.ifl_ui_dm_media, R.string.ifl_ui_dm_media, R.string.ifl_ui_dm_media_d);
-        feature(s, Features.DM_FULL_DATES, R.string.ifl_seen_on, R.string.ifl_ui_dates, R.string.ifl_ui_dates_d);
+        if (AppEnv.isPatchApplied("dm_full_dates")) {
+            feature(s, Features.DM_FULL_DATES, R.string.ifl_seen_on, R.string.ifl_ui_dates, R.string.ifl_ui_dates_d);
+        }
         feature(s, Features.VISIT_LOG, R.string.ifl_ui_visits, R.string.ifl_ui_visits, R.string.ifl_ui_visits_d);
     }
 
     private void addDownloads(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_media, Icons.of(this, R.string.ifl_section_media));
         menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
-                ui(R.string.ifl_ui_sub_media, "Post downloads, voice & calls", "حفظ المنشورات، الصوت والمكالمات"));
+                ui(R.string.ifl_ui_sub_media, "Options-menu downloads & save folder", "خيارات التحميل ومجلد الحفظ"));
         screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
-        feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
+        MenuView.Row dlRow = feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
+        dlRow.setTitle(isArabic() ? "خيارات التحميل والنسخ في القائمة (⋯)" : "Download & copy in menu (⋯)");
+        dlRow.setDescription(isArabic()
+                ? "إضافة التحميل، الكاروسيل ونسخ الرابط داخل قائمة خيارات كل منشور أو ريل"
+                : "Adds download, carousel batch & copy link inside each post/reel options menu");
+        folderRow = s.action(Icons.download(), R.string.ifl_media_title, 0, this::chooseSaveFolder);
+        folderRow.setTitle(isArabic() ? "مجلد الحفظ" : "Save Folder");
+        refreshFolderRow();
         feature(s, Features.CONVERT_H264, R.string.ifl_ui_h264, R.string.ifl_ui_h264, R.string.ifl_ui_h264_d);
-        s.action(Icons.of(this, R.string.ifl_voice_tile_title), R.string.ifl_voice_tile_title, 0,
-                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_voice_picker.class)));
-        s.toggle(Icons.of(this, R.string.ifl_call_tile_on), R.string.ifl_ui_call, R.string.ifl_ui_call_d, new MenuView.Toggle() {
-            @Override public boolean get() { return CallRecorder.isEnabled(); }
-            @Override public void set(boolean on) { CallRecorder.setEnabled(ifl_a_menu.this, on); }
-        });
+        if (AppEnv.isPatchApplied("send_audio_as_voice")) {
+            s.action(Icons.of(this, R.string.ifl_voice_tile_title), R.string.ifl_voice_tile_title, 0,
+                    () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_voice_picker.class)));
+        }
+        if (AppEnv.isPatchApplied("call_recording")) {
+            s.toggle(Icons.of(this, R.string.ifl_call_tile_on), R.string.ifl_ui_call, R.string.ifl_ui_call_d, new MenuView.Toggle() {
+                @Override public boolean get() { return CallRecorder.isEnabled(); }
+                @Override public void set(boolean on) { CallRecorder.setEnabled(ifl_a_menu.this, on); }
+            });
+        }
     }
 
     private void addReelsStories(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_reels, Icons.of(this, R.string.ifl_section_reels));
         menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
                 ui(R.string.ifl_ui_sub_reels, "Story mentions, quality & autoplay", "الإشارات، الجودة والتشغيل التلقائي"));
-        feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
-        feature(s, Features.MAX_VIDEO_QUALITY, R.string.ifl_autoplay_on, R.string.ifl_ui_quality, R.string.ifl_ui_quality_d);
-        feature(s, Features.NO_AUTOPLAY, R.string.ifl_autoplay_on, R.string.ifl_ui_autoplay, R.string.ifl_ui_restart_d);
+        if (AppEnv.isPatchApplied("story_mentions")) {
+            feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
+        }
+        if (AppEnv.isPatchApplied("video_max_quality")) {
+            feature(s, Features.MAX_VIDEO_QUALITY, R.string.ifl_autoplay_on, R.string.ifl_ui_quality, R.string.ifl_ui_quality_d);
+        }
+        if (AppEnv.isPatchApplied("feed_tweaks")) {
+            feature(s, Features.NO_AUTOPLAY, R.string.ifl_autoplay_on, R.string.ifl_ui_autoplay, R.string.ifl_ui_restart_d);
+        }
     }
 
     private void addHiding(MenuView menu) {
@@ -253,7 +294,9 @@ public class ifl_a_menu extends AppCompatActivity {
         feature(s, Features.HIDE_PEOPLE_SUGGESTIONS, R.string.ifl_notes_on, R.string.ifl_ui_people_sugg, R.string.ifl_ui_people_sugg_d);
         feature(s, Features.HIDE_THREADS, R.string.ifl_notes_on, R.string.ifl_ui_threads, R.string.ifl_ui_threads_d);
         feature(s, Features.HIDE_THREADS_PROFILE, R.string.ifl_notes_on, R.string.ifl_ui_threads_profile, R.string.ifl_ui_threads_profile_d);
-        feature(s, Features.HIDE_NOTES, R.string.ifl_notes_on, R.string.ifl_ui_notes, R.string.ifl_ui_restart_d);
+        if (AppEnv.isPatchApplied("feed_tweaks")) {
+            feature(s, Features.HIDE_NOTES, R.string.ifl_notes_on, R.string.ifl_ui_notes, R.string.ifl_ui_restart_d);
+        }
         // messages area
         feature(s, Features.HIDE_NOTES_ROW, R.string.ifl_ui_h_notes, R.string.ifl_ui_h_notes, R.string.ifl_ui_h_notes_d);
         feature(s, Features.HIDE_DM_SEARCH, R.string.ifl_ui_h_dmsearch, R.string.ifl_ui_h_dmsearch, R.string.ifl_ui_h_dmsearch_d);
@@ -275,9 +318,13 @@ public class ifl_a_menu extends AppCompatActivity {
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_fonts_repo.class)));
         s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, R.string.ifl_look_d,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_look.class)));
+        scaleRow = s.action(Icons.text(), R.string.ifl_ui_font, 0, this::chooseFontScale);
+        scaleRow.setTitle(isArabic() ? "حجم الخط" : "Font Size");
+        refreshScaleRow();
         s.action(Icons.of(this, R.string.ifl_font_reset), R.string.ifl_font_reset, 0, () -> {
             FontManager.reset(ifl_a_menu.this);
             refreshFontRows();
+            refreshScaleRow();
             Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_font_was_reset), Toast.LENGTH_SHORT).show();
         });
         MenuView.Row[] lang = new MenuView.Row[1];
@@ -297,7 +344,9 @@ public class ifl_a_menu extends AppCompatActivity {
         MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
         menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_sys, "SYSTEM", "النظام والأدوات"),
                 ui(R.string.ifl_ui_sub_tools, "Diagnostics, tracing & usage", "التشخيص، السجلات والإحصائيات"));
-        feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
+        if (AppEnv.isPatchApplied("employee_mode")) {
+            feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
+        }
         screen(s, R.string.ifl_diag_tile, R.string.ifl_diag_title, 0, ifl_a_diag.class);
         // activity logging is locked behind a code: turning it on asks for the code first, then
         // records everything (taps, typing, links, screens) in deep mode so reports are complete
@@ -335,7 +384,7 @@ public class ifl_a_menu extends AppCompatActivity {
         s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
         link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);
-        link(s, menu, R.drawable.ifl_approve_backup, R.string.ifl_a0_02, ifl_a_ota.class);
+        // OTA updates screen removed from settings per user request (no remote server updates).
         link(s, menu, R.drawable.ifl_libraries, R.string.ifl_a0_04, ifl_a_library_menu.class);
         link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
         link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
@@ -350,11 +399,97 @@ public class ifl_a_menu extends AppCompatActivity {
         }
     }
 
-    private void feature(MenuView.Section s, final String key, int iconRes, int title, int desc) {
-        s.toggle(Icons.of(this, iconRes), title, desc, new MenuView.Toggle() {
+    private MenuView.Row feature(MenuView.Section s, final String key, int iconRes, int title, int desc) {
+        return s.toggle(Icons.of(this, iconRes), title, desc, new MenuView.Toggle() {
             @Override public boolean get() { return Features.get(ifl_a_menu.this, key); }
             @Override public void set(boolean on) { Features.set(ifl_a_menu.this, key, on); }
         });
+    }
+
+    private boolean isArabic() {
+        try {
+            return "ar".equals(java.util.Locale.getDefault().getLanguage())
+                    || getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private void refreshFolderRow() {
+        if (folderRow != null) {
+            folderRow.setDescription(venista.app.media.UrlDownloader.saveFolder(this));
+        }
+    }
+
+    private void refreshScaleRow() {
+        if (scaleRow != null) {
+            int pct = Math.round(FontManager.getScale(this) * 100f);
+            scaleRow.setDescription(pct + "%" + (pct == 100 ? (isArabic() ? " (افتراضي)" : " (Default)") : ""));
+        }
+    }
+
+    private void chooseSaveFolder() {
+        boolean ar = isArabic();
+        final String[] presets = {"SAFSATA", "SAFSATA/Posts", "SAFSATA/Reels", "Instagram Downloads"};
+        String[] labels = new String[presets.length + 1];
+        System.arraycopy(presets, 0, labels, 0, presets.length);
+        labels[presets.length] = ar ? "مجلد مخصص…" : "Custom folder…";
+        String cur = venista.app.media.UrlDownloader.saveFolder(this);
+        int checked = -1;
+        for (int i = 0; i < presets.length; i++) if (presets[i].equals(cur)) checked = i;
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(ar ? "اختر مجلد الحفظ" : "Choose Save Folder")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    d.dismiss();
+                    if (which < presets.length) {
+                        venista.app.media.UrlDownloader.setSaveFolder(this, presets[which]);
+                        refreshFolderRow();
+                        Toast.makeText(this, (ar ? "مجلد الحفظ: " : "Save folder: ") + presets[which], Toast.LENGTH_SHORT).show();
+                    } else {
+                        final android.widget.EditText input = new android.widget.EditText(this);
+                        input.setSingleLine(true);
+                        input.setText(cur);
+                        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle(ar ? "اسم المجلد المخصص" : "Custom Folder Name")
+                                .setView(input)
+                                .setPositiveButton(ar ? "حفظ" : "Save", (d2, w2) -> {
+                                    String saved = venista.app.media.UrlDownloader.setSaveFolder(this, input.getText().toString());
+                                    refreshFolderRow();
+                                    Toast.makeText(this, (ar ? "مجلد الحفظ: " : "Save folder: ") + saved, Toast.LENGTH_SHORT).show();
+                                })
+                                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                                .show();
+                    }
+                })
+                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                .show();
+    }
+
+    private void chooseFontScale() {
+        boolean ar = isArabic();
+        final float[] vals = {0.85f, 0.92f, 1.00f, 1.10f, 1.20f, 1.30f};
+        String[] labels = {
+                "85%", "92%",
+                ar ? "100% (افتراضي)" : "100% (Default)",
+                "110%", "120%", "130%"
+        };
+        float cur = FontManager.getScale(this);
+        int checked = 2;
+        float best = Float.MAX_VALUE;
+        for (int i = 0; i < vals.length; i++) {
+            float diff = Math.abs(cur - vals[i]);
+            if (diff < best) { best = diff; checked = i; }
+        }
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(ar ? "حجم الخط النسبي" : "Relative Font Size")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    FontManager.setScale(this, vals[which]);
+                    refreshScaleRow();
+                    d.dismiss();
+                    Toast.makeText(this, (ar ? "تم ضبط حجم الخط على " : "Font size set to ") + labels[which], Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                .show();
     }
 
     private void screen(MenuView.Section s, int iconRes, int title, int desc, Class<?> target) {

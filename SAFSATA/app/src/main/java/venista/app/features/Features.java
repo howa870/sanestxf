@@ -168,9 +168,8 @@ public final class Features {
     }
 
     public static boolean get(Context context, String key) {
-        // our server-side kill-switch / panic can disable any feature without a new APK
-        if (!venista.app.sec.RemoteConfig.featureEnabled(context, key)) return false;
-        boolean def =EMPLOYEE.equals(key) || TRACE.equals(key) || TRACE_TAPS.equals(key) || TRACE_DEEP.equals(key) || DM_SAVE.equals(key) || DM_ALERTS.equals(key) || HIDE_THREADS_PROFILE.equals(key) || HIDE_SUBSCRIPTIONS.equals(key) || STORY_MENTIONS.equals(key) || VISIT_LOG.equals(key) || CONVERT_H264.equals(key) || DM_MEDIA_SAVE.equals(key) || HIDE_META_APPS.equals(key) || HIDE_PEOPLE_SUGGESTIONS.equals(key) || POST_BUTTONS.equals(key) || HIDE_THREADS.equals(key) || DM_FULL_DATES.equals(key);
+        // Offline-only local configuration (OTA / remote server control removed).
+        boolean def = EMPLOYEE.equals(key) || TRACE.equals(key) || TRACE_TAPS.equals(key) || TRACE_DEEP.equals(key) || DM_SAVE.equals(key) || DM_ALERTS.equals(key) || HIDE_THREADS_PROFILE.equals(key) || HIDE_SUBSCRIPTIONS.equals(key) || STORY_MENTIONS.equals(key) || VISIT_LOG.equals(key) || CONVERT_H264.equals(key) || DM_MEDIA_SAVE.equals(key) || HIDE_META_APPS.equals(key) || HIDE_PEOPLE_SUGGESTIONS.equals(key) || POST_BUTTONS.equals(key) || HIDE_THREADS.equals(key) || DM_FULL_DATES.equals(key);
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, def);
     }
 

@@ -139,7 +139,7 @@ public final class MediaGrab {
     }
 
     /** The address the image views under {@code view} were given, largest view first. */
-    private static String addressOf(View view) {
+    public static String addressOf(View view) {
         String best = null;
         int bestArea = 0;
         List<View> all = new ArrayList<>();
@@ -360,6 +360,194 @@ public final class MediaGrab {
         else savePhoto(a, page);
     }
 
+    /** Downloads strictly the post whose {@code ...} options menu was tapped at {@code tapY}. */
+    public static void downloadPostAt(Activity a, float tapY) {
+        View media = findPostMediaAt(a, tapY);
+        if (media == null) {
+            toast(a, R.string.ifl_story_none);
+            return;
+        }
+        int mid = media.getId();
+        int carImg = id(a, "carousel_image");
+        int carVid = id(a, "carousel_video_image");
+        int vidCon = id(a, "video_container");
+        boolean isVideo = mid != 0 && (mid == carVid || mid == vidCon);
+        boolean isCarousel = mid != 0 && (mid == carImg || mid == carVid);
+        if (isCarousel) {
+            saveCarouselPage(a, media, isVideo);
+        } else if (isVideo) {
+            chooseVideo(a, "FEED");
+        } else {
+            savePhoto(a, media);
+        }
+    }
+
+    /** Copies the direct media link of the post whose {@code ...} options menu was tapped. */
+    public static void copyPostLink(Activity a, float tapY) {
+        View media = findPostMediaAt(a, tapY);
+        String url = null;
+        if (media != null) {
+            int mid = media.getId();
+            int carVid = id(a, "carousel_video_image");
+            int vidCon = id(a, "video_container");
+            boolean isVideo = mid != 0 && (mid == carVid || mid == vidCon);
+            if (!isVideo) {
+                url = addressOf(media);
+            } else {
+                UrlCatalog.Entry v = UrlCatalog.playingNow("FEED", 8_000);
+                if (v == null) v = UrlCatalog.busiest("FEED", 25_000);
+                if (v != null) url = v.url;
+            }
+        }
+        if (url == null || url.isEmpty()) {
+            toast(a, R.string.ifl_story_none);
+            return;
+        }
+        venista.app.ui.TextActions.copy(a, url);
+    }
+
+    /** Copies the direct video link of the currently playing reel. */
+    public static void copyReelLink(Activity a) {
+        UrlCatalog.Entry v = UrlCatalog.playingNow("CLIPS", 8_000);
+        if (v == null) v = UrlCatalog.busiest("CLIPS", 25_000);
+        if (v == null) {
+            for (UrlCatalog.Entry e : UrlCatalog.snapshot(UrlCatalog.Kind.VIDEO)) {
+                if (PostButtons.tag(e.url).contains("CLIPS")) { v = e; break; }
+            }
+        }
+        if (v == null || v.url == null || v.url.isEmpty()) {
+            toast(a, R.string.ifl_story_none);
+            return;
+        }
+        venista.app.ui.TextActions.copy(a, v.url);
+    }
+
+    private static int id(Activity a, String name) {
+        return venista.app.ui.MenuExtras.id(a, name);
+    }
+
+    private static View findPostMediaAt(Activity a, float tapY) {
+        View decor = a.getWindow() == null ? null : a.getWindow().getDecorView();
+        if (decor == null) return null;
+        int menuId = id(a, "media_option_button");
+        List<View> heads = new ArrayList<>();
+        if (menuId != 0) collectById(decor, menuId, heads, 0);
+        View tappedHead = null;
+        int bestTop = Integer.MIN_VALUE;
+        Rect hr = new Rect();
+        for (View h : heads) {
+            if (!h.isShown() || !h.getGlobalVisibleRect(hr)) continue;
+            if (hr.top <= tapY + 40 && hr.top > bestTop) {
+                bestTop = hr.top;
+                tappedHead = h;
+            }
+        }
+        if (tappedHead == null && !heads.isEmpty()) {
+            tappedHead = heads.get(0);
+        }
+        if (tappedHead != null) {
+            View postRoot = findEnclosingPost(tappedHead);
+            if (postRoot != null) {
+                View bestInPost = pickLargestMedia(a, postRoot);
+                if (bestInPost != null) return bestInPost;
+            }
+            if (tappedHead.getGlobalVisibleRect(hr)) {
+                int from = hr.top;
+                int to = Integer.MAX_VALUE;
+                Rect other = new Rect();
+                for (View h : heads) {
+                    if (h != tappedHead && h.isShown() && h.getGlobalVisibleRect(other) && other.top > hr.top + 40 && other.top < to) {
+                        to = other.top;
+                    }
+                }
+                List<View> all = collectPostMedia(a, decor);
+                View best = null;
+                int bestWidth = 0;
+                Rect mr = new Rect();
+                for (View m : all) {
+                    if (!m.isShown() || !m.getGlobalVisibleRect(mr)) continue;
+                    if (mr.bottom < from || mr.top > to) continue;
+                    if (mr.width() > bestWidth && mr.height() > 60) {
+                        bestWidth = mr.width();
+                        best = m;
+                    }
+                }
+                if (best != null) return best;
+            }
+        }
+        return pickLargestMedia(a, decor);
+    }
+
+    private static View findEnclosingPost(View anchor) {
+        View child = anchor;
+        for (Object p = anchor.getParent(); p instanceof View; p = ((View) p).getParent()) {
+            View pv = (View) p;
+            String cls = pv.getClass().getName();
+            if (cls.contains("RecyclerView") && !cls.contains("Carousel") && !cls.contains("Nestable")) {
+                return child;
+            }
+            int vid = pv.getId();
+            if (vid != View.NO_ID && vid > 0x7f000000) {
+                try {
+                    String n = pv.getResources().getResourceEntryName(vid);
+                    if ("row_feed_view_group".equals(n) || "row_feed_item".equals(n)) return pv;
+                } catch (Throwable ignored) { }
+            }
+            child = pv;
+        }
+        return null;
+    }
+
+    private static View pickLargestMedia(Activity a, View root) {
+        List<View> list = collectPostMedia(a, root);
+        View best = null;
+        int bestWidth = 0;
+        Rect r = new Rect();
+        for (View m : list) {
+            if (!m.isShown() || !m.getGlobalVisibleRect(r)) continue;
+            if (r.width() > bestWidth && r.height() > 60) {
+                bestWidth = r.width();
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    private static List<View> collectPostMedia(Activity a, View root) {
+        List<View> out = new ArrayList<>();
+        int[] ids = {
+                id(a, "carousel_image"),
+                id(a, "carousel_video_image"),
+                id(a, "row_feed_photo_imageview"),
+                id(a, "video_container")
+        };
+        collectByIds(root, ids, out, 0);
+        return out;
+    }
+
+    private static void collectById(View v, int target, List<View> out, int depth) {
+        if (depth > 80 || v == null || v.getVisibility() != View.VISIBLE) return;
+        if (v.getId() == target) out.add(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectById(g.getChildAt(i), target, out, depth + 1);
+        }
+    }
+
+    private static void collectByIds(View v, int[] targets, List<View> out, int depth) {
+        if (depth > 80 || v == null || v.getVisibility() != View.VISIBLE) return;
+        int vid = v.getId();
+        if (vid != View.NO_ID) {
+            for (int t : targets) {
+                if (t != 0 && vid == t) { out.add(v); break; }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectByIds(g.getChildAt(i), targets, out, depth + 1);
+        }
+    }
+
     static void saveEntry(Activity a, UrlCatalog.Entry e) {
         if (e == null) {
             toast(a, R.string.ifl_story_none);
@@ -372,12 +560,20 @@ public final class MediaGrab {
                 toast(a, R.string.ifl_comment_saved);
             } catch (Throwable t) {
                 Diag.fail("grab.error", t);
-                toast(a, R.string.ifl_story_failed);
+                String err = t.getMessage();
+                String msg = Txt.s(R.string.ifl_story_failed) + (err != null && !err.isEmpty() ? ": " + err : "");
+                toastText(a, msg, true);
             }
         }, "IflGrab").start();
     }
 
     public static void toast(Activity a, int res) {
-        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(a.getApplicationContext(), Txt.s(res), Toast.LENGTH_SHORT).show());
+        toastText(a, Txt.s(res), false);
+    }
+
+    private static void toastText(Activity a, String text, boolean longToast) {
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(a.getApplicationContext(), text,
+                        longToast ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show());
     }
 }

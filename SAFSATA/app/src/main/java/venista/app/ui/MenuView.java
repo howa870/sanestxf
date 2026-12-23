@@ -1135,6 +1135,10 @@ public final class MenuView extends ScrollView {
             title.setText(Txt.s(res));
         }
 
+        public void setTitle(String value) {
+            title.setText(value);
+        }
+
         private String haystack() {
             return (title.getText() + " " + desc.getText()).toLowerCase(Locale.getDefault());
         }

@@ -32,13 +32,12 @@ public class AppInit {
         AppEnv.IFL_LANG = iflLocale;
         venista.app.trace.Trace.install(application);
         venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
-        venista.app.sec.RemoteConfig.start(application); // our own server-side control (flags, panic, values)
-        venista.app.sec.UpdateGate.start(application); // forced update gate (repo-driven, Telegram-only)
+        // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
         start("LocalBadge", () -> venista.app.features.LocalBadge.warm(application));
         start("FontManager", () -> venista.app.font.FontManager.install(application));
         start("DmHistory", () -> venista.app.dm.DmHistory.start(application));
-        start("PostButtons", () -> venista.app.media.PostButtons.start(application));
+        // PostButtons overlay removed per user request — download & link actions live inside post/reel options menus (SheetExtras).
         venista.app.ui.Txt.attach(application);
         start("MenuExtras", () -> venista.app.ui.MenuExtras.start(application));
         start("WelcomeDialog", () -> venista.app.ui.WelcomeDialog.start(application));
@@ -57,7 +56,7 @@ public class AppInit {
         start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
         start("InstagramChromeLayout", () -> venista.app.ui.InstagramChromeLayout.start(application));
         start("BadgePainter", () -> venista.app.ui.BadgePainter.start(application));
-        start("ReelDownloadButton", () -> venista.app.media.ReelDownloadButton.start(application));
+        // Floating ReelDownloadButton removed — per-post / per-reel inline buttons now live in PostButtons.
         start("Cleaner", () -> venista.app.ui.Cleaner.start(application));
         start("FollowListTools", () -> venista.app.ui.FollowListTools.start(application));
         start("EmojiImages", () -> venista.app.ui.EmojiImages.start(application));

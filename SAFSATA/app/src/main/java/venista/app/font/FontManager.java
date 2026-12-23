@@ -45,11 +45,16 @@ public final class FontManager {
     private static final String PREFS = "ifl_fonts";
     private static final String KEY_TEXT = "text";
     private static final String KEY_EMOJI = "emoji";
+    private static final String KEY_SCALE = "font_scale";
     private static final String DIR = "ifl_fonts";
+
+    public static final float SCALE_MIN = 0.85f;
+    public static final float SCALE_MAX = 1.30f;
 
     private static Application app;
     private static File textFile;
     private static File emojiFile;
+    private static float fontScale = 1.0f;
     private static Typeface base;
     private static boolean baseBuilt;
     private static boolean broken;
@@ -58,6 +63,8 @@ public final class FontManager {
     private static final Set<Typeface> mine = Collections.newSetFromMap(new IdentityHashMap<Typeface, Boolean>());
     private static final Map<Integer, Typeface> derived = new java.util.HashMap<>();
     private static final Map<Activity, ViewTreeObserver.OnGlobalLayoutListener> listeners = new WeakHashMap<>();
+    private static final Map<TextView, Float> baseSizes = new WeakHashMap<>();
+    private static final Map<TextView, Float> appliedSizes = new WeakHashMap<>();
 
     private FontManager() {}
 
@@ -100,6 +107,51 @@ public final class FontManager {
     private static void loadFiles() {
         textFile = existing(prefs().getString(KEY_TEXT, null));
         emojiFile = existing(prefs().getString(KEY_EMOJI, null));
+        fontScale = clampScale(prefs().getFloat(KEY_SCALE, 1.0f));
+    }
+
+    private static float clampScale(float s) {
+        if (Float.isNaN(s) || Float.isInfinite(s)) return 1.0f;
+        return Math.max(SCALE_MIN, Math.min(SCALE_MAX, s));
+    }
+
+    public static float getScale() { return fontScale; }
+
+    public static float getScale(Context context) {
+        try {
+            if (app == null && context != null) {
+                app = (Application) context.getApplicationContext();
+                fontScale = clampScale(prefs().getFloat(KEY_SCALE, 1.0f));
+            }
+        } catch (Throwable ignored) { }
+        return fontScale;
+    }
+
+    /** Updates the relative font size scale (0.85x–1.30x) and applies it immediately to open screens. */
+    public static void setScale(Context context, float scale) {
+        if (context != null && app == null) app = (Application) context.getApplicationContext();
+        float clamped = clampScale(scale);
+        fontScale = clamped;
+        try {
+            if (app != null) prefs().edit().putFloat(KEY_SCALE, clamped).apply();
+        } catch (Throwable ignored) { }
+        final Activity[] open = listeners.keySet().toArray(new Activity[0]);
+        onMain(new Runnable() {
+            @Override public void run() {
+                try {
+                    for (Activity a : open) {
+                        View root = a.getWindow() == null ? null : a.getWindow().getDecorView();
+                        if (root != null) guardedWalk(root);
+                    }
+                    if (Math.abs(fontScale - 1.0f) <= 0.005f) {
+                        baseSizes.clear();
+                        appliedSizes.clear();
+                    }
+                } catch (Throwable t) {
+                    Diag.fail("font.scale", t);
+                }
+            }
+        });
     }
 
     private static File existing(String path) {
@@ -329,12 +381,17 @@ public final class FontManager {
         if (files != null) for (File f : files) f.delete();
         textFile = null;
         emojiFile = null;
+        fontScale = 1.0f;
         emojiReplacedCache = null;
         broken = false;
         // Views keep our typeface until Instagram sets its own again: hand them a default first.
         final Activity[] open = listeners.keySet().toArray(new Activity[0]);
         onMain(new Runnable() {
-            @Override public void run() { for (Activity a : open) restoreAll(a); }
+            @Override public void run() {
+                for (Activity a : open) restoreAll(a);
+                baseSizes.clear();
+                appliedSizes.clear();
+            }
         });
         rebuild();
     }
@@ -548,12 +605,12 @@ public final class FontManager {
             final View decor = root;
             ViewTreeObserver.OnGlobalLayoutListener l = new ViewTreeObserver.OnGlobalLayoutListener() {
                 @Override public void onGlobalLayout() {
-                    if (!broken && (textFile != null || emojiFile != null)) guardedWalk(decor);
+                    if (!broken && shouldWalk()) guardedWalk(decor);
                 }
             };
             listeners.put(activity, l);
             root.getViewTreeObserver().addOnGlobalLayoutListener(l);
-            if (textFile != null || emojiFile != null) guardedWalk(root);
+            if (shouldWalk()) guardedWalk(root);
         } catch (Throwable t) {
             Diag.fail("font.attach", t);
         }
@@ -596,19 +653,56 @@ public final class FontManager {
         }
     }
 
+    private static boolean shouldWalk() {
+        return textFile != null || emojiFile != null
+                || Math.abs(fontScale - 1.0f) > 0.005f || !baseSizes.isEmpty();
+    }
+
     private static void apply(TextView tv) {
         if (tv == null) return;
-        Typeface current = tv.getTypeface();
-        if (current != null && isMine(current)) return;
         CharSequence text = tv.getText();
         // Icon fonts draw private-use characters; leave those views alone.
         if (text != null && text.length() > 0) {
             char c = text.charAt(0);
             if (c >= 0xE000 && c <= 0xF8FF) return;
         }
+        applyScale(tv);
+        if (textFile == null && emojiFile == null) return;
+        Typeface current = tv.getTypeface();
+        if (current != null && isMine(current)) return;
         Typeface d = derive(current);
         if (d != null) { tv.setTypeface(d); Diag.hit("font.textview_changed"); }
         traceMap("view", current, d, tv);
+    }
+
+    private static void applyScale(TextView tv) {
+        try {
+            boolean isDefault = Math.abs(fontScale - 1.0f) <= 0.005f;
+            Float basePx = baseSizes.get(tv);
+            if (isDefault) {
+                if (basePx != null) {
+                    Float lastApplied = appliedSizes.remove(tv);
+                    baseSizes.remove(tv);
+                    if (lastApplied != null && Math.abs(tv.getTextSize() - lastApplied) <= 1.0f) {
+                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, basePx);
+                    }
+                }
+                return;
+            }
+            float curPx = tv.getTextSize();
+            Float lastApplied = appliedSizes.get(tv);
+            if (basePx == null || (lastApplied != null && Math.abs(curPx - lastApplied) > 1.0f)) {
+                basePx = curPx;
+                baseSizes.put(tv, basePx);
+            }
+            float targetPx = basePx * fontScale;
+            if (targetPx > 1f && Math.abs(curPx - targetPx) > 0.5f) {
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+                appliedSizes.put(tv, targetPx);
+            } else {
+                appliedSizes.put(tv, curPx);
+            }
+        } catch (Throwable ignored) { }
     }
 
     /** After a reset, give each of our TextViews back a default typeface so Instagram can restyle it. */
@@ -624,6 +718,11 @@ public final class FontManager {
             TextView tv = (TextView) v;
             Typeface t = tv.getTypeface();
             if (t != null && isMine(t)) tv.setTypeface(Typeface.DEFAULT, t.getStyle());
+            Float basePx = baseSizes.get(tv);
+            Float lastApplied = appliedSizes.get(tv);
+            if (basePx != null && lastApplied != null && Math.abs(tv.getTextSize() - lastApplied) <= 1.0f) {
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, basePx);
+            }
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;

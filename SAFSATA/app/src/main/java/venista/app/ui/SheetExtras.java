@@ -10,20 +10,24 @@ import android.widget.PopupWindow;
 import android.widget.TextView;
 
 import java.util.List;
+import java.util.Locale;
 
 import venista.app.R;
 import venista.app.diag.Diag;
+import venista.app.features.Features;
 import venista.app.media.MediaGrab;
 import venista.app.media.StoryTools;
 
 /**
- * Adds Venista's actions to Instagram's own "..." menus, as a row of buttons on the top edge of
- * the menu: save / copy link in a story's or highlight's menu, save video / save sound in a
- * reel's menu, and save sound in an audio page's menu. Comment sheets and every other sheet are
- * left alone. Driven by MenuExtras' tick, so it costs nothing extra.
+ * Adds SAFSATA's per-item actions to Instagram's own "..." options menus (without altering or
+ * crowding Instagram's native action bar buttons):
+ *  - POST: Download post, Download all carousel pages, Copy post link, Post info
+ *  - REEL: Download reel, Save sound, Copy reel link, Reel info
+ *  - STORY: Save story, Copy link, Mentions, Save all stories
+ *  - AUDIO: Save sound
  */
 final class SheetExtras {
-    private static final int TINT = 0xFF7B5CFA;
+    private static final int DEFAULT_TINT = 0xFF0A84FF;
 
     private enum Kind { STORY, REEL, AUDIO, POST }
 
@@ -65,6 +69,23 @@ final class SheetExtras {
         return null;
     }
 
+    private static boolean isArabic(Activity a) {
+        try {
+            return "ar".equals(Locale.getDefault().getLanguage())
+                    || a.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static int accentColor(Activity a) {
+        try {
+            SafsataThemes.ThemeSpec t = SafsataThemes.current(a);
+            if (t != null && !t.isDefault) return SafsataThemes.ensureOpaque(t.accent);
+        } catch (Throwable ignored) { }
+        return DEFAULT_TINT;
+    }
+
     private static int dp(Activity a, int v) {
         return Math.round(v * a.getResources().getDisplayMetrics().density);
     }
@@ -82,36 +103,45 @@ final class SheetExtras {
             return;
         }
         dismiss();
+        boolean ar = isArabic(a);
+        boolean dlEnabled = Features.get(a, Features.POST_BUTTONS);
+        int tint = accentColor(a);
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
         switch (kind) {
             case STORY:
-                row.addView(pill(a, R.string.ifl_story_save, () -> {
+                row.addView(pill(a, Txt.s(R.string.ifl_story_save), tint, () -> {
                     View media = find(a, roots, "reel_viewer_media_container");
                     if (media == null) media = find(a, roots, "reel_viewer_media_layout");
                     StoryTools.save(a, media);
                 }));
-                row.addView(pill(a, R.string.ifl_story_link, () -> StoryTools.link(a)));
-                row.addView(pill(a, R.string.ifl_story_mentions, () -> StoryTools.mentions(a, find(a, roots, "reel_sticker_accessibility_container"))));
-                row.addView(pill(a, R.string.ifl_bulk_all_stories, () -> venista.app.media.BulkDownload.stories(a, venista.app.media.StoryMentionBadge.CURRENT_OWNER)));
+                row.addView(pill(a, Txt.s(R.string.ifl_story_link), tint, () -> StoryTools.link(a)));
+                row.addView(pill(a, Txt.s(R.string.ifl_story_mentions), tint, () -> StoryTools.mentions(a, find(a, roots, "reel_sticker_accessibility_container"))));
+                row.addView(pill(a, Txt.s(R.string.ifl_bulk_all_stories), tint, () -> venista.app.media.BulkDownload.stories(a, venista.app.media.StoryMentionBadge.CURRENT_OWNER)));
                 break;
             case REEL:
-                row.addView(pill(a, R.string.ifl_reel_save, () -> MediaGrab.chooseVideo(a, "CLIPS")));
-                row.addView(pill(a, R.string.ifl_audio_save, () -> MediaGrab.saveReelAudio(a)));
-                row.addView(pill(a, R.string.ifl_reel_info, () -> venista.app.media.ReelInfo.show(a, name -> find(a, roots, name))));
+                if (dlEnabled) {
+                    row.addView(pill(a, ar ? "تحميل الريل" : "Download Reel", tint, () -> MediaGrab.chooseVideo(a, "CLIPS")));
+                    row.addView(pill(a, Txt.s(R.string.ifl_audio_save), tint, () -> MediaGrab.saveReelAudio(a)));
+                    row.addView(pill(a, ar ? "نسخ رابط الريل" : "Copy Reel Link", tint, () -> MediaGrab.copyReelLink(a)));
+                }
+                row.addView(pill(a, Txt.s(R.string.ifl_reel_info), tint, () -> venista.app.media.ReelInfo.show(a, name -> find(a, roots, name))));
                 break;
             case AUDIO:
-                row.addView(pill(a, R.string.ifl_audio_save, () -> MediaGrab.saveLatestAudio(a)));
+                row.addView(pill(a, Txt.s(R.string.ifl_audio_save), tint, () -> MediaGrab.saveLatestAudio(a)));
                 break;
             case POST: {
                 final float tapY = venista.app.trace.Trace.lastDownY();
-                row.addView(pill(a, R.string.ifl_post_info, () -> venista.app.media.PostInfo.show(a, tapY)));
-                row.addView(pill(a, R.string.ifl_bulk_all_pages, () -> venista.app.media.BulkDownload.carousel(a, venista.app.media.PostInfo.author(a, tapY))));
+                if (dlEnabled) {
+                    row.addView(pill(a, ar ? "تحميل المنشور" : "Download Post", tint, () -> MediaGrab.downloadPostAt(a, tapY)));
+                    row.addView(pill(a, ar ? "تحميل كل الكاروسيل" : "Save Carousel", tint, () -> venista.app.media.BulkDownload.carousel(a, venista.app.media.PostInfo.author(a, tapY))));
+                    row.addView(pill(a, ar ? "نسخ رابط المنشور" : "Copy Link", tint, () -> MediaGrab.copyPostLink(a, tapY)));
+                }
+                row.addView(pill(a, Txt.s(R.string.ifl_post_info), tint, () -> venista.app.media.PostInfo.show(a, tapY)));
                 break;
             }
         }
-        // more buttons than fit: the row scrolls sideways
         android.widget.HorizontalScrollView wrap = new android.widget.HorizontalScrollView(a);
         wrap.setHorizontalScrollBarEnabled(false);
         wrap.setFillViewport(true);
@@ -130,20 +160,20 @@ final class SheetExtras {
         }
     }
 
-    private static TextView pill(Activity a, int label, Runnable action) {
+    private static TextView pill(Activity a, String labelText, int tint, Runnable action) {
         TextView b = new TextView(a);
-        b.setText(Txt.s(label));
-        b.setTextColor(0xFFFFFFFF);
-        b.setTextSize(14);
+        b.setText(labelText);
+        b.setTextColor(SafsataThemes.ensureReadable(0xFFFFFFFF, tint, 4.5));
+        b.setTextSize(13.5f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(a, 18), 0, dp(a, 18), 0);
+        b.setPadding(dp(a, 16), 0, dp(a, 16), 0);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(TINT);
-        shape.setCornerRadius(dp(a, 22));
+        shape.setColor(tint);
+        shape.setCornerRadius(dp(a, 12));
         b.setBackground(shape);
-        b.setElevation(dp(a, 6));
+        b.setElevation(dp(a, 4));
         b.setOnClickListener(v -> {
-            venista.app.trace.Trace.event("ACT", "SAFSATA button: " + Txt.s(label));
+            venista.app.trace.Trace.event("ACT", "SAFSATA menu action: " + labelText);
             Icons.pop(v);
             try {
                 action.run();
@@ -152,7 +182,7 @@ final class SheetExtras {
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1);
-        lp.setMargins(dp(a, 6), 0, dp(a, 6), 0);
+        lp.setMargins(dp(a, 5), 0, dp(a, 5), 0);
         b.setLayoutParams(lp);
         return b;
     }

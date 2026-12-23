@@ -48,11 +48,15 @@ public final class BulkDownload {
 
     /** Every page of the newest loaded carousel post of this account. */
     public static void carousel(Activity a, String owner) {
+        if (owner == null || owner.isEmpty()) {
+            a.runOnUiThread(() -> MediaGrab.toast(a, R.string.ifl_bulk_none));
+            return;
+        }
         new Thread(() -> {
             List<Object> pages = null;
             for (Object m : MediaIndex.live()) {
                 try {
-                    if (owner != null && !owner.equalsIgnoreCase(ownerOf(m))) continue;
+                    if (!owner.equalsIgnoreCase(ownerOf(m))) continue;
                     List<Object> kids = children(m);
                     if (kids != null && kids.size() > 1) { pages = kids; break; }
                 } catch (Throwable ignored) { }

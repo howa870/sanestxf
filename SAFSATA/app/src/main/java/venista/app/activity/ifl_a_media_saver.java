@@ -54,6 +54,7 @@ public class ifl_a_media_saver extends Activity {
     private List<UrlCatalog.Entry> items = new ArrayList<>();
     private UrlCatalog.Kind filter;
     private TextView count;
+    private Button folderBtn;
     private Adapter adapter;
 
     @Override
@@ -71,6 +72,12 @@ public class ifl_a_media_saver extends Activity {
         TextView title = text(Txt.s(comments ? R.string.ifl_comment_media_title : R.string.ifl_media_title), 22, Color.WHITE, true);
         root.addView(title);
         root.addView(text(Txt.s(R.string.ifl_media_hint), 12, Color.parseColor("#98989F"), false));
+
+        folderBtn = new Button(this);
+        folderBtn.setAllCaps(false);
+        folderBtn.setOnClickListener(v -> chooseSaveFolder());
+        refreshFolderBtn();
+        root.addView(folderBtn);
 
         LinearLayout chips = new LinearLayout(this);
         chips.setOrientation(LinearLayout.HORIZONTAL);
@@ -100,6 +107,7 @@ public class ifl_a_media_saver extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshFolderBtn();
         if (adapter != null) reload();
     }
 
@@ -117,6 +125,57 @@ public class ifl_a_media_saver extends Activity {
         b.setAllCaps(false);
         b.setOnClickListener(v -> { filter = kind; reload(); });
         return b;
+    }
+
+    private boolean isArabic() {
+        try {
+            return "ar".equals(java.util.Locale.getDefault().getLanguage())
+                    || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private void refreshFolderBtn() {
+        if (folderBtn != null) {
+            String f = UrlDownloader.saveFolder(this);
+            folderBtn.setText((isArabic() ? "مجلد الحفظ: " : "Save folder: ") + f);
+        }
+    }
+
+    private void chooseSaveFolder() {
+        boolean ar = isArabic();
+        final String[] presets = {"SAFSATA", "SAFSATA/Posts", "SAFSATA/Reels", "Instagram Downloads"};
+        String[] labels = new String[presets.length + 1];
+        System.arraycopy(presets, 0, labels, 0, presets.length);
+        labels[presets.length] = ar ? "مجلد مخصص…" : "Custom folder…";
+        String cur = UrlDownloader.saveFolder(this);
+        int checked = -1;
+        for (int i = 0; i < presets.length; i++) if (presets[i].equals(cur)) checked = i;
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(ar ? "اختر مجلد الحفظ" : "Choose Save Folder")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    d.dismiss();
+                    if (which < presets.length) {
+                        UrlDownloader.setSaveFolder(this, presets[which]);
+                        refreshFolderBtn();
+                    } else {
+                        final android.widget.EditText input = new android.widget.EditText(this);
+                        input.setSingleLine(true);
+                        input.setText(cur);
+                        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle(ar ? "اسم المجلد المخصص" : "Custom Folder Name")
+                                .setView(input)
+                                .setPositiveButton(ar ? "حفظ" : "Save", (d2, w2) -> {
+                                    UrlDownloader.setSaveFolder(this, input.getText().toString());
+                                    refreshFolderBtn();
+                                })
+                                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                                .show();
+                    }
+                })
+                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                .show();
     }
 
     private void reload() {

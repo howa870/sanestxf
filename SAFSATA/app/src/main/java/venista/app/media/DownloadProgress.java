@@ -91,7 +91,7 @@ public final class DownloadProgress {
         JOBS.remove(j.id);
         CURRENT.remove();
         String text = j.cancelled ? Txt.s(R.string.ifl_dl_cancelled) : ok ? Txt.s(R.string.ifl_dl_done) : Txt.s(R.string.ifl_dl_failed) + (message == null ? "" : ": " + message);
-        post(j, 0, 0, true, text);
+        post(j, 0, 0, true, ok, text);
         try {
             venista.app.archive.Archive.Download d = new venista.app.archive.Archive.Download();
             d.at = j.started;
@@ -108,13 +108,23 @@ public final class DownloadProgress {
     }
 
     private static void post(Job j, long done, long total, boolean finished, String text) {
+        post(j, done, total, finished, true, text);
+    }
+
+    private static void post(Job j, long done, long total, boolean finished, boolean ok, String text) {
         try {
             NotificationManager nm = (NotificationManager) j.app.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
+            if (nm == null) {
+                if (finished && text != null) toastFallback(j.app, text, !ok && !j.cancelled);
+                return;
+            }
+            int smallIcon = finished
+                    ? (ok || j.cancelled ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
+                    : android.R.drawable.stat_sys_download;
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(j.app, CHANNEL) : new Notification.Builder(j.app);
-            b.setSmallIcon(finished ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download)
+            b.setSmallIcon(smallIcon)
                     .setContentTitle(j.title)
-                    .setOnlyAlertOnce(true);
+                    .setOnlyAlertOnce(!finished || ok);
             if (finished) {
                 b.setContentText(text).setAutoCancel(true).setOngoing(false);
             } else {
@@ -129,10 +139,22 @@ public final class DownloadProgress {
             if (Build.VERSION.SDK_INT >= 33
                     && j.app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                if (finished && text != null) toastFallback(j.app, text, !ok && !j.cancelled);
                 return;
             }
             nm.notify("ifl_dl", j.id, b.build());
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) {
+            if (finished && text != null) toastFallback(j.app, text, !ok && !j.cancelled);
+        }
+    }
+
+    private static void toastFallback(final Context app, final String msg, final boolean longToast) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                android.widget.Toast.makeText(app, msg,
+                        longToast ? android.widget.Toast.LENGTH_LONG : android.widget.Toast.LENGTH_SHORT).show();
+            } catch (Throwable ignored) { }
+        });
     }
 
     private static String mb(long bytes) {

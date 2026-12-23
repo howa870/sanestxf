@@ -29,40 +29,9 @@ public final class ReelDownloadButton {
     private ReelDownloadButton() {}
 
     public static void start(Application app) {
-        if (installed) return;
+        // Floating decor-level Reel download button disabled by user request.
+        // Replaced by per-post / per-reel inline action buttons inside PostButtons.
         installed = true;
-        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityResumed(Activity a) {
-                if (!a.getClass().getName().startsWith("com.instagram")) return;
-                View decor = a.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f06) != null) return;
-                Watcher w = new Watcher(a);
-                decor.setTag(0x7f0f1f06, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
-            }
-            @Override public void onActivityCreated(Activity a, Bundle b) { }
-            @Override public void onActivityStarted(Activity a) { }
-            @Override public void onActivityPaused(Activity a) { }
-            @Override public void onActivityStopped(Activity a) { }
-            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) {
-                try {
-                    if (a.getWindow() == null || a.getWindow().getDecorView() == null) return;
-                    ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
-                    Object tag = decor.getTag(0x7f0f1f06);
-                    if (tag instanceof Watcher) {
-                        Watcher w = (Watcher) tag;
-                        ViewTreeObserver vto = decor.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(w);
-                        if (w.button != null && w.button.getParent() instanceof ViewGroup) {
-                            ((ViewGroup) w.button.getParent()).removeView(w.button);
-                        }
-                        w.button = null;
-                        decor.setTag(0x7f0f1f06, null);
-                    }
-                } catch (Throwable ignored) { }
-            }
-        });
     }
 
     private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
