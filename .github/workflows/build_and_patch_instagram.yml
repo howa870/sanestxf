@@ -645,6 +645,7 @@ jobs:
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
 
@@ -656,6 +657,7 @@ jobs:
           path: |
             work/patch/instagram/build/clone.apk
             work/patch/instagram/build/build_info.json
+          compression-level: 0
           if-no-files-found: warn
           retention-days: 14
 
