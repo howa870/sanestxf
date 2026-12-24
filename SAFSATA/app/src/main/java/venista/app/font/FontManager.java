@@ -40,7 +40,7 @@ import java.util.WeakHashMap;
  */
 public final class FontManager {
 
-    public static final long MAX_FONT_BYTES = 40L * 1024 * 1024;
+    public static final long MAX_FONT_BYTES = 100L * 1024 * 1024;
 
     private static final String PREFS = "ifl_fonts";
     private static final String KEY_TEXT = "text";

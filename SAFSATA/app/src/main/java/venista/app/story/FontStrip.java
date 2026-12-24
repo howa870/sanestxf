@@ -29,6 +29,7 @@ public final class FontStrip extends View {
     private final float density;
     private final float chipW, chipH, gap, radius, pad;
     private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final OverScroller scroller;
@@ -51,11 +52,13 @@ public final class FontStrip extends View {
         super(c);
         this.dark = dark;
         density = c.getResources().getDisplayMetrics().density;
-        chipW = 112 * density;
-        chipH = 40 * density;
-        gap = 8 * density;
-        radius = 20 * density;
-        pad = 10 * density;
+        chipW = 114 * density;
+        chipH = 38 * density;
+        gap = 7 * density;
+        radius = 19 * density;
+        pad = 12 * density;
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(Math.max(1f, 0.9f * density));
         scroller = new OverScroller(c);
         ViewConfiguration vc = ViewConfiguration.get(c);
         slop = vc.getScaledTouchSlop();
@@ -105,21 +108,29 @@ public final class FontStrip extends View {
         float top = (getHeight() - chipH) / 2f;
         int first = Math.max(0, (int) ((scroll - gap) / pitch()));
         int last = Math.min(n - 1, (int) ((scroll + getWidth()) / pitch()) + 1);
+        float inset = stroke.getStrokeWidth() / 2f;
         for (int i = first; i <= last; i++) {
             float left = gap + i * pitch() - scroll;
-            rect.set(left, top, left + chipW, top + chipH);
+            rect.set(left + inset, top + inset, left + chipW - inset, top + chipH - inset);
             boolean on = i == selected;
-            bg.setColor(on ? 0xFFFFFFFF : (dark ? 0x80000000 : 0x33000000));
+            if (on) {
+                bg.setColor(dark ? 0xFFF7F7FA : 0xFF141418);
+                stroke.setColor(dark ? 0x40FFFFFF : 0x33000000);
+            } else {
+                bg.setColor(dark ? 0xC4141418 : 0xD9F5F5F7);
+                stroke.setColor(dark ? 0x2EFFFFFF : 0x22000000);
+            }
             canvas.drawRoundRect(rect, radius, radius, bg);
+            canvas.drawRoundRect(rect, radius, radius, stroke);
             File f = fonts.get(i);
             StoryFonts.Loaded l = StoryFonts.peek(f);
-            int color = on ? 0xFF000000 : 0xFFFFFFFF;
+            int color = on ? (dark ? 0xFF111114 : 0xFFFFFFFF) : (dark ? 0xFFF2F2F5 : 0xFF18181C);
             if (l == null) {
                 if (!StoryFonts.isBad(f)) StoryFonts.request(f, redraw);
                 // placeholder until the font is open: the name, small and dim
-                drawFitted(canvas, StoryFonts.label(f), Typeface.DEFAULT, (color & 0x00FFFFFF) | 0x80000000, rect, 11);
+                drawFitted(canvas, StoryFonts.label(f), Typeface.DEFAULT, (color & 0x00FFFFFF) | 0x99000000, rect, 11);
             } else {
-                drawFitted(canvas, l.preview, l.typeface, color, rect, 17);
+                drawFitted(canvas, l.preview, l.typeface, color, rect, 16);
             }
         }
     }

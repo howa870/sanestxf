@@ -45,7 +45,7 @@ import venista.app.diag.Diag;
 public final class StoryFonts {
     public static final String PREVIEW_AR = "سيف علي";
     public static final String PREVIEW_LATIN = "Saif Ali";
-    public static final long MAX_BYTES = 40L * 1024 * 1024;
+    public static final long MAX_BYTES = 100L * 1024 * 1024;
     private static final String DIR = "ifl_story_fonts";
     private static final int CACHE_SIZE = 48;
 

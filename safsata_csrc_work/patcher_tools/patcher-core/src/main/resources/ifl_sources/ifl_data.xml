@@ -8,17 +8,14 @@
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_menu"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_voice_picker" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_chat_bg" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_diag" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_dm_history" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_dm_thread" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_media_saver" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_story_fonts" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_hidden_chats" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_archive" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_look" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_metaconfig" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_usage" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_fonts_repo" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_ota"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_language"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_misc"/>
@@ -1755,7 +1752,7 @@
             <string name="ifl_font_reset">Reset font and emoji to Instagram defaults</string>
             <string name="ifl_font_tile">App font: tap to choose a font file</string>
             <string name="ifl_font_tile_set">App font: custom font in use (tap to change)</string>
-            <string name="ifl_font_too_big">This font file is too large (limit 40 MB).</string>
+            <string name="ifl_font_too_big">This font file is too large (limit 100 MB).</string>
             <string name="ifl_font_was_reset">Font and emoji reset.</string>
             <string name="ifl_fonts_repo_applied">Applied ✓</string>
             <string name="ifl_fonts_repo_desc">Previews load without downloading the whole font; tapping download fetches it in the background with a progress bar, then sets it.</string>

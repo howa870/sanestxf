@@ -285,7 +285,7 @@
     <string name="ifl_font_reset">إعادة الخط والإيموجي إلى الافتراضي</string>
     <string name="ifl_font_applied">تم التطبيق. يظهر في كل شاشة أثناء رسمها.</string>
     <string name="ifl_font_not_a_font">هذا الملف ليس خطاً صالحاً. استخدم ملف ‎.ttf‎ أو ‎.otf‎.</string>
-    <string name="ifl_font_too_big">ملف الخط كبير جداً (الحد 40 ميغابايت).</string>
+    <string name="ifl_font_too_big">ملف الخط كبير جداً (الحد 100 ميغابايت).</string>
     <string name="ifl_font_needs_text">خط الإيموجي هذا يحتوي أيضاً على أحرف وأرقام. اختر خط التطبيق أولاً ثم أضف خط الإيموجي.</string>
     <string name="ifl_font_error">تعذّرت قراءة الملف.</string>
     <string name="ifl_font_was_reset">تمت إعادة الخط والإيموجي.</string>

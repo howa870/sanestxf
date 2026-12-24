@@ -138,11 +138,12 @@ public final class StoryFontBar {
         int[] origin = new int[2];
         layer.getLocationOnScreen(origin);
         int h = strip.preferredHeight();
-        strip.setTranslationY(pickerRect.top - origin[1] - h - dp(a, 2));
+        int stripTop = pickerRect.top - origin[1] - h - dp(a, 4);
+        strip.setTranslationY(stripTop);
         strip.setVisibility(View.VISIBLE);
         View hs = layer.findViewWithTag("ifl_effects");
         if (hs != null) {
-            hs.setTranslationY(pickerRect.top - origin[1] - h - dp(a, 46));
+            hs.setTranslationY(stripTop - dp(a, 38));
             effects.setVisibility(View.VISIBLE);
             hs.setVisibility(View.VISIBLE);
         }
@@ -200,7 +201,7 @@ public final class StoryFontBar {
         hs.addView(effects);
         hs.setTag("ifl_effects");
         hs.setVisibility(View.GONE);
-        layer.addView(hs, new FrameLayout.LayoutParams(-1, dp(a, 40)));
+        layer.addView(hs, new FrameLayout.LayoutParams(-1, dp(a, 34)));
         decor.addView(layer, new FrameLayout.LayoutParams(-1, -1));
         shownVersion = -1;
     }
@@ -256,16 +257,18 @@ public final class StoryFontBar {
     private static LinearLayout effectRow(Activity a) {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(dp(a, 8), 0, dp(a, 8), 0);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(a, 10), 0, dp(a, 10), 0);
         for (int i = 0; i < EFFECT_NAMES.length; i++) {
             final int fx = i;
             TextView chip = new TextView(a);
             chip.setText(venista.app.ui.Txt.s(EFFECT_NAMES[i]));
-            chip.setTextColor(0xFFFFFFFF);
-            chip.setTextSize(13);
+            chip.setTextColor(0xFFF2F2F5);
+            chip.setTextSize(12.5f);
+            chip.setSingleLine(true);
             chip.setGravity(android.view.Gravity.CENTER);
             chip.setPadding(dp(a, 12), 0, dp(a, 12), 0);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(a, 32));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(a, 30));
             lp.setMarginEnd(dp(a, 6));
             lp.gravity = android.view.Gravity.CENTER_VERTICAL;
             chip.setOnClickListener(v -> pickEffect(fx));
@@ -280,10 +283,19 @@ public final class StoryFontBar {
         LinearLayout row = effects;
         if (row == null) return;
         for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            float d = child.getResources().getDisplayMetrics().density;
+            boolean on = i == effect;
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setCornerRadius(row.getChildAt(i).getResources().getDisplayMetrics().density * 16);
-            g.setColor(i == effect ? 0xFF0095F6 : 0x99000000);
-            row.getChildAt(i).setBackground(g);
+            g.setCornerRadius(d * 15);
+            g.setColor(on ? 0xFFF7F7FA : 0xB8141418);
+            g.setStroke(Math.max(1, Math.round(d * 0.9f)), on ? 0x40FFFFFF : 0x2EFFFFFF);
+            child.setBackground(g);
+            if (child instanceof TextView) {
+                TextView tv = (TextView) child;
+                tv.setTextColor(on ? 0xFF111114 : 0xFFF2F2F5);
+                tv.setTypeface(on ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
+            }
         }
     }
 

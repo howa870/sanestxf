@@ -38,19 +38,19 @@ import java.util.Locale;
 
 import venista.app.R;
 import venista.app.ui.InfoSheet;
+import venista.app.ui.SafsataStyle;
 import venista.app.ui.Txt;
 
 /**
- * Instagram's MetaConfig overrides (files/mobileconfig/mc_overrides.json), the file PawGram opens
- * through an injected document provider. Here it is handled inside Venista instead, so the app's
- * private folder is never opened to other apps: import a preset (checked to be valid JSON, the
- * old file backed up first), export it to Downloads, read what it changes, restore the backup or
- * remove it, then restart Instagram for it to take effect.
+ * Instagram's MetaConfig overrides (files/mobileconfig/mc_overrides.json).
+ * Core actions preserved: import, view content, export to Downloads, remove, restore backup, and restart Instagram.
+ * Directory listing and verbose file details removed for a clean, focused interface.
  */
 public class ifl_a_metaconfig extends Activity {
-    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF, RED = 0xFFFF453A;
     private static final int REQ_IMPORT = 7301;
     private LinearLayout list;
+    private boolean dark;
+    private SafsataStyle.Palette p;
 
     private File dir() { return new File(getFilesDir(), "mobileconfig"); }
     private File file() { return new File(dir(), "mc_overrides.json"); }
@@ -59,57 +59,70 @@ public class ifl_a_metaconfig extends Activity {
     @Override protected void onCreate(Bundle b) {
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
         super.onCreate(b);
+        dark = SafsataStyle.isDark(this);
+        p = SafsataStyle.palette(dark);
+        SafsataStyle.applySystemBars(this);
+
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
+        sv.setBackgroundColor(p.bg);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(40), dp(16), dp(24));
+        SafsataStyle.applySystemBarInsets(list, dp(SafsataStyle.PAD_SCREEN), dp(12), dp(28));
         sv.addView(list);
         setContentView(sv);
         render();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (SafsataStyle.isDark(this) != dark) {
+            recreate();
+        }
+    }
+
     private void render() {
+        boolean ar = isArabic();
         list.removeAllViews();
-        list.addView(text(Txt.s(R.string.ifl_mc_title), 22, Color.WHITE, true));
-        TextView d = text(Txt.s(R.string.ifl_mc_desc), 13, LABEL, false);
-        d.setPadding(0, dp(6), 0, dp(6));
-        list.addView(d);
+        list.addView(SafsataStyle.header(this, Txt.s(R.string.ifl_mc_title), Txt.s(R.string.ifl_mc_desc), dark));
 
         File f = file();
         LinearLayout now = card(Txt.s(R.string.ifl_mc_current));
         if (f.isFile()) {
-            row(now, Txt.s(R.string.ifl_look_size), String.format(Locale.US, "%.1f KB", f.length() / 1024.0));
-            row(now, Txt.s(R.string.ifl_mc_changed), new SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(new Date(f.lastModified())));
             row(now, Txt.s(R.string.ifl_mc_entries), String.valueOf(entries(read(f))));
-        } else row(now, Txt.s(R.string.ifl_look_file), Txt.s(R.string.ifl_mc_none));
-        if (backup().isFile()) row(now, Txt.s(R.string.ifl_mc_backup), new SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(new Date(backup().lastModified())));
+        } else {
+            row(now, ar ? "الحالة" : "Status", Txt.s(R.string.ifl_mc_none));
+        }
 
         LinearLayout acts = card(Txt.s(R.string.ifl_mc_actions));
-        acts.addView(button(Txt.s(R.string.ifl_mc_import), BLUE, v -> {
+        acts.addView(primaryBtn(Txt.s(R.string.ifl_mc_import), v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
             startActivityForResult(i, REQ_IMPORT);
         }));
         if (f.isFile()) {
-            acts.addView(button(Txt.s(R.string.ifl_mc_view), 0xFF2A3038, v -> view()));
-            acts.addView(button(Txt.s(R.string.ifl_mc_export), 0xFF2A3038, v -> export()));
-            acts.addView(button(Txt.s(R.string.ifl_mc_remove), RED, v -> confirm(Txt.s(R.string.ifl_mc_remove), () -> {
+            acts.addView(secondaryBtn(Txt.s(R.string.ifl_mc_view), v -> view()));
+            acts.addView(secondaryBtn(Txt.s(R.string.ifl_mc_export), v -> export()));
+            acts.addView(dangerBtn(Txt.s(R.string.ifl_mc_remove), v -> confirm(Txt.s(R.string.ifl_mc_remove), () -> {
                 copy(f, backup());
                 boolean ok = f.delete();
                 done(ok);
             })));
         }
-        if (backup().isFile()) acts.addView(button(Txt.s(R.string.ifl_mc_restore), 0xFF2A3038, v -> confirm(Txt.s(R.string.ifl_mc_restore), () -> done(copy(backup(), f)))));
-        acts.addView(button(Txt.s(R.string.ifl_mc_restart), 0xFF2A3038, v -> restart()));
+        if (backup().isFile()) {
+            acts.addView(secondaryBtn(Txt.s(R.string.ifl_mc_restore), v -> confirm(Txt.s(R.string.ifl_mc_restore), () -> done(copy(backup(), f)))));
+        }
+        acts.addView(secondaryBtn(Txt.s(R.string.ifl_mc_restart), v -> restart()));
+    }
 
-        // everything in the folder, for the curious and for reports
-        LinearLayout files = card(Txt.s(R.string.ifl_mc_folder));
-        File[] all = dir().listFiles();
-        if (all == null || all.length == 0) row(files, "files/mobileconfig", Txt.s(R.string.ifl_mc_none));
-        else {
-            Arrays.sort(all, (a, c) -> a.getName().compareTo(c.getName()));
-            for (File x : all) row(files, x.getName(), x.isDirectory() ? "📁" : String.format(Locale.US, "%.1f KB", x.length() / 1024.0));
+    private boolean isArabic() {
+        try {
+            return "ar".equals(Locale.getDefault().getLanguage())
+                    || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            return true;
         }
     }
 
@@ -242,14 +255,9 @@ public class ifl_a_metaconfig extends Activity {
     // ---- small views ----------------------------------------------------------------------------
 
     private LinearLayout card(String title) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(14), dp(12), dp(14), dp(12));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
-        g.setCornerRadius(dp(14));
-        c.setBackground(g);
-        c.addView(text(title, 16, Color.WHITE, true));
+        LinearLayout c = SafsataStyle.card(this, dark);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.addView(SafsataStyle.text(this, title, 14f, p.text, true));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(12);
         list.addView(c, lp);
@@ -258,35 +266,38 @@ public class ifl_a_metaconfig extends Activity {
 
     private void row(LinearLayout card, String label, String value) {
         LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(0, dp(6), 0, 0);
-        r.addView(text(label, 12, LABEL, false));
-        r.addView(text(value, 14, Color.WHITE, false));
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(10), 0, dp(2));
+        r.addView(SafsataStyle.text(this, label, 13f, p.sub, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.addView(SafsataStyle.text(this, value, 14f, p.text, true));
         card.addView(r);
     }
 
-    private TextView button(String s, int color, View.OnClickListener click) {
-        TextView t = text(s, 14, Color.WHITE, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(14), dp(10), dp(14), dp(10));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(12));
-        t.setBackground(g);
-        t.setOnClickListener(click);
+    private TextView primaryBtn(String label, View.OnClickListener click) {
+        TextView t = SafsataStyle.primaryButton(this, label, dark, click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private TextView secondaryBtn(String label, View.OnClickListener click) {
+        TextView t = SafsataStyle.secondaryButton(this, label, dark, click);
+        t.setMinHeight(dp(42));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
         t.setLayoutParams(lp);
         return t;
     }
 
-    private TextView text(String s, float sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setGravity(Gravity.START);
+    private TextView dangerBtn(String label, View.OnClickListener click) {
+        TextView t = SafsataStyle.dangerButton(this, label, dark, click);
+        t.setMinHeight(dp(42));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        t.setLayoutParams(lp);
         return t;
     }
 

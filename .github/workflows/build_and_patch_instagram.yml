@@ -338,7 +338,7 @@ jobs:
                   raise SystemExit(f"Corrupt entry in generated ifl_sources.zip: {bad}")
               names = set(z.namelist())
               joined = "\n".join(names)
-              for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
+              for m in ("AppInit", "ifl_a_menu", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
                   if m not in joined:
                       raise SystemExit(f"Missing expected entry/marker {m!r} in generated ifl_sources.zip")
               for req in (

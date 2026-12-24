@@ -39,17 +39,14 @@
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name="venista.app.activity.ifl_a_chat_bg" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <activity android:name="venista.app.activity.ifl_a_diag" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_dm_history" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_dm_thread" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_media_saver" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_story_fonts" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_hidden_chats" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_archive" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name="venista.app.activity.ifl_a_look" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_metaconfig" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_usage" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <activity android:name="venista.app.activity.ifl_a_fonts_repo" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_ota" android:exported="false" />
         <activity android:name="venista.app.activity.ifl_a_language" android:exported="false" />
         <activity android:name="venista.app.activity.ifl_a_misc" android:exported="false" />

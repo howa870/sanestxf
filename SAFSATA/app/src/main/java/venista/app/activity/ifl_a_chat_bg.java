@@ -88,12 +88,13 @@ public class ifl_a_chat_bg extends Activity {
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
         super.onCreate(state);
         chat = getIntent().getStringExtra("chat");
-        if (chat == null) chat = "";
+        if (chat == null || chat.trim().isEmpty()) chat = ChatLayer.GLOBAL_CHAT_KEY;
+        else chat = chat.trim();
         ar = "ar".equals(Locale.getDefault().getLanguage())
                 || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        dimPercent = ChatLayer.backgroundDim(this, chat);
+        dimPercent = ChatLayer.resolveBackgroundDim(this, chat);
 
-        File existing = ChatLayer.backgroundFile(this, chat);
+        File existing = ChatLayer.resolveBackgroundFile(this, chat);
         if (existing.isFile()) {
             try { pendingBitmap = BitmapFactory.decodeFile(existing.getAbsolutePath()); } catch (Throwable ignored) { }
         }
@@ -123,10 +124,11 @@ public class ifl_a_chat_bg extends Activity {
         SafsataStyle.applySystemBarInsets(root, dp(SafsataStyle.PAD_SCREEN), dp(12), dp(28));
 
         // Unified header
+        boolean isGlobal = ChatLayer.GLOBAL_CHAT_KEY.equals(chat);
         root.addView(SafsataStyle.header(
                 this,
                 ar ? "خلفيات المحادثات" : "Chat Wallpapers",
-                chat.isEmpty() ? (ar ? "معاينة وتخصيص خلفية المحادثة" : "Preview and customize chat wallpaper") : chat,
+                isGlobal ? (ar ? "تُطبَّق على جميع المحادثات" : "Applies to all chats") : chat,
                 dark));
 
         // Live preview card (18dp radius)
@@ -250,8 +252,11 @@ public class ifl_a_chat_bg extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         b3lp.topMargin = dp(8);
         b3lp.gravity = Gravity.START;
+        boolean isGlobal = ChatLayer.GLOBAL_CHAT_KEY.equals(chat);
         mock.addView(bubble(
-                ar ? "تُحفظ لهذه المحادثة فقط" : "Saved for this chat only",
+                isGlobal
+                        ? (ar ? "تُحفظ وتُطبَّق على جميع المحادثات" : "Saved and applied to all chats")
+                        : (ar ? "تُحفظ لهذه المحادثة فقط" : "Saved for this chat only"),
                 incomingBg, incomingFg, Gravity.START), b3lp);
 
         frame.addView(mock, new FrameLayout.LayoutParams(
@@ -408,24 +413,27 @@ public class ifl_a_chat_bg extends Activity {
     }
 
     private void applyAndSave() {
-        if (chat.isEmpty()) {
-            Toast.makeText(this, Txt.s(R.string.ifl_voice_not_ready), Toast.LENGTH_SHORT).show();
-            return;
-        }
         if (pendingBitmap == null) {
             Toast.makeText(this, ar ? "اختر خلفية جاهزة أو صورة أولاً" : "Pick a preset or photo first", Toast.LENGTH_SHORT).show();
             return;
         }
-        File target = ChatLayer.backgroundFile(this, chat);
+        String key = (chat == null || chat.trim().isEmpty()) ? ChatLayer.GLOBAL_CHAT_KEY : chat.trim();
+        File target = ChatLayer.backgroundFile(this, key);
         File temp = new File(target.getPath() + ".tmp");
         try (OutputStream out = new FileOutputStream(temp)) {
             pendingBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out);
             out.flush();
             if (target.exists()) target.delete();
             if (!temp.renameTo(target)) throw new java.io.IOException("rename failed");
-            ChatLayer.setBackgroundDim(this, chat, dimPercent);
-            Diag.note("chatbg.save", "ok " + target.length() + " bytes dim=" + dimPercent);
-            Toast.makeText(this, ar ? "تم حفظ خلفية المحادثة" : "Chat background saved", Toast.LENGTH_SHORT).show();
+            ChatLayer.setBackgroundDim(this, key, dimPercent);
+            ChatLayer.invalidateBackgrounds();
+            Diag.note("chatbg.save", "ok key=" + key + " " + target.length() + " bytes dim=" + dimPercent);
+            boolean isGlobal = ChatLayer.GLOBAL_CHAT_KEY.equals(key);
+            Toast.makeText(this,
+                    isGlobal
+                            ? (ar ? "تم حفظ وتطبيق الخلفية لجميع المحادثات" : "Wallpaper saved for all chats")
+                            : (ar ? "تم حفظ وتطبيق خلفية المحادثة" : "Chat background saved"),
+                    Toast.LENGTH_SHORT).show();
             finish();
         } catch (Throwable t) {
             temp.delete();
@@ -435,9 +443,8 @@ public class ifl_a_chat_bg extends Activity {
     }
 
     private void restoreDefault() {
-        if (!chat.isEmpty()) {
-            ChatLayer.clearBackground(this, chat);
-        }
+        String key = (chat == null || chat.trim().isEmpty()) ? ChatLayer.GLOBAL_CHAT_KEY : chat.trim();
+        ChatLayer.clearBackground(this, key);
         pendingBitmap = null;
         selectedPreset = -1;
         dimPercent = 20;

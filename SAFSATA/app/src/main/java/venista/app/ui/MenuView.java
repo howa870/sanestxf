@@ -75,7 +75,6 @@ public final class MenuView extends ScrollView {
     private LinearLayout landing;
     private View backRow;
     private View dockBar;
-    private TextView modeBadge;
     private boolean paginated;
 
     public MenuView(Context c, boolean dark, String version) {
@@ -172,23 +171,6 @@ public final class MenuView extends ScrollView {
         }
         top.addView(titleBox);
 
-        modeBadge = text("◐ " + SafsataStyle.modeLabel(getContext()), 11, accentColor, true);
-        modeBadge.setGravity(Gravity.CENTER);
-        modeBadge.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        modeBadge.setPadding(dp(10), dp(6), dp(10), dp(6));
-        modeBadge.setBackground(SafsataStyle.ripple(getContext(),
-                SafsataStyle.roundedBg(accentSoftColor, dp(10),
-                        SafsataStyle.withAlpha(accentColor, dark ? 0x45 : 0x28),
-                        SafsataStyle.hairlinePx(getContext())),
-                10, dark));
-        modeBadge.setOnClickListener(v -> {
-            try {
-                getContext().startActivity(new Intent(getContext(), venista.app.activity.ifl_a_look.class));
-            } catch (Throwable ignored) { }
-        });
-        top.addView(modeBadge, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         content.addView(top);
 
         View line = new View(getContext());
@@ -205,9 +187,6 @@ public final class MenuView extends ScrollView {
         salawat.setPadding(0, dp(9), 0, 0);
         content.addView(salawat);
 
-        syncCallbacks.add(() -> {
-            if (modeBadge != null) modeBadge.setText("◐ " + SafsataStyle.modeLabel(getContext()));
-        });
         return content;
     }
 

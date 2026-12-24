@@ -312,7 +312,7 @@
     <string name="ifl_font_reset">Reset font and emoji to Instagram defaults</string>
     <string name="ifl_font_applied">Applied. It shows on every screen as it is drawn.</string>
     <string name="ifl_font_not_a_font">This file is not a usable font. Use a .ttf or .otf file.</string>
-    <string name="ifl_font_too_big">This font file is too large (limit 40 MB).</string>
+    <string name="ifl_font_too_big">This font file is too large (limit 100 MB).</string>
     <string name="ifl_font_needs_text">This emoji font also contains letters and digits. Choose an app font first, then add the emoji font.</string>
     <string name="ifl_font_error">Could not read the file.</string>
     <string name="ifl_font_was_reset">Font and emoji reset.</string>

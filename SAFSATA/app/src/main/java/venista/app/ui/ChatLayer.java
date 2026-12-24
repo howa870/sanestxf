@@ -19,9 +19,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -32,32 +30,26 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.WeakHashMap;
-import java.util.regex.Pattern;
 
 import venista.app.R;
 import venista.app.activity.ifl_a_chat_bg;
 import venista.app.activity.ifl_a_dm_history;
-import venista.app.activity.ifl_a_voice_picker;
 import venista.app.diag.Diag;
-import venista.app.media.DmMedia;
-import venista.app.voice.VoiceBridge;
 import venista.app.voice.VoiceJob;
 
 /**
  * Everything added to a chat. The chat is drawn with Jetpack Compose, so it is found by the views
- * that still have names (composer bar, message list) and, inside them, by Compose's own nodes.
+ * that still have names (composer bar, message list, background) and, inside them, by Compose's own nodes.
  */
 public final class ChatLayer {
-    private static final Pattern MIC = Pattern.compile("(?i)voice|\\bmic|audio|صوت|بصمة|ميكروفون|مايك");
-    private static final Pattern LENGTH = Pattern.compile("\\d{1,2}:\\d{2}");
     private static final long EVERY_MS = 500;
+    public static final String GLOBAL_CHAT_KEY = "__safsata_global__";
 
     private static final WeakHashMap<Activity, ChatLayer> ACTIVE = new WeakHashMap<>();
     private static boolean installed;
     private static String currentChat = "";
+    private static int bgVersion;
     private static final String ROW = "ifl_bg_row";
 
     /** Name of the chat last seen on screen. */
@@ -65,25 +57,30 @@ public final class ChatLayer {
         return currentChat;
     }
 
+    /** Forces all open chat screens to re-apply or clear their wallpaper on the next tick. */
+    public static void invalidateBackgrounds() {
+        bgVersion++;
+        for (ChatLayer c : new java.util.ArrayList<>(ACTIVE.values())) {
+            try {
+                c.painted.clear();
+                c.lastBgVersion = -1;
+            } catch (Throwable ignored) { }
+        }
+    }
+
     private final Activity activity;
     private final FrameLayout layer;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ImageView file;
     private final ImageView trash;
     private final venista.app.dm.ChatTrash.Icon trashIcon = new venista.app.dm.ChatTrash.Icon();
     private final LinearLayout converting;
-    private final View mic;
     private final WeakHashMap<View, Object[]> painted = new WeakHashMap<>();
-    private View micTarget;
-    private final Rect micRect = new Rect();
-    private boolean touching;
+    private int lastBgVersion = -1;
     private String chat = "";
     private String lastStatus = "";
-    /** Compose is only read again when the composer moved or resized, or every few ticks. */
     private int ticks;
     private final Rect composerWas = new Rect();
     private final Rect composerNow = new Rect();
-    private ComposeNodes.Node micNode;
 
     public static void start(Application application) {
         if (installed) return;
@@ -126,13 +123,8 @@ public final class ChatLayer {
         layer.setTag("ifl_layer");
         layer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         ((ViewGroup) a.getWindow().getDecorView()).addView(layer, new FrameLayout.LayoutParams(-1, -1));
-        file = button(Icons.voiceFile(), R.string.ifl_voice_tile_title, v -> openPicker());
         trash = button(trashIcon, R.string.ifl_trash_title, v -> venista.app.dm.ChatTrash.show(activity, chat));
         converting = pill();
-        mic = new View(a);
-        mic.setOnTouchListener(new Gesture());
-        mic.setVisibility(View.GONE);
-        layer.addView(mic, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
     }
 
     private int dp(int v) {
@@ -218,7 +210,7 @@ public final class ChatLayer {
         @Override public void run() {
             long t0 = venista.app.diag.Perf.begin();
             try {
-                if (!touching) update();
+                update();
             } catch (Throwable t) {
                 Diag.note("chat.error", android.util.Log.getStackTraceString(t));
             }
@@ -229,10 +221,8 @@ public final class ChatLayer {
     };
 
     private void hide() {
-        file.setVisibility(View.GONE);
         trash.setVisibility(View.GONE);
         converting.setVisibility(View.GONE);
-        mic.setVisibility(View.GONE);
     }
 
     private long lastNoComposerLog;
@@ -242,41 +232,60 @@ public final class ChatLayer {
         // even when message_composer_bar is hidden on the info screen.
         addBackgroundRow();
 
-        // Fast path first: almost every tick happens OUTSIDE a DM thread (feed, reels, search…).
+        // Find the chat's background container independently of message_composer_bar so wallpapers
+        // always render inside DM threads even if the composer is hidden, animated, or renamed.
+        View back = findChatBackgroundTarget();
+        View list = byName("message_list_refresh_container");
         View composer = byName("message_composer_bar");
-        if (composer == null || byName("bottom_sheet_container_view") != null || byName("reel_viewer_root") != null
-                || byName("message_actions_container") != null) {
-            if (composer == null && venista.app.trace.Trace.deepFast()) {
-                long now = android.os.SystemClock.uptimeMillis();
-                if (now - lastNoComposerLog > 4000) {
-                    lastNoComposerLog = now;
-                    venista.app.trace.Trace.step("chatlayer.nocomposer", "message_composer_bar not found; candidates: " + composerCandidates());
-                }
-            }
+        View header = byName("direct_thread_header");
+        boolean inChat = back != null || list != null || composer != null || header != null;
+        boolean overlayOpen = byName("bottom_sheet_container_view") != null
+                || byName("reel_viewer_root") != null
+                || byName("message_actions_container") != null;
+
+        if (!inChat) {
             hide();
             return;
         }
-        // in a chat from here on
+
+        if (lastBgVersion != bgVersion) {
+            lastBgVersion = bgVersion;
+            painted.clear();
+        }
+
+        if (ticks++ % 4 == 0 || chat.isEmpty()) {
+            String detected = chatName();
+            if (!detected.isEmpty()) chat = detected;
+        }
+        if (!chat.isEmpty()) currentChat = chat;
+
+        // Paint wallpaper whenever we are inside a chat screen (even if composer is missing or sheet is open).
+        if (back != null) paint(back);
+
+        if (composer == null || overlayOpen) {
+            hide();
+            return;
+        }
+
+        // in a chat with active composer from here on
         int[] at = new int[2];
         composer.getLocationOnScreen(at);
-        if (venista.app.trace.Trace.deepFast())
-            venista.app.trace.Trace.step("chatlayer.composer", "at=" + at[0] + "," + at[1]
-                    + " size=" + composer.getWidth() + "x" + composer.getHeight() + " chat=\"" + venista.app.trace.Trace.cut(chat) + "\"");
-        int screenWidth = activity.getWindow().getDecorView().getWidth();
-
         composer.getGlobalVisibleRect(composerNow);
         boolean moved = !composerNow.equals(composerWas);
         composerWas.set(composerNow);
-        boolean reread = moved || ticks++ % 4 == 0;
-        if (reread || chat.isEmpty()) {
-            chat = chatName();
+        if (moved) {
+            String detected = chatName();
+            if (!detected.isEmpty()) {
+                chat = detected;
+                currentChat = chat;
+            }
+            if (back != null) paint(back);
         }
-        // the chat on screen right now, even when its name could not be read
-        currentChat = chat;
+
         VoiceJob.tick(activity, chat);
         venista.app.dm.DmHistory.poke(); // vanish-mode messages are kept before they go
-        if (ChatLock.guard(activity, layer, chat)) { file.setVisibility(View.GONE); trash.setVisibility(View.GONE); return; }
-        // the chat's trash bin, on the typing bar at the side away from Venista's file button
+        if (ChatLock.guard(activity, layer, chat)) { trash.setVisibility(View.GONE); return; }
+
         int gone = venista.app.dm.ChatTrash.count(activity, chat);
         if (chat.isEmpty()) trash.setVisibility(View.GONE);
         else {
@@ -285,36 +294,8 @@ public final class ChatLayer {
         }
         if (VoiceJob.isConverting()) put(converting, dp(96), at[1] - dp(40));
         else converting.setVisibility(View.GONE);
-        // the chat's own full-screen background (behind the header, messages and composer);
-        // the message list alone covered only part of the chat
-        View back = byName("thread_background_view");
-        if (back == null) back = byName("message_list_refresh_container");
-        View list = byName("message_list_refresh_container");
-        if (back != null) paint(back);
 
-
-        if (reread || micTarget == null) {
-            micNode = null;
-            for (ComposeNodes.Node n : ComposeNodes.read(composer)) {
-                if (MIC.matcher(n.desc + " " + n.text).find() && n.bounds.width() < dp(90) && n.bounds.width() > 0) micNode = n;
-            }
-        }
-        if (micNode != null) {
-            if (micTarget == null || reread) micTarget = ComposeNodes.host(composer);
-            if (!micRect.equals(micNode.bounds)) {
-                micRect.set(micNode.bounds);
-                mic.getLayoutParams().width = micRect.width();
-                mic.getLayoutParams().height = micRect.height();
-                mic.requestLayout();
-            }
-            put(mic, micRect.left, micRect.top);
-            file.setVisibility(View.GONE);
-        } else {
-            mic.setVisibility(View.GONE);
-            put(file, screenWidth - dp(42), at[1] - dp(42));
-        }
-
-        String status = "composer=yes mic=" + (micNode != null) + " list=" + (list != null)
+        String status = "composer=yes back=" + (back != null) + " list=" + (list != null)
                 + " chatNamed=" + !chat.isEmpty() + " on " + activity.getClass().getSimpleName();
         if (!status.equals(lastStatus)) {
             lastStatus = status;
@@ -322,24 +303,50 @@ public final class ChatLayer {
         }
     }
 
-    /** The title written in the header, else the avatar's description. */
-    private String chatName() {
-        ComposeNodes.Node title = null;
-        for (ComposeNodes.Node n : ComposeNodes.read(byName("direct_thread_header"))) {
-            if (!n.text.isEmpty() && (title == null || n.bounds.top < title.bounds.top)) title = n;
+    private View findChatBackgroundTarget() {
+        for (String name : new String[]{
+                "thread_background_view",
+                "message_list_refresh_container",
+                "direct_thread_content_container",
+                "direct_thread_fragment_container"
+        }) {
+            View v = byName(name);
+            if (v != null && v.getWidth() > 0 && v.getHeight() > 0) return v;
         }
-        if (title != null) return title.text;
-        View avatar = byName("floating_header_avatar");
-        if (avatar != null && avatar.getContentDescription() != null) return avatar.getContentDescription().toString();
-        return chat;
+        return null;
     }
 
-    private void openPicker() {
-        if (!VoiceBridge.isReady()) {
-            Toast.makeText(activity, Txt.s(R.string.ifl_voice_not_ready), Toast.LENGTH_LONG).show();
-            return;
+    /** Reads the active chat title from Compose header nodes, TextViews, or avatar description. */
+    private String chatName() {
+        View header = byName("direct_thread_header");
+        if (header != null) {
+            ComposeNodes.Node title = null;
+            for (ComposeNodes.Node n : ComposeNodes.read(header)) {
+                String t = n.text == null ? "" : n.text.trim();
+                if (!t.isEmpty() && (title == null || n.bounds.top < title.bounds.top)) title = n;
+            }
+            if (title != null && title.text != null && !title.text.trim().isEmpty()) {
+                return title.text.trim();
+            }
+            TextView tv = firstText(header);
+            if (tv != null && tv.getText() != null) {
+                String t = tv.getText().toString().trim();
+                if (!t.isEmpty()) return t;
+            }
         }
-        activity.startActivity(new Intent(activity, ifl_a_voice_picker.class));
+        for (String name : new String[]{"thread_title", "direct_thread_header_title", "header_title"}) {
+            View t = byName(name);
+            if (t instanceof TextView && ((TextView) t).getText() != null) {
+                String val = ((TextView) t).getText().toString().trim();
+                if (!val.isEmpty()) return val;
+            }
+        }
+        View avatar = byName("floating_header_avatar");
+        if (avatar != null && avatar.getContentDescription() != null) {
+            String desc = avatar.getContentDescription().toString().trim();
+            if (!desc.isEmpty()) return desc;
+        }
+        return chat;
     }
 
     // ---- background -------------------------------------------------------------------------------
@@ -363,35 +370,64 @@ public final class ChatLayer {
         }
     }
 
+    private static String normalizeChatKey(String chat) {
+        String norm = (chat == null ? "" : chat.trim());
+        return norm.isEmpty() ? GLOBAL_CHAT_KEY : norm;
+    }
+
     public static File backgroundFile(Context c, String chat) {
-        File stable = new File(c.getFilesDir(), "ifl_bg_" + stableChatKey(chat) + ".jpg");
+        String key = normalizeChatKey(chat);
+        File stable = new File(c.getFilesDir(), "ifl_bg_" + stableChatKey(key) + ".jpg");
         if (stable.isFile()) return stable;
         // Preserve any wallpaper saved by older builds using hashCode()
-        File legacy = new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString((chat == null ? "" : chat).hashCode()) + ".jpg");
+        File legacy = new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString(key.hashCode()) + ".jpg");
         if (legacy.isFile()) return legacy;
         return stable;
     }
 
+    /** Resolves per-chat wallpaper first, falling back to the global chat wallpaper if set. */
+    public static File resolveBackgroundFile(Context c, String chat) {
+        if (chat != null && !chat.trim().isEmpty()) {
+            File specific = backgroundFile(c, chat);
+            if (specific.isFile()) return specific;
+        }
+        File global = backgroundFile(c, GLOBAL_CHAT_KEY);
+        if (global.isFile()) return global;
+        return backgroundFile(c, chat);
+    }
+
+    public static int resolveBackgroundDim(Context c, String chat) {
+        if (chat != null && !chat.trim().isEmpty() && backgroundFile(c, chat).isFile()) {
+            return backgroundDim(c, chat);
+        }
+        if (backgroundFile(c, GLOBAL_CHAT_KEY).isFile()) {
+            return backgroundDim(c, GLOBAL_CHAT_KEY);
+        }
+        return backgroundDim(c, chat);
+    }
+
     public static boolean hasBackground(Context c, String chat) {
-        return backgroundFile(c, chat).isFile();
+        return resolveBackgroundFile(c, chat).isFile();
     }
 
     public static void clearBackground(Context c, String chat) {
-        File f = backgroundFile(c, chat);
+        String key = normalizeChatKey(chat);
+        File f = backgroundFile(c, key);
         if (f.isFile()) f.delete();
-        String norm = (chat == null ? "" : chat);
-        File legacy = new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString(norm.hashCode()) + ".jpg");
+        File legacy = new File(c.getFilesDir(), "ifl_bg_" + Integer.toHexString(key.hashCode()) + ".jpg");
         if (legacy.isFile()) legacy.delete();
         try {
             c.getSharedPreferences(BG_PREFS, Context.MODE_PRIVATE)
-                    .edit().remove("dim_" + stableChatKey(chat)).apply();
+                    .edit().remove("dim_" + stableChatKey(key)).apply();
         } catch (Throwable ignored) { }
+        invalidateBackgrounds();
     }
 
     public static int backgroundDim(Context c, String chat) {
+        String key = normalizeChatKey(chat);
         try {
             int p = c.getSharedPreferences(BG_PREFS, Context.MODE_PRIVATE)
-                    .getInt("dim_" + stableChatKey(chat), DEFAULT_DIM_PERCENT);
+                    .getInt("dim_" + stableChatKey(key), DEFAULT_DIM_PERCENT);
             return Math.max(0, Math.min(75, p));
         } catch (Throwable ignored) {
             return DEFAULT_DIM_PERCENT;
@@ -399,10 +435,11 @@ public final class ChatLayer {
     }
 
     public static void setBackgroundDim(Context c, String chat, int percent) {
+        String key = normalizeChatKey(chat);
         int clamped = Math.max(0, Math.min(75, percent));
         try {
             c.getSharedPreferences(BG_PREFS, Context.MODE_PRIVATE)
-                    .edit().putInt("dim_" + stableChatKey(chat), clamped).apply();
+                    .edit().putInt("dim_" + stableChatKey(key), clamped).apply();
         } catch (Throwable ignored) { }
     }
 
@@ -474,18 +511,15 @@ public final class ChatLayer {
             if (!name.isEmpty()) currentChat = name;
             Diag.note("chatbg.name", "from info page: " + !name.isEmpty());
         }
-        final String chosen = name;
+        final String chosen = name.isEmpty() ? GLOBAL_CHAT_KEY : name;
         String[] items = {Txt.s(R.string.ifl_chatbg_pick), Txt.s(R.string.ifl_chatbg_remove)};
         new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(Txt.s(chosen.isEmpty() ? Txt.s(R.string.ifl_chatbg_title) : chosen))
+                .setTitle(GLOBAL_CHAT_KEY.equals(chosen) ? Txt.s(R.string.ifl_chatbg_title) : chosen)
                 .setItems(items, (d, which) -> {
-                    if (chosen.isEmpty()) {
-                        Toast.makeText(activity, Txt.s(R.string.ifl_voice_not_ready), Toast.LENGTH_LONG).show();
-                    } else if (which == 1) {
+                    if (which == 1) {
                         clearBackground(activity, chosen);
                         painted.clear();
-                        View back = byName("thread_background_view");
-                        if (back == null) back = byName("message_list_refresh_container");
+                        View back = findChatBackgroundTarget();
                         if (back != null) paint(back);
                         Toast.makeText(activity, Txt.s(R.string.ifl_chatbg_remove), Toast.LENGTH_SHORT).show();
                     } else {
@@ -501,9 +535,9 @@ public final class ChatLayer {
      * it is put back if Instagram sets its own image again.
      */
     private void paint(View target) {
-        File f = backgroundFile(activity, chat);
-        int dimPct = backgroundDim(activity, chat);
-        String stamp = f.isFile() ? f.getName() + ":" + f.lastModified() + ":" + dimPct : "";
+        File f = resolveBackgroundFile(activity, chat);
+        int dimPct = resolveBackgroundDim(activity, chat);
+        String stamp = f.isFile() ? f.getAbsolutePath() + ":" + f.lastModified() + ":" + dimPct : "";
         boolean image = target instanceof ImageView;
         Object[] now = painted.get(target);
         if (now == null) {
@@ -527,7 +561,8 @@ public final class ChatLayer {
         } else {
             target.setBackground(mine == null ? (Drawable) now[1] : mine);
         }
-        Diag.note("chatbg.paint", "applied=" + (b != null) + " dim=" + dimPct + "% on=" + (image ? "thread_background_view" : "list")
+        target.invalidate();
+        Diag.note("chatbg.paint", "applied=" + (b != null) + " dim=" + dimPct + "% on=" + (image ? "thread_background_view" : target.getClass().getSimpleName())
                 + " file=" + (stamp.isEmpty() ? 0 : f.length()));
     }
 
@@ -559,88 +594,5 @@ public final class ChatLayer {
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
-    }
-
-    // ---- microphone -------------------------------------------------------------------------------
-
-    /** Short tap: record or send a file. Holding or sliding is passed on to Instagram. */
-    private final class Gesture implements View.OnTouchListener {
-        private MotionEvent down;
-        private boolean forwarding;
-        private Runnable hold;
-
-        @Override public boolean onTouch(View button, MotionEvent e) {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    touching = true;
-                    forwarding = false;
-                    down = MotionEvent.obtain(e);
-                    hold = () -> begin(button);
-                    button.postDelayed(hold, 220);
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                    if (!forwarding && down != null && Math.hypot(e.getRawX() - down.getRawX(), e.getRawY() - down.getRawY())
-                            > ViewConfiguration.get(activity).getScaledTouchSlop()) begin(button);
-                    if (forwarding) pass(button, e);
-                    break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    button.removeCallbacks(hold);
-                    if (forwarding) pass(button, e);
-                    else if (e.getActionMasked() == MotionEvent.ACTION_UP) menu();
-                    forwarding = false;
-                    touching = false;
-                    break;
-                default:
-                    if (forwarding) pass(button, e);
-            }
-            return true;
-        }
-
-        private void begin(View button) {
-            if (forwarding || down == null) return;
-            button.removeCallbacks(hold);
-            forwarding = true;
-            pass(button, down);
-        }
-
-        private void pass(View button, MotionEvent e) {
-            if (micTarget == null) return;
-            int[] from = new int[2];
-            int[] to = new int[2];
-            button.getLocationOnScreen(from);
-            micTarget.getLocationOnScreen(to);
-            MotionEvent copy = MotionEvent.obtain(e);
-            copy.offsetLocation(from[0] - to[0], from[1] - to[1]);
-            micTarget.dispatchTouchEvent(copy);
-            copy.recycle();
-        }
-    }
-
-    private void menu() {
-        String[] items = {Txt.s(R.string.ifl_mic_record), Txt.s(R.string.ifl_voice_tile_title)};
-        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setItems(items, (d, which) -> {
-                    if (which == 1) openPicker();
-                    else handler.postDelayed(this::tapMic, 150);
-                })
-                .show();
-    }
-
-    private void tapMic() {
-        View target = micTarget;
-        if (target == null) return;
-        int[] at = new int[2];
-        target.getLocationOnScreen(at);
-        float x = micRect.centerX() - at[0], y = micRect.centerY() - at[1];
-        long t = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
-        target.dispatchTouchEvent(down);
-        down.recycle();
-        handler.postDelayed(() -> {
-            MotionEvent up = MotionEvent.obtain(t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0);
-            target.dispatchTouchEvent(up);
-            up.recycle();
-        }, 60);
     }
 }

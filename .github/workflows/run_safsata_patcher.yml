@@ -406,7 +406,7 @@ jobs:
                           smali_file_count = sum(1 for n in names if n.endswith(".smali"))
                           details = f"{len(names)} entries ({smali_file_count} .smali files)"
                           joined = "\n".join(names)
-                          for m in ("AppInit", "ifl_a_menu", "ifl_a_look", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
+                          for m in ("AppInit", "ifl_a_menu", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
                               markers.append({"name": m, "found": m in joined})
                           if "app/ui/InstagramChromeLayout.smali" in names:
                               chrome_bytes = z.read("app/ui/InstagramChromeLayout.smali")

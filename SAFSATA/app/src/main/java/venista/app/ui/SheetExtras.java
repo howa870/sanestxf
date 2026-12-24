@@ -19,10 +19,9 @@ import venista.app.media.MediaGrab;
 import venista.app.media.StoryTools;
 
 /**
- * Adds SAFSATA's per-item actions to Instagram's own "..." options menus (without altering or
- * crowding Instagram's native action bar buttons):
- *  - POST: Download post, Download all carousel pages, Copy post link, Post info
- *  - REEL: Download reel, Save sound, Copy reel link, Reel info
+ * Adds SAFSATA's per-item actions cleanly above Instagram's own "..." options menus:
+ *  - POST: Download post, Copy post link (2 options only)
+ *  - REEL: Download reel, Copy reel link (2 options only)
  *  - STORY: Save story, Copy link, Mentions, Save all stories
  *  - AUDIO: Save sound
  */
@@ -118,24 +117,18 @@ final class SheetExtras {
                 row.addView(pill(a, Txt.s(R.string.ifl_bulk_all_stories), dark, () -> venista.app.media.BulkDownload.stories(a, venista.app.media.StoryMentionBadge.CURRENT_OWNER)));
                 break;
             case REEL:
-                if (dlEnabled) {
-                    row.addView(pill(a, ar ? "تحميل الريل" : "Download Reel", dark, () -> MediaGrab.chooseVideo(a, "CLIPS")));
-                    row.addView(pill(a, Txt.s(R.string.ifl_audio_save), dark, () -> MediaGrab.saveReelAudio(a)));
-                    row.addView(pill(a, ar ? "نسخ رابط الريل" : "Copy Reel Link", dark, () -> MediaGrab.copyReelLink(a)));
-                }
-                row.addView(pill(a, Txt.s(R.string.ifl_reel_info), dark, () -> venista.app.media.ReelInfo.show(a, name -> find(a, roots, name))));
+                if (!dlEnabled) return;
+                row.addView(pill(a, ar ? "تحميل الريل" : "Download Reel", dark, () -> MediaGrab.chooseVideo(a, "CLIPS")));
+                row.addView(pill(a, ar ? "نسخ رابط الريل" : "Copy Reel Link", dark, () -> MediaGrab.copyReelLink(a)));
                 break;
             case AUDIO:
                 row.addView(pill(a, Txt.s(R.string.ifl_audio_save), dark, () -> MediaGrab.saveLatestAudio(a)));
                 break;
             case POST: {
+                if (!dlEnabled) return;
                 final float tapY = venista.app.trace.Trace.lastDownY();
-                if (dlEnabled) {
-                    row.addView(pill(a, ar ? "تحميل المنشور" : "Download Post", dark, () -> MediaGrab.downloadPostAt(a, tapY)));
-                    row.addView(pill(a, ar ? "تحميل كل الكاروسيل" : "Save Carousel", dark, () -> venista.app.media.BulkDownload.carousel(a, venista.app.media.PostInfo.author(a, tapY))));
-                    row.addView(pill(a, ar ? "نسخ رابط المنشور" : "Copy Link", dark, () -> MediaGrab.copyPostLink(a, tapY)));
-                }
-                row.addView(pill(a, Txt.s(R.string.ifl_post_info), dark, () -> venista.app.media.PostInfo.show(a, tapY)));
+                row.addView(pill(a, ar ? "تحميل المنشور" : "Download Post", dark, () -> MediaGrab.downloadPostAt(a, tapY)));
+                row.addView(pill(a, ar ? "نسخ رابط المنشور" : "Copy Link", dark, () -> MediaGrab.copyPostLink(a, tapY)));
                 break;
             }
         }
