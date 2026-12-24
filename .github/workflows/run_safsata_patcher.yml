@@ -410,9 +410,9 @@ jobs:
                               markers.append({"name": m, "found": m in joined})
                           if "app/ui/InstagramChromeLayout.smali" in names:
                               chrome_bytes = z.read("app/ui/InstagramChromeLayout.smali")
-                              markers.append({"name": "SafsataWordmarkDrawable", "found": b"SafsataWordmarkDrawable" in chrome_bytes})
+                              markers.append({"name": "InstagramChromeLayout.SBadgeDrawable", "found": b"SBadgeDrawable" in chrome_bytes})
                           else:
-                              markers.append({"name": "SafsataWordmarkDrawable", "found": False})
+                              markers.append({"name": "InstagramChromeLayout.SBadgeDrawable", "found": False})
                           if "app/ui/HomeButton.smali" in names:
                               home_bytes = z.read("app/ui/HomeButton.smali")
                               markers.append({"name": "HomeButton.SBadgeDrawable", "found": b"SBadgeDrawable" in home_bytes})

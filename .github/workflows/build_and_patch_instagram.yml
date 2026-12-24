@@ -350,8 +350,8 @@ jobs:
                       raise SystemExit(f"Missing required smali file in generated ifl_sources.zip: {req}")
               chrome_smali = z.read("app/ui/InstagramChromeLayout.smali")
               home_smali = z.read("app/ui/HomeButton.smali")
-              if b"SafsataWordmarkDrawable" not in chrome_smali:
-                  raise SystemExit("Generated InstagramChromeLayout.smali missing SafsataWordmarkDrawable.")
+              if b"SBadgeDrawable" not in chrome_smali or b"resolvePalette" not in chrome_smali:
+                  raise SystemExit("Generated InstagramChromeLayout.smali missing SBadgeDrawable or resolvePalette.")
               if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
                   raise SystemExit("Generated HomeButton.smali missing SBadgeDrawable or WeakReference.")
               smali_count = sum(1 for n in names if n.endswith(".smali"))
@@ -410,8 +410,8 @@ jobs:
                       )
               chrome_smali = sz.read("app/ui/InstagramChromeLayout.smali")
               home_smali = sz.read("app/ui/HomeButton.smali")
-              if b"SafsataWordmarkDrawable" not in chrome_smali:
-                  raise SystemExit("InstagramChromeLayout.smali missing SafsataWordmarkDrawable marker.")
+              if b"SBadgeDrawable" not in chrome_smali or b"resolvePalette" not in chrome_smali:
+                  raise SystemExit("InstagramChromeLayout.smali missing SBadgeDrawable or resolvePalette marker.")
               if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
                   raise SystemExit("HomeButton.smali is stale (missing SBadgeDrawable or WeakReference).")
           print(f"Verified core JAR embedded ifl_sources.zip ({len(src_bytes)} B, sha256={embedded_sha})")
