@@ -21,7 +21,7 @@ import instafel.patcher.core.utils.patch.PInfos
 )
 class AmoledThemePatch : InstafelPatch() {
 
-    override fun initializeTasks() = mutableListOf(
+    override fun initializeTasks(): MutableList<InstafelTask> = mutableListOf<InstafelTask>(
         @PInfos.TaskInfo("Preserve Instagram native resources and Compose colors untouched")
         object : InstafelTask() {
             override fun execute() {
