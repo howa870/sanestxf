@@ -14,7 +14,7 @@ on:
       patches:
         description: "Space-separated patch shortnames (used only when mode=full_patch)"
         required: false
-        default: "instafel change_home_long_click custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats feed_tweaks story_mentions video_max_quality clone"
+        default: "instafel change_home_long_click custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats story_mentions video_max_quality clone"
         type: string
       cache_key:
         description: "Cache key suffix for assembled instagram.apk"

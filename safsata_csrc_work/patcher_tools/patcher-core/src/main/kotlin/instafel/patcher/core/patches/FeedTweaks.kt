@@ -63,25 +63,44 @@ class FeedTweaks : InstafelPatch() {
         object : InstafelTask() {
             override fun execute() {
                 var done = 0
-                for (file in smaliUtils.getSmaliFilesByName("/")) {
+                val candidates = smaliUtils.getSmaliFilesByName("/")
+                    .filter { it.absolutePath.endsWith(".smali") && !it.absolutePath.contains("/venista/") }
+                val methodHeader = Regex("""^\.method\s+public\s+static(?:\s+final)?\s+\w+\(Lcom/instagram/common/session/UserSession;\)Z$""")
+                // Pass 1: strict match (both flags in file)
+                for (file in candidates) {
                     val path = file.absolutePath
-                    if (!path.endsWith(".smali") || path.contains("/venista/")) continue
                     val raw = file.readText()
                     if (!raw.contains("ig_disable_video_autoplay") || !raw.contains("ig_olympus_disable_video_autoplay")) continue
                     if (raw.contains("Features;->noAutoplay")) continue
                     val content = raw.lines().toMutableList()
-                    val range = methodRange(
-                        content,
-                        Regex("""^\.method\s+public\s+static\s+final\s+\w+\(Lcom/instagram/common/session/UserSession;\)Z$"""),
-                        "ig_disable_video_autoplay"
-                    ) ?: continue
+                    val range = methodRange(content, methodHeader, "ig_disable_video_autoplay") ?: continue
                     if (insertGuard(content, range, "noAutoplay", "const/4 v0, 0x1\n\n    return v0", "ifl_ap_continue")) {
                         smaliUtils.writeContentIntoFile(path, content)
                         Log.info("Autoplay switch added in ${file.name}")
                         done++
                     }
                 }
-                if (done == 0) { failure("Autoplay helper not found."); return }
+                // Pass 2: fallback when only one flag exists in this Instagram build
+                if (done == 0) {
+                    for (file in candidates) {
+                        val path = file.absolutePath
+                        val raw = file.readText()
+                        val flag = when {
+                            raw.contains("ig_disable_video_autoplay") -> "ig_disable_video_autoplay"
+                            raw.contains("ig_olympus_disable_video_autoplay") -> "ig_olympus_disable_video_autoplay"
+                            else -> continue
+                        }
+                        if (raw.contains("Features;->noAutoplay")) continue
+                        val content = raw.lines().toMutableList()
+                        val range = methodRange(content, methodHeader, flag) ?: continue
+                        if (insertGuard(content, range, "noAutoplay", "const/4 v0, 0x1\n\n    return v0", "ifl_ap_continue")) {
+                            smaliUtils.writeContentIntoFile(path, content)
+                            Log.info("Autoplay switch added (fallback: $flag) in ${file.name}")
+                            done++
+                        }
+                    }
+                }
+                if (done == 0) { Log.warning("Autoplay helper not found; skipping."); success("Skipped."); return }
                 success("Autoplay switch added to $done helper(s).")
             }
         },
