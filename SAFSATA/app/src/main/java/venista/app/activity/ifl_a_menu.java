@@ -48,7 +48,9 @@ public class ifl_a_menu extends AppCompatActivity {
     private MenuView.Row emojiRow;
     private MenuView.Row folderRow;
     private MenuView.Row scaleRow;
+    private MenuView.Row modeRow;
     private MenuView menu;
+    private boolean builtDark;
 
     // In-page back: inside a category, go to the settings list first; otherwise leave.
     private boolean handleBack() {
@@ -79,17 +81,15 @@ public class ifl_a_menu extends AppCompatActivity {
         updateIflLocale(this, true);
 
         PreferenceManager preferenceManager = new PreferenceManager(this);
-        boolean dark = AppEnv.IFL_THEME != 2;
-        menu = new MenuView(this, dark, "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION);
+        builtDark = venista.app.ui.SafsataStyle.isDark(this);
+        menu = new MenuView(this, builtDark, "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION);
         addQuickControls(menu);
         addPrivacy(menu);
         addMessages(menu);
         addDownloads(menu);
-        addReelsStories(menu);
-        addHiding(menu);
         addAppearance(menu);
-        addTools(menu);
-        addGeneral(menu, preferenceManager);
+        addContentLayout(menu);
+        addSystemAndTools(menu, preferenceManager);
         addDock(menu);
         menu.paginate();
         setContentView(menu.buildRoot());
@@ -177,16 +177,11 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addPrivacy(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_privacy, Icons.of(this, R.string.ifl_section_privacy));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
-                ui(R.string.ifl_ui_sub_privacy, "Ghost mode, seen & screenshots", "الشبح، المشاهدة ولقطات الشاشة"));
-        if (AppEnv.isPatchApplied("ghost_stories")) {
-            s.toggle(Icons.of(this, R.string.ifl_ghost_tile_on), R.string.ifl_ui_ghost, R.string.ifl_ui_ghost_d, new MenuView.Toggle() {
-                @Override public boolean get() { return GhostMode.isStoryGhost(); }
-                @Override public void set(boolean on) { GhostMode.setStoryGhost(ifl_a_menu.this, on); }
-            });
-        }
+        menu.setSectionMeta(s,
+                isArabic() ? "الخصوصية والرسائل" : "PRIVACY & MESSAGES",
+                isArabic() ? "الكتابة، لقطات الشاشة ومشاهدة مرة واحدة" : "Typing, screenshots & view-once");
+        // Ghost Stories & Hide Seen live exclusively in Quick Controls above (no duplicates).
         if (AppEnv.isPatchApplied("privacy_hooks")) {
-            feature(s, Features.HIDE_SEEN, R.string.ifl_seen_on, R.string.ifl_ui_seen, R.string.ifl_ui_seen_d);
             feature(s, Features.HIDE_TYPING, R.string.ifl_typing_on, R.string.ifl_ui_typing, R.string.ifl_ui_typing_d);
         }
         if (AppEnv.isPatchApplied("screenshot_shield")) {
@@ -202,15 +197,13 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void addMessages(MenuView menu) {
         MenuView.Section s = menu.section(R.string.ifl_section_messages, Icons.of(this, R.string.ifl_section_messages));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
-                ui(R.string.ifl_ui_sub_messages, "Hidden chats, deleted log & archive", "المحادثات المخفية، المحذوفة والأرشيف"));
-        if (AppEnv.isPatchApplied("hidden_chats")) {
-            s.action(Icons.of(this, R.string.ifl_hidden_title), R.string.ifl_hidden_title, R.string.ifl_hidden_settings_d,
-                    () -> venista.app.ui.HiddenChatsUi.settings(ifl_a_menu.this));
-        }
+        menu.setSectionMeta(s,
+                isArabic() ? "الخصوصية والرسائل" : "PRIVACY & MESSAGES",
+                isArabic() ? "المحذوفة، الأرشيف، الصوت والمكالمات" : "Deleted log, archive, voice & calls");
+        // Hidden Chats lives exclusively in Quick Controls above and bottom dock (no duplicates).
+        screen(s, R.string.ifl_dmh_tile, R.string.ifl_dmh_tile, 0, ifl_a_dm_history.class);
         s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
                 () -> startActivity(new android.content.Intent(ifl_a_menu.this, ifl_a_archive.class)));
-        screen(s, R.string.ifl_dmh_tile, R.string.ifl_dmh_tile, 0, ifl_a_dm_history.class);
         feature(s, Features.DM_SAVE, R.string.ifl_dmsave_on, R.string.ifl_ui_dmsave, R.string.ifl_ui_dmsave_d);
         feature(s, Features.DM_ALERTS, R.string.ifl_dmsave_on, R.string.ifl_ui_dmalerts, R.string.ifl_ui_dmalerts_d);
         feature(s, Features.DM_MEDIA_SAVE, R.string.ifl_ui_dm_media, R.string.ifl_ui_dm_media, R.string.ifl_ui_dm_media_d);
@@ -218,22 +211,6 @@ public class ifl_a_menu extends AppCompatActivity {
             feature(s, Features.DM_FULL_DATES, R.string.ifl_seen_on, R.string.ifl_ui_dates, R.string.ifl_ui_dates_d);
         }
         feature(s, Features.VISIT_LOG, R.string.ifl_ui_visits, R.string.ifl_ui_visits, R.string.ifl_ui_visits_d);
-    }
-
-    private void addDownloads(MenuView menu) {
-        MenuView.Section s = menu.section(R.string.ifl_section_media, Icons.of(this, R.string.ifl_section_media));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_core, "CORE", "الأساسيات"),
-                ui(R.string.ifl_ui_sub_media, "Options-menu downloads & save folder", "خيارات التحميل ومجلد الحفظ"));
-        screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
-        MenuView.Row dlRow = feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
-        dlRow.setTitle(isArabic() ? "خيارات التحميل والنسخ في القائمة (⋯)" : "Download & copy in menu (⋯)");
-        dlRow.setDescription(isArabic()
-                ? "إضافة التحميل، الكاروسيل ونسخ الرابط داخل قائمة خيارات كل منشور أو ريل"
-                : "Adds download, carousel batch & copy link inside each post/reel options menu");
-        folderRow = s.action(Icons.download(), R.string.ifl_media_title, 0, this::chooseSaveFolder);
-        folderRow.setTitle(isArabic() ? "مجلد الحفظ" : "Save Folder");
-        refreshFolderRow();
-        feature(s, Features.CONVERT_H264, R.string.ifl_ui_h264, R.string.ifl_ui_h264, R.string.ifl_ui_h264_d);
         if (AppEnv.isPatchApplied("send_audio_as_voice")) {
             s.action(Icons.of(this, R.string.ifl_voice_tile_title), R.string.ifl_voice_tile_title, 0,
                     () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_voice_picker.class)));
@@ -246,10 +223,58 @@ public class ifl_a_menu extends AppCompatActivity {
         }
     }
 
-    private void addReelsStories(MenuView menu) {
-        MenuView.Section s = menu.section(R.string.ifl_section_reels, Icons.of(this, R.string.ifl_section_reels));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
-                ui(R.string.ifl_ui_sub_reels, "Story mentions, quality & autoplay", "الإشارات، الجودة والتشغيل التلقائي"));
+    private void addDownloads(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_media, Icons.of(this, R.string.ifl_section_media));
+        menu.setSectionMeta(s,
+                isArabic() ? "التحميل والمظهر" : "MEDIA & LOOK",
+                isArabic() ? "التحميلات، مجلد الحفظ وتحويل الفيديو" : "Downloads, save folder & H.264");
+        // Post/Menu download toggle lives exclusively in Quick Controls above (no duplicates).
+        screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
+        folderRow = s.action(Icons.download(), R.string.ifl_media_title, 0, this::chooseSaveFolder);
+        folderRow.setTitle(isArabic() ? "مجلد الحفظ" : "Save Folder");
+        refreshFolderRow();
+        feature(s, Features.CONVERT_H264, R.string.ifl_ui_h264, R.string.ifl_ui_h264, R.string.ifl_ui_h264_d);
+    }
+
+    private void addAppearance(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_look, Icons.of(this, R.string.ifl_section_look));
+        menu.setSectionMeta(s,
+                isArabic() ? "التحميل والمظهر" : "MEDIA & LOOK",
+                isArabic() ? "المظهر، الخطوط، الإيموجي وخلفيات الدردشة" : "Theme, fonts, emoji & wallpapers");
+        modeRow = s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, R.string.ifl_look_d,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_look.class)));
+        modeRow.setTitle(isArabic() ? "مظهر SAFSATA (نهاري / ليلي)" : "SAFSATA Theme (Light / Dark)");
+        refreshModeRow();
+        MenuView.Row chatBgRow = s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_chat_bg.class)));
+        chatBgRow.setTitle(isArabic() ? "خلفيات المحادثات" : "Chat Wallpapers");
+        chatBgRow.setDescription(isArabic() ? "خلفية مخصصة وتعتيم مريح داخل المحادثات" : "Custom wallpaper and dimming inside chats");
+        s.action(Icons.of(this, R.string.ifl_fonts_repo_title), R.string.ifl_fonts_repo_title, R.string.ifl_fonts_repo_short,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_fonts_repo.class)));
+        s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_sf_title, R.string.ifl_sf_desc,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_story_fonts.class)));
+        fontRow = s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_ui_font, R.string.ifl_ui_font_d,
+                () -> pickFont(REQ_FONT));
+        emojiRow = s.action(Icons.of(this, R.string.ifl_emoji_tile), R.string.ifl_ui_emoji, R.string.ifl_ui_font_d,
+                () -> pickFont(REQ_EMOJI));
+        scaleRow = s.action(Icons.text(), R.string.ifl_ui_font, 0, this::chooseFontScale);
+        scaleRow.setTitle(isArabic() ? "حجم الخط" : "Font Size");
+        refreshScaleRow();
+        s.action(Icons.of(this, R.string.ifl_font_reset), R.string.ifl_font_reset, 0, () -> {
+            FontManager.reset(ifl_a_menu.this);
+            refreshFontRows();
+            refreshScaleRow();
+            Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_font_was_reset), Toast.LENGTH_SHORT).show();
+        });
+        refreshFontRows();
+    }
+
+    private void addContentLayout(MenuView menu) {
+        MenuView.Section s = menu.section(R.string.ifl_section_hiding, Icons.of(this, R.string.ifl_section_hiding));
+        menu.setSectionMeta(s,
+                isArabic() ? "المحتوى والنظام" : "CONTENT & SYSTEM",
+                isArabic() ? "تنظيم الرئيسية، الريلز، الستوري والتبويبات" : "Feed, reels, stories & tabs");
+        // Reels & Stories patched toggles (kept only when patch is applied)
         if (AppEnv.isPatchApplied("story_mentions")) {
             feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
         }
@@ -258,14 +283,9 @@ public class ifl_a_menu extends AppCompatActivity {
         }
         if (AppEnv.isPatchApplied("feed_tweaks")) {
             feature(s, Features.NO_AUTOPLAY, R.string.ifl_autoplay_on, R.string.ifl_ui_autoplay, R.string.ifl_ui_restart_d);
+            feature(s, Features.HIDE_NOTES, R.string.ifl_notes_on, R.string.ifl_ui_notes, R.string.ifl_ui_restart_d);
         }
-    }
-
-    private void addHiding(MenuView menu) {
-        MenuView.Section s = menu.section(R.string.ifl_section_hiding, Icons.of(this, R.string.ifl_section_hiding));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
-                ui(R.string.ifl_ui_sub_hiding, "Clean up feed, reels & tabs", "تنظيف الرئيسية والريلز والأزرار"));
-        // feed / general
+        // Feed / general
         feature(s, Features.HIDE_SUGGESTED_POSTS, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts, R.string.ifl_ui_sugg_posts_d);
         feature(s, Features.HIDE_COUNTS, R.string.ifl_ui_counts, R.string.ifl_ui_counts, R.string.ifl_ui_counts_d);
         feature(s, Features.HIDE_FOLLOW_FEED, R.string.ifl_ui_h_follow, R.string.ifl_ui_h_follow, R.string.ifl_ui_h_follow_d);
@@ -278,55 +298,34 @@ public class ifl_a_menu extends AppCompatActivity {
         feature(s, Features.HIDE_MADE_WITH_EDITS, R.string.ifl_ui_h_edits, R.string.ifl_ui_h_edits, R.string.ifl_ui_h_edits_d);
         feature(s, Features.HIDE_CAPTION, R.string.ifl_ui_h_caption, R.string.ifl_ui_h_caption, R.string.ifl_ui_h_caption_d);
         feature(s, Features.HIDE_META_AI, R.string.ifl_ui_h_metaai, R.string.ifl_ui_h_metaai, R.string.ifl_ui_h_metaai_d);
-        // reels
+        // Reels
         feature(s, Features.HIDE_REEL_LIKE, R.string.ifl_ui_h_reel_like, R.string.ifl_ui_h_reel_like, R.string.ifl_ui_h_reel_like_d);
         feature(s, Features.HIDE_REEL_SHARE, R.string.ifl_ui_h_reel_share, R.string.ifl_ui_h_reel_share, R.string.ifl_ui_h_reel_share_d);
         feature(s, Features.HIDE_REELS_SUGGESTED, R.string.ifl_ui_h_reel_sugg, R.string.ifl_ui_h_reel_sugg, R.string.ifl_ui_h_reel_sugg_d);
         feature(s, Features.HIDE_LIVE_IN_REELS, R.string.ifl_ui_h_live, R.string.ifl_ui_h_live, R.string.ifl_ui_h_live_d);
-        // stories
+        // Stories
         feature(s, Features.HIDE_STORY_REPLY, R.string.ifl_ui_h_story_reply, R.string.ifl_ui_h_story_reply, R.string.ifl_ui_h_story_reply_d);
         feature(s, Features.HIDE_STORY_SEEN_LIST, R.string.ifl_ui_h_seenlist, R.string.ifl_ui_h_seenlist, R.string.ifl_ui_h_seenlist_d);
-        // comments
+        // Comments
         feature(s, Features.HIDE_GIFS_COMMENTS, R.string.ifl_ui_h_gifs, R.string.ifl_ui_h_gifs, R.string.ifl_ui_h_gifs_d);
         feature(s, Features.HIDE_COMMENT_EMOJI_ROW, R.string.ifl_ui_h_cemoji, R.string.ifl_ui_h_cemoji, R.string.ifl_ui_h_cemoji_d);
-        // profiles
+        // Profiles
         feature(s, Features.HIDE_HIGHLIGHTS, R.string.ifl_ui_h_highlights, R.string.ifl_ui_h_highlights, R.string.ifl_ui_h_highlights_d);
         feature(s, Features.HIDE_PEOPLE_SUGGESTIONS, R.string.ifl_notes_on, R.string.ifl_ui_people_sugg, R.string.ifl_ui_people_sugg_d);
         feature(s, Features.HIDE_THREADS, R.string.ifl_notes_on, R.string.ifl_ui_threads, R.string.ifl_ui_threads_d);
         feature(s, Features.HIDE_THREADS_PROFILE, R.string.ifl_notes_on, R.string.ifl_ui_threads_profile, R.string.ifl_ui_threads_profile_d);
-        if (AppEnv.isPatchApplied("feed_tweaks")) {
-            feature(s, Features.HIDE_NOTES, R.string.ifl_notes_on, R.string.ifl_ui_notes, R.string.ifl_ui_restart_d);
-        }
-        // messages area
+        // Messages area
         feature(s, Features.HIDE_NOTES_ROW, R.string.ifl_ui_h_notes, R.string.ifl_ui_h_notes, R.string.ifl_ui_h_notes_d);
         feature(s, Features.HIDE_DM_SEARCH, R.string.ifl_ui_h_dmsearch, R.string.ifl_ui_h_dmsearch, R.string.ifl_ui_h_dmsearch_d);
-        // tab bar
+        // Tab bar
         s.action(Icons.of(this, R.string.ifl_ui_tabs), R.string.ifl_ui_tabs, R.string.ifl_ui_tabs_d, this::chooseTabs);
     }
 
-    private void addAppearance(MenuView menu) {
-        MenuView.Section s = menu.section(R.string.ifl_section_look, Icons.of(this, R.string.ifl_section_look));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_exp, "EXPERIENCE", "التخصيص والمحتوى"),
-                ui(R.string.ifl_ui_sub_look, "Fonts, emojis & translation", "الخطوط، الإيموجي والترجمة"));
-        fontRow = s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_ui_font, R.string.ifl_ui_font_d,
-                () -> pickFont(REQ_FONT));
-        emojiRow = s.action(Icons.of(this, R.string.ifl_emoji_tile), R.string.ifl_ui_emoji, R.string.ifl_ui_font_d,
-                () -> pickFont(REQ_EMOJI));
-        s.action(Icons.of(this, R.string.ifl_font_tile), R.string.ifl_sf_title, R.string.ifl_sf_desc,
-                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_story_fonts.class)));
-        s.action(Icons.of(this, R.string.ifl_fonts_repo_title), R.string.ifl_fonts_repo_title, R.string.ifl_fonts_repo_short,
-                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_fonts_repo.class)));
-        s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, R.string.ifl_look_d,
-                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_look.class)));
-        scaleRow = s.action(Icons.text(), R.string.ifl_ui_font, 0, this::chooseFontScale);
-        scaleRow.setTitle(isArabic() ? "حجم الخط" : "Font Size");
-        refreshScaleRow();
-        s.action(Icons.of(this, R.string.ifl_font_reset), R.string.ifl_font_reset, 0, () -> {
-            FontManager.reset(ifl_a_menu.this);
-            refreshFontRows();
-            refreshScaleRow();
-            Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_font_was_reset), Toast.LENGTH_SHORT).show();
-        });
+    private void addSystemAndTools(MenuView menu, PreferenceManager preferenceManager) {
+        MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
+        menu.setSectionMeta(s,
+                isArabic() ? "المحتوى والنظام" : "CONTENT & SYSTEM",
+                isArabic() ? "الترجمة، اللغة، التشخيص، الأعطال وحول" : "Translation, language, diagnostics & about");
         MenuView.Row[] lang = new MenuView.Row[1];
         lang[0] = s.action(Icons.text(), R.string.ifl_translate_to, 0, () ->
                 new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -337,19 +336,16 @@ public class ifl_a_menu extends AppCompatActivity {
                         })
                         .show());
         lang[0].setDescription(Translator.NAMES[Translator.selected(this)]);
-        refreshFontRows();
-    }
-
-    private void addTools(MenuView menu) {
-        MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_sys, "SYSTEM", "النظام والأدوات"),
-                ui(R.string.ifl_ui_sub_tools, "Diagnostics, tracing & usage", "التشخيص، السجلات والإحصائيات"));
+        MenuView.Row language = s.action(menu.plain(R.drawable.ifl_language), R.string.ifl_a0_03, 0,
+                () -> GeneralFn.startIntent(ifl_a_menu.this, ifl_a_language.class));
+        language.view.setOnLongClickListener(v -> {
+            new AppHomeSheet(ifl_a_menu.this).buildAndShowDialog();
+            return true;
+        });
         if (AppEnv.isPatchApplied("employee_mode")) {
             feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
         }
         screen(s, R.string.ifl_diag_tile, R.string.ifl_diag_title, 0, ifl_a_diag.class);
-        // activity logging is locked behind a code: turning it on asks for the code first, then
-        // records everything (taps, typing, links, screens) in deep mode so reports are complete
         s.toggle(Icons.of(this, R.string.ifl_trace_on), R.string.ifl_ui_trace, R.string.ifl_ui_trace_d, new MenuView.Toggle() {
             @Override public boolean get() {
                 return Features.get(ifl_a_menu.this, Features.TRACE) && venista.app.trace.TraceLock.isUnlocked(ifl_a_menu.this);
@@ -358,7 +354,6 @@ public class ifl_a_menu extends AppCompatActivity {
                 if (!on) { Features.set(ifl_a_menu.this, Features.TRACE, false); return; }
                 Runnable enable = () -> {
                     Features.set(ifl_a_menu.this, Features.TRACE, true);
-                    // make it as deep and complete as possible by default
                     Features.set(ifl_a_menu.this, Features.TRACE_TAPS, true);
                     Features.set(ifl_a_menu.this, Features.TRACE_DEEP, true);
                     Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_trace_unlocked), Toast.LENGTH_SHORT).show();
@@ -375,25 +370,12 @@ public class ifl_a_menu extends AppCompatActivity {
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_usage.class)));
         s.action(Icons.of(this, R.string.ifl_mc_title), R.string.ifl_mc_title, R.string.ifl_mc_short,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_metaconfig.class)));
-    }
-
-    private void addGeneral(MenuView menu, PreferenceManager preferenceManager) {
-        MenuView.Section s = menu.section(R.string.ifl_ui_general, Icons.of(this, R.string.ifl_ui_general));
-        menu.setSectionMeta(s, ui(R.string.ifl_ui_grp_sys, "SYSTEM", "النظام والأدوات"),
-                ui(R.string.ifl_ui_sub_general, "About, updates, crashes & language", "حول، التحديثات، الأعطال واللغة"));
+        link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
+        link(s, menu, R.drawable.ifl_libraries, R.string.ifl_a0_04, ifl_a_library_menu.class);
+        link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);
+        link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
         s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
-        link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);
-        // OTA updates screen removed from settings per user request (no remote server updates).
-        link(s, menu, R.drawable.ifl_libraries, R.string.ifl_a0_04, ifl_a_library_menu.class);
-        link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
-        link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
-        MenuView.Row language = s.action(menu.plain(R.drawable.ifl_language), R.string.ifl_a0_03, 0,
-                () -> GeneralFn.startIntent(ifl_a_menu.this, ifl_a_language.class));
-        language.view.setOnLongClickListener(v -> {
-            new AppHomeSheet(ifl_a_menu.this).buildAndShowDialog();
-            return true;
-        });
         if (preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_show_admin_dash_as_tile, false)) {
             s.action(menu.plain(R.drawable.ifl_admin), R.string.ifl_ui_admin, 0, this::openAdminDashboard);
         }
@@ -412,6 +394,13 @@ public class ifl_a_menu extends AppCompatActivity {
                     || getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
         } catch (Throwable ignored) {
             return true;
+        }
+    }
+
+    private void refreshModeRow() {
+        if (modeRow != null) {
+            modeRow.setDescription(venista.app.ui.SafsataStyle.modeLabel(this)
+                    + (isArabic() ? " • خاص بواجهات SAFSATA فقط" : " • SAFSATA UI only"));
         }
     }
 
@@ -594,10 +583,14 @@ public class ifl_a_menu extends AppCompatActivity {
         super.onResume();
         PreferenceManager preferenceManager = new PreferenceManager(this);
         boolean prefData = preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
-        if (prefData) {
+        boolean nowDark = venista.app.ui.SafsataStyle.isDark(this);
+        if (prefData || nowDark != builtDark) {
+            if (prefData) preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
             recreate();
-            preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
         } else if (menu != null) {
+            refreshModeRow();
+            refreshFolderRow();
+            refreshScaleRow();
             menu.syncState();
         }
     }
@@ -624,26 +617,6 @@ public class ifl_a_menu extends AppCompatActivity {
                     Toast.makeText(this, Txt.s(R.string.ifl_mc_done), Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void chooseTheme() {
-        String[] items = {Txt.s(R.string.ifl_theme_dark), Txt.s(R.string.ifl_theme_light), Txt.s(R.string.ifl_theme_system)};
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(Txt.s(R.string.ifl_theme_title))
-                .setItems(items, (d, which) -> {
-                    try {
-                        android.app.UiModeManager ui = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE);
-                        int mode = which == 0 ? android.app.UiModeManager.MODE_NIGHT_YES
-                                : which == 1 ? android.app.UiModeManager.MODE_NIGHT_NO : android.app.UiModeManager.MODE_NIGHT_AUTO;
-                        if (android.os.Build.VERSION.SDK_INT >= 31) ui.setApplicationNightMode(mode);
-                        getSharedPreferences(ifl_a_look.PREFS, MODE_PRIVATE).edit().putInt(ifl_a_look.THEME, which).apply();
-                        venista.app.trace.Trace.event("ACT", "theme set to " + items[which]);
-                        android.widget.Toast.makeText(this, Txt.s(R.string.ifl_theme_done), android.widget.Toast.LENGTH_LONG).show();
-                    } catch (Throwable t) {
-                        android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
-                    }
-                })
                 .show();
     }
 }

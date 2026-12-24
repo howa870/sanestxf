@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -32,45 +31,98 @@ import venista.app.R;
 import venista.app.archive.Archive;
 import venista.app.dm.DmHistory;
 import venista.app.ui.InfoSheet;
+import venista.app.ui.SafsataStyle;
 import venista.app.ui.Txt;
 
 /**
- * Venista's archive: downloads with all their steps, deleted and edited messages, and the
- * accounts whose full data was read. Each list exports to a styled HTML page in Downloads.
+ * SAFSATA's archive: downloads, deleted/edited messages, people, and visits.
+ * Styled with SAFSATA ULTRA LUXURY dual-mode Light/Dark tokens.
  */
 public class ifl_a_archive extends Activity {
-    private static final int BG = 0xFF000000, CARD = 0xFF1C1C1E, LABEL = 0xFF98989F, BLUE = 0xFF0A84FF;
     private LinearLayout list;
     private int tab;
+    private final TextView[] tabChips = new TextView[4];
+    private boolean dark;
+    private SafsataStyle.Palette p;
 
     @Override protected void onCreate(Bundle b) {
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
         super.onCreate(b);
+
+        dark = SafsataStyle.isDark(this);
+        p = SafsataStyle.palette(dark);
+        SafsataStyle.applySystemBars(this);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(16), dp(40), dp(16), dp(12));
-        root.addView(text(Txt.s(R.string.ifl_archive_title), 22, Color.WHITE, true));
+        root.setBackgroundColor(p.bg);
+        SafsataStyle.applySystemBarInsets(root, dp(SafsataStyle.PAD_SCREEN), dp(12), dp(12));
+
+        root.addView(SafsataStyle.header(this, Txt.s(R.string.ifl_archive_title), null, dark));
 
         HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
         LinearLayout tabs = new LinearLayout(this);
-        int[] names = {R.string.ifl_archive_downloads, R.string.ifl_archive_messages, R.string.ifl_archive_people, R.string.ifl_archive_visits};
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+
+        int[] names = {
+                R.string.ifl_archive_downloads, R.string.ifl_archive_messages,
+                R.string.ifl_archive_people, R.string.ifl_archive_visits
+        };
         for (int i = 0; i < names.length; i++) {
             final int t = i;
-            TextView chip = chip(Txt.s(names[i]), v -> { tab = t; render(); });
-            tabs.addView(chip);
+            TextView ch = SafsataStyle.chip(this, Txt.s(names[i]), i == tab, dark, v -> {
+                tab = t;
+                updateChips();
+                render();
+            });
+            tabChips[i] = ch;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(8));
+            tabs.addView(ch, lp);
         }
-        tabs.addView(chip(Txt.s(R.string.ifl_archive_export), v -> export()));
+
+        TextView exportBtn = SafsataStyle.secondaryButton(this, Txt.s(R.string.ifl_archive_export), dark, v -> export());
+        exportBtn.setMinHeight(dp(SafsataStyle.H_BTN_SECONDARY));
+        exportBtn.setTextSize(12.5f);
+        tabs.addView(exportBtn);
+
         hs.addView(tabs);
-        root.addView(hs);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = dp(12);
+        root.addView(hs, hlp);
 
         ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
-        root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(sv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         render();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (SafsataStyle.isDark(this) != dark) {
+            recreate();
+        }
+    }
+
+    private void updateChips() {
+        for (int i = 0; i < tabChips.length; i++) {
+            boolean active = i == tab;
+            TextView tv = tabChips[i];
+            tv.setTextColor(active ? Color.WHITE : p.text);
+            tv.setTypeface(SafsataStyle.typeface(active));
+            GradientDrawable bg = active
+                    ? SafsataStyle.roundedBg(p.accent, SafsataStyle.dpF(this, SafsataStyle.R_BTN_SM), 0, 0)
+                    : SafsataStyle.roundedBg(p.surface, SafsataStyle.dpF(this, SafsataStyle.R_BTN_SM), p.stroke, SafsataStyle.hairlinePx(this));
+            tv.setBackground(SafsataStyle.ripple(this, bg, SafsataStyle.R_BTN_SM, dark));
+        }
     }
 
     private static String when(long ms) {
@@ -123,11 +175,11 @@ public class ifl_a_archive extends Activity {
                 out.add(i);
             }
         } else {
-            for (Archive.Person p : Archive.get(this).people()) {
+            for (Archive.Person p0 : Archive.get(this).people()) {
                 Item i = new Item();
-                i.title = "@" + p.username;
-                i.sub = Txt.s(R.string.ifl_archive_seen) + " " + when(p.first) + " → " + when(p.last);
-                i.details = p.json;
+                i.title = "@" + p0.username;
+                i.sub = Txt.s(R.string.ifl_archive_seen) + " " + when(p0.first) + " → " + when(p0.last);
+                i.details = p0.json;
                 out.add(i);
             }
         }
@@ -137,25 +189,33 @@ public class ifl_a_archive extends Activity {
     private void render() {
         list.removeAllViews();
         List<Item> all = items();
-        if (all.isEmpty()) list.addView(text(Txt.s(R.string.ifl_archive_empty), 14, LABEL, false));
+        if (all.isEmpty()) {
+            list.addView(SafsataStyle.emptyState(this, Txt.s(R.string.ifl_archive_empty), null, dark));
+            return;
+        }
         int n = 0;
         for (Item i : all) {
             if (n++ > 400) break;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(14), dp(10), dp(14), dp(10));
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(CARD);
-            g.setCornerRadius(dp(12));
-            card.setBackground(g);
-            TextView t = text(i.title, 15, Color.WHITE, true);
+            LinearLayout card = SafsataStyle.card(this, dark);
+            card.setPadding(dp(15), dp(13), dp(15), dp(13));
+            TextView t = SafsataStyle.text(this, i.title, 14.5f, p.text, true);
             t.setMaxLines(3);
             t.setEllipsize(TextUtils.TruncateAt.END);
             card.addView(t);
-            card.addView(text(i.sub, 12.5f, LABEL, false));
+
+            TextView s = SafsataStyle.text(this, i.sub, 12f, p.sub, false);
+            s.setLineSpacing(0f, 1.25f);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = dp(4);
+            card.addView(s, slp);
+
             card.setOnClickListener(v -> details(i));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(8);
+            SafsataStyle.applyPressScale(card);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(10);
             list.addView(card, lp);
         }
     }
@@ -171,18 +231,18 @@ public class ifl_a_archive extends Activity {
         InfoSheet.show(this, null, i.title, null, rows, i.details);
     }
 
-    /** The open list as a styled HTML page in Downloads/Venista, then the share sheet. */
+    /** The open list as a styled HTML page in Download/SAFSATA, then the share sheet. */
     private void export() {
         List<Item> all = items();
         String[] names = {"downloads", "messages", "people", "visits"};
         StringBuilder h = new StringBuilder();
         h.append("<!DOCTYPE html><html dir='auto'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
                 .append("<title>SAFSATA ").append(names[tab]).append("</title><style>")
-                .append("body{background:#0c1014;color:#f5f5f5;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;margin:0;padding:24px}")
-                .append("h1{font-size:22px;margin:0 0 4px}.meta{color:#a8b0b8;font-size:13px;margin-bottom:18px}")
-                .append(".card{background:#1a1f24;border-radius:14px;padding:14px 16px;margin:10px 0}")
-                .append(".t{font-weight:700;font-size:15px;word-break:break-word}.s{color:#a8b0b8;font-size:12.5px;margin-top:4px;white-space:pre-wrap}")
-                .append("details{margin-top:8px}summary{color:#0095f6;cursor:pointer;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;font-size:12px;color:#d7dde3}")
+                .append("body{background:#0f0f12;color:#f4f4f6;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;margin:0;padding:24px}")
+                .append("h1{font-size:22px;margin:0 0 4px}.meta{color:#9a9aa4;font-size:13px;margin-bottom:18px}")
+                .append(".card{background:#18181d;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px;margin:10px 0}")
+                .append(".t{font-weight:700;font-size:15px;word-break:break-word}.s{color:#9a9aa4;font-size:12.5px;margin-top:4px;white-space:pre-wrap}")
+                .append("details{margin-top:8px}summary{color:#8b6eff;cursor:pointer;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;font-size:12px;color:#d7dde3}")
                 .append("</style></head><body><h1>SAFSATA · ").append(esc(Txt.s(new int[]{R.string.ifl_archive_downloads, R.string.ifl_archive_messages, R.string.ifl_archive_people, R.string.ifl_archive_visits}[tab])))
                 .append("</h1><div class='meta'>").append(when(System.currentTimeMillis())).append(" · ").append(all.size()).append("</div>");
         for (Item i : all) {
@@ -217,31 +277,5 @@ public class ifl_a_archive extends Activity {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    private TextView chip(String s, View.OnClickListener click) {
-        TextView c = text(s, 13.5f, Color.WHITE, true);
-        c.setPadding(dp(14), dp(8), dp(14), dp(8));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
-        g.setCornerRadius(dp(18));
-        c.setBackground(g);
-        c.setOnClickListener(click);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginEnd(dp(8));
-        lp.topMargin = dp(10);
-        lp.bottomMargin = dp(6);
-        c.setLayoutParams(lp);
-        return c;
-    }
-
-    private TextView text(String s, float sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setGravity(Gravity.START);
-        return t;
-    }
-
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private int dp(int v) { return SafsataStyle.dp(this, v); }
 }

@@ -1,0 +1,559 @@
+package venista.app.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Single source of truth for the SAFSATA ULTRA LUXURY design system.
+ *
+ * <p>Strictly scoped to SAFSATA's own activities, dialogs, sheets, menus, and badges.
+ * Never mutates Instagram's native Views, Compose theme, or UiModeManager.</p>
+ *
+ * <p>Two calm themes ONLY (Light and Dark), synced automatically with Instagram's/system
+ * night mode when set to {@link #MODE_AUTO}.</p>
+ */
+public final class SafsataStyle {
+    public static final String PREFS = "ifl_look";
+    public static final String KEY_UI_MODE = "safsata_ui_mode";
+
+    public static final String MODE_AUTO = "auto";
+    public static final String MODE_LIGHT = "light";
+    public static final String MODE_DARK = "dark";
+
+    // Dual-mode palette tokens (SAFSATA ULTRA LUXURY)
+    public static final int LIGHT_BG = 0xFFF6F6F8;
+    public static final int LIGHT_CARD = 0xFFFFFFFF;
+    public static final int LIGHT_SURFACE = 0xFFEFEFF3;
+    public static final int LIGHT_STROKE = 0x140F172A;
+    public static final int LIGHT_DIVIDER = 0x120F172A;
+    public static final int LIGHT_TEXT = 0xFF111115;
+    public static final int LIGHT_SUB = 0xFF666670;
+    public static final int LIGHT_ACCENT = 0xFF6D4AFF;
+    public static final int LIGHT_ACCENT_SOFT = 0x146D4AFF;
+    public static final int LIGHT_SUCCESS = 0xFF16A34A;
+    public static final int LIGHT_DANGER = 0xFFDC2626;
+    public static final int LIGHT_RIPPLE = 0x160F172A;
+    public static final int LIGHT_SWITCH_OFF = 0xFFD9D9E2;
+
+    public static final int DARK_BG = 0xFF0F0F12;
+    public static final int DARK_CARD = 0xFF18181D;
+    public static final int DARK_SURFACE = 0xFF222228;
+    public static final int DARK_STROKE = 0x1AFFFFFF;
+    public static final int DARK_DIVIDER = 0x14FFFFFF;
+    public static final int DARK_TEXT = 0xFFF4F4F6;
+    public static final int DARK_SUB = 0xFF9A9AA4;
+    public static final int DARK_ACCENT = 0xFF8B6EFF;
+    public static final int DARK_ACCENT_SOFT = 0x228B6EFF;
+    public static final int DARK_SUCCESS = 0xFF30D158;
+    public static final int DARK_DANGER = 0xFFFF453A;
+    public static final int DARK_RIPPLE = 0x22FFFFFF;
+    public static final int DARK_SWITCH_OFF = 0xFF2E2E36;
+
+    // Unified geometry (dp)
+    public static final int R_CARD = 18;
+    public static final int R_BTN = 14;
+    public static final int R_BTN_SM = 12;
+    public static final int R_SHEET = 24;
+    public static final int R_ICON = 10;
+    public static final int H_BTN_PRIMARY = 46;
+    public static final int H_BTN_SECONDARY = 36;
+    public static final int PAD_SCREEN = 16;
+    public static final int GAP_CARD = 12;
+
+    private static final AtomicInteger GENERATION = new AtomicInteger(1);
+
+    private SafsataStyle() {}
+
+    /** Color bundle for one resolved mode (Light or Dark). */
+    public static final class Palette {
+        public final boolean dark;
+        public final int bg;
+        public final int card;
+        public final int surface;
+        public final int stroke;
+        public final int divider;
+        public final int text;
+        public final int sub;
+        public final int accent;
+        public final int accentSoft;
+        public final int success;
+        public final int danger;
+        public final int ripple;
+        public final int switchOff;
+
+        private Palette(boolean dark) {
+            this.dark = dark;
+            this.bg = dark ? DARK_BG : LIGHT_BG;
+            this.card = dark ? DARK_CARD : LIGHT_CARD;
+            this.surface = dark ? DARK_SURFACE : LIGHT_SURFACE;
+            this.stroke = dark ? DARK_STROKE : LIGHT_STROKE;
+            this.divider = dark ? DARK_DIVIDER : LIGHT_DIVIDER;
+            this.text = dark ? DARK_TEXT : LIGHT_TEXT;
+            this.sub = dark ? DARK_SUB : LIGHT_SUB;
+            this.accent = dark ? DARK_ACCENT : LIGHT_ACCENT;
+            this.accentSoft = dark ? DARK_ACCENT_SOFT : LIGHT_ACCENT_SOFT;
+            this.success = dark ? DARK_SUCCESS : LIGHT_SUCCESS;
+            this.danger = dark ? DARK_DANGER : LIGHT_DANGER;
+            this.ripple = dark ? DARK_RIPPLE : LIGHT_RIPPLE;
+            this.switchOff = dark ? DARK_SWITCH_OFF : LIGHT_SWITCH_OFF;
+        }
+    }
+
+    private static final Palette LIGHT_PALETTE = new Palette(false);
+    private static final Palette DARK_PALETTE = new Palette(true);
+
+    public static Palette palette(boolean dark) {
+        return dark ? DARK_PALETTE : LIGHT_PALETTE;
+    }
+
+    public static Palette palette(Context c) {
+        return palette(isDark(c));
+    }
+
+    public static int generation() {
+        return GENERATION.get();
+    }
+
+    /** Returns the saved SAFSATA-only mode: {@code "auto"}, {@code "light"}, or {@code "dark"}. */
+    public static String getMode(Context c) {
+        if (c == null) return MODE_AUTO;
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String m = sp.getString(KEY_UI_MODE, MODE_AUTO);
+            if (MODE_LIGHT.equals(m) || MODE_DARK.equals(m) || MODE_AUTO.equals(m)) return m;
+        } catch (Throwable ignored) { }
+        return MODE_AUTO;
+    }
+
+    /** Persists SAFSATA-only mode without modifying Instagram's native UiMode. */
+    public static void setMode(Context c, String mode) {
+        String clean = (MODE_LIGHT.equals(mode) || MODE_DARK.equals(mode)) ? mode : MODE_AUTO;
+        if (c != null) {
+            try {
+                c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_UI_MODE, clean)
+                        .putString(SafsataThemes.KEY_THEME_ID, clean)
+                        .commit();
+            } catch (Throwable ignored) { }
+        }
+        GENERATION.incrementAndGet();
+        InstagramChromeLayout.requestRefresh();
+    }
+
+    /** Reads Instagram/system configuration night state (read-only). */
+    public static boolean isSystemDark(Context c) {
+        if (c == null) return true;
+        try {
+            int flags = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            return flags != Configuration.UI_MODE_NIGHT_NO;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /** Resolves whether SAFSATA UIs should currently render in Dark mode. */
+    public static boolean isDark(Context c) {
+        String mode = getMode(c);
+        if (MODE_LIGHT.equals(mode)) return false;
+        if (MODE_DARK.equals(mode)) return true;
+        return isSystemDark(c);
+    }
+
+    /** Human-readable localized label for the active SAFSATA UI mode. */
+    public static String modeLabel(Context c) {
+        boolean ar = isArabic();
+        String m = getMode(c);
+        if (MODE_LIGHT.equals(m)) return ar ? "نهاري" : "Light";
+        if (MODE_DARK.equals(m)) return ar ? "ليلي" : "Dark";
+        return ar ? "تلقائي" : "Auto";
+    }
+
+    /** Applies status and navigation bar colors strictly to a SAFSATA Activity window. */
+    public static void applySystemBars(Activity a) {
+        if (a == null) return;
+        try {
+            boolean dark = isDark(a);
+            Palette p = palette(dark);
+            Window w = a.getWindow();
+            if (w == null) return;
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            w.setStatusBarColor(p.bg);
+            w.setNavigationBarColor(p.bg);
+            View decor = w.getDecorView();
+            if (decor != null) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController ctl = decor.getWindowInsetsController();
+                    if (ctl != null) {
+                        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        ctl.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                    }
+                } else {
+                    int flags = decor.getSystemUiVisibility();
+                    int lightMask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        lightMask |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                    decor.setSystemUiVisibility(dark ? (flags & ~lightMask) : (flags | lightMask));
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    public static boolean isArabic() {
+        try {
+            return "ar".equals(Locale.getDefault().getLanguage());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isRtl(Context c) {
+        try {
+            return c.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        } catch (Throwable ignored) {
+            return isArabic();
+        }
+    }
+
+    public static int dp(Context c, int value) {
+        return Math.round(value * c.getResources().getDisplayMetrics().density);
+    }
+
+    public static float dpF(Context c, float value) {
+        return value * c.getResources().getDisplayMetrics().density;
+    }
+
+    public static int strokePx(Context c) {
+        return Math.max(1, Math.round(0.75f * c.getResources().getDisplayMetrics().density));
+    }
+
+    public static int hairlinePx(Context c) {
+        return Math.max(1, Math.round(0.5f * c.getResources().getDisplayMetrics().density));
+    }
+
+    public static Typeface typeface(boolean medium) {
+        Typeface base = Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL);
+        try {
+            Typeface mapped = venista.app.font.FontManager.map(base);
+            if (mapped != null) return mapped;
+        } catch (Throwable ignored) { }
+        return base != null ? base : (medium ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    }
+
+    public static GradientDrawable roundedBg(int fill, float radiusPx, int strokeColor, int strokePx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(fill);
+        d.setCornerRadius(radiusPx);
+        if (strokePx > 0 && strokeColor != Color.TRANSPARENT) {
+            d.setStroke(strokePx, strokeColor);
+        }
+        return d;
+    }
+
+    public static GradientDrawable cardBg(Context c, boolean dark) {
+        return cardBg(c, dark, R_CARD);
+    }
+
+    public static GradientDrawable cardBg(Context c, boolean dark, int radiusDp) {
+        Palette p = palette(dark);
+        return roundedBg(p.card, dpF(c, radiusDp), p.stroke, strokePx(c));
+    }
+
+    public static GradientDrawable surfaceBg(Context c, boolean dark, int radiusDp) {
+        Palette p = palette(dark);
+        return roundedBg(p.surface, dpF(c, radiusDp), p.stroke, hairlinePx(c));
+    }
+
+    public static GradientDrawable sheetBg(Context c, boolean dark) {
+        Palette p = palette(dark);
+        float r = dpF(c, R_SHEET);
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(p.card);
+        d.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
+        d.setStroke(strokePx(c), p.stroke);
+        return d;
+    }
+
+    public static Drawable ripple(Context c, Drawable content, int cornerDp, boolean dark) {
+        Palette p = palette(dark);
+        if (Build.VERSION.SDK_INT >= 21) {
+            GradientDrawable mask = roundedBg(Color.WHITE, dpF(c, cornerDp), 0, 0);
+            return new RippleDrawable(ColorStateList.valueOf(p.ripple), content, mask);
+        }
+        return content;
+    }
+
+    public static LinearLayout card(Context c, boolean dark) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(cardBg(c, dark, R_CARD));
+        if (Build.VERSION.SDK_INT >= 21) box.setClipToOutline(true);
+        return box;
+    }
+
+    public static View divider(Context c, boolean dark, int horizontalMarginDp) {
+        Palette p = palette(dark);
+        View line = new View(c);
+        line.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, hairlinePx(c));
+        lp.setMarginStart(dp(c, horizontalMarginDp));
+        lp.setMarginEnd(dp(c, horizontalMarginDp));
+        line.setLayoutParams(lp);
+        return line;
+    }
+
+    public static TextView text(Context c, String value, float sp, int color, boolean medium) {
+        TextView tv = new TextView(c);
+        tv.setText(value);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTextColor(color);
+        tv.setTypeface(typeface(medium));
+        tv.setIncludeFontPadding(false);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        return tv;
+    }
+
+    public static TextView sectionLabel(Context c, String label, boolean dark) {
+        Palette p = palette(dark);
+        TextView tv = text(c, label, 11.5f, p.sub, true);
+        tv.setPadding(dp(c, 6), 0, dp(c, 6), dp(c, 8));
+        if (Build.VERSION.SDK_INT >= 21) tv.setLetterSpacing(0.03f);
+        return tv;
+    }
+
+    /** Primary luxury action button (46dp height, 14dp radius). */
+    public static TextView primaryButton(Context c, String label, boolean dark, View.OnClickListener onClick) {
+        Palette p = palette(dark);
+        TextView btn = text(c, label, 14f, Color.WHITE, true);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setSingleLine(true);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinHeight(dp(c, H_BTN_PRIMARY));
+        btn.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+        btn.setBackground(ripple(c, roundedBg(p.accent, dpF(c, R_BTN), 0, 0), R_BTN, dark));
+        if (onClick != null) btn.setOnClickListener(onClick);
+        applyPressScale(btn);
+        return btn;
+    }
+
+    /** Secondary neutral action button (38dp height, 12dp radius). */
+    public static TextView secondaryButton(Context c, String label, boolean dark, View.OnClickListener onClick) {
+        Palette p = palette(dark);
+        TextView btn = text(c, label, 13f, p.text, true);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setSingleLine(true);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinHeight(dp(c, 40));
+        btn.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
+        btn.setBackground(ripple(c, surfaceBg(c, dark, R_BTN_SM), R_BTN_SM, dark));
+        if (onClick != null) btn.setOnClickListener(onClick);
+        applyPressScale(btn);
+        return btn;
+    }
+
+    /** Calm danger button (delete/reset destructive actions). */
+    public static TextView dangerButton(Context c, String label, boolean dark, View.OnClickListener onClick) {
+        Palette p = palette(dark);
+        int soft = dark ? 0x24FF453A : 0x14DC2626;
+        int stroke = dark ? 0x44FF453A : 0x28DC2626;
+        TextView btn = text(c, label, 13f, p.danger, true);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        btn.setSingleLine(true);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinHeight(dp(c, 40));
+        btn.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
+        btn.setBackground(ripple(c, roundedBg(soft, dpF(c, R_BTN_SM), stroke, strokePx(c)), R_BTN_SM, dark));
+        if (onClick != null) btn.setOnClickListener(onClick);
+        applyPressScale(btn);
+        return btn;
+    }
+
+    /** Filter chip (36dp height, 12dp radius). */
+    public static TextView chip(Context c, String label, boolean selected, boolean dark, View.OnClickListener onClick) {
+        Palette p = palette(dark);
+        TextView tv = text(c, label, 12.5f, selected ? Color.WHITE : p.text, selected);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        tv.setSingleLine(true);
+        tv.setMinHeight(dp(c, H_BTN_SECONDARY));
+        tv.setPadding(dp(c, 14), dp(c, 7), dp(c, 14), dp(c, 7));
+        GradientDrawable bg = selected
+                ? roundedBg(p.accent, dpF(c, R_BTN_SM), 0, 0)
+                : roundedBg(p.surface, dpF(c, R_BTN_SM), p.stroke, hairlinePx(c));
+        tv.setBackground(ripple(c, bg, R_BTN_SM, dark));
+        if (onClick != null) tv.setOnClickListener(onClick);
+        return tv;
+    }
+
+    /** Top handle bar for bottom sheets (36x4dp). */
+    public static View dialogHandle(Context c, boolean dark) {
+        Palette p = palette(dark);
+        View handle = new View(c);
+        handle.setBackground(roundedBg(dark ? 0x38FFFFFF : 0x260F172A, dpF(c, 2), 0, 0));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.bottomMargin = dp(c, 14);
+        handle.setLayoutParams(lp);
+        return handle;
+    }
+
+    /** Standard unified top header for SAFSATA sub-pages with back chevron, title, and optional subtitle. */
+    public static LinearLayout header(final Activity a, String title, String subtitle, boolean dark) {
+        Palette p = palette(dark);
+        boolean rtl = isRtl(a);
+
+        LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.HORIZONTAL);
+        wrap.setGravity(Gravity.CENTER_VERTICAL);
+        wrap.setPadding(0, dp(a, 4), 0, dp(a, 14));
+
+        ImageView back = new ImageView(a);
+        back.setImageDrawable(Icons.backChevron(rtl, p.text));
+        int pad = dp(a, 9);
+        back.setPadding(pad, pad, pad, pad);
+        back.setBackground(ripple(a, surfaceBg(a, dark, R_BTN_SM), R_BTN_SM, dark));
+        back.setOnClickListener(v -> {
+            applyTapFeedback(v);
+            a.finish();
+        });
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(a, 38), dp(a, 38));
+        blp.setMarginEnd(dp(a, 12));
+        wrap.addView(back, blp);
+
+        LinearLayout texts = new LinearLayout(a);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView tvTitle = text(a, title, 20f, p.text, true);
+        tvTitle.setTypeface(typeface(true), Typeface.BOLD);
+        tvTitle.setMaxLines(1);
+        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(tvTitle);
+
+        if (subtitle != null && !subtitle.trim().isEmpty()) {
+            TextView tvSub = text(a, subtitle, 12f, p.sub, false);
+            tvSub.setMaxLines(2);
+            tvSub.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = dp(a, 3);
+            texts.addView(tvSub, slp);
+        }
+        wrap.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return wrap;
+    }
+
+    /** Clean empty-state card message used across Downloads, Fonts, Archive, and DM History. */
+    public static LinearLayout emptyState(Context c, String title, String subtitle, boolean dark) {
+        Palette p = palette(dark);
+        LinearLayout box = card(c, dark);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(c, 22), dp(c, 28), dp(c, 22), dp(c, 28));
+
+        TextView t = text(c, title, 14.5f, p.text, true);
+        t.setGravity(Gravity.CENTER);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        box.addView(t);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView s = text(c, subtitle, 12f, p.sub, false);
+            s.setGravity(Gravity.CENTER);
+            s.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = dp(c, 6);
+            box.addView(s, slp);
+        }
+        return box;
+    }
+
+    /** Subtle calm tap feedback (no excessive bounce). */
+    public static void applyTapFeedback(View v) {
+        if (v == null) return;
+        try {
+            v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(75)
+                    .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(110).start())
+                    .start();
+        } catch (Throwable ignored) { }
+    }
+
+    /** Soft press-scale listener for luxury cards and buttons. */
+    public static void applyPressScale(View v) {
+        if (v == null) return;
+        v.setOnTouchListener((view, e) -> {
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.98f).scaleY(0.98f).setDuration(80).start();
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            }
+            return false;
+        });
+    }
+
+    /** Applies edge-to-edge top/bottom system bar insets to a SAFSATA Activity root View. */
+    public static void applySystemBarInsets(View target, final int baseH, final int baseTop, final int baseBot) {
+        if (target == null) return;
+        target.setPadding(baseH, baseTop, baseH, baseBot);
+        target.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0, bot = 0;
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets sb = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                    top = sb.top;
+                    bot = sb.bottom;
+                } else {
+                    top = insets.getSystemWindowInsetTop();
+                    bot = insets.getSystemWindowInsetBottom();
+                }
+            } catch (Throwable ignored) { }
+            v.setPadding(baseH, baseTop + top, baseH, baseBot + bot);
+            return insets;
+        });
+    }
+
+    public static int withAlpha(int color, int alpha) {
+        return Color.argb(Math.max(0, Math.min(255, alpha)),
+                Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    public static int blend(int from, int to, float ratio) {
+        float r = Math.max(0f, Math.min(1f, ratio));
+        float inv = 1f - r;
+        return Color.rgb(
+                Math.round(Color.red(from) * inv + Color.red(to) * r),
+                Math.round(Color.green(from) * inv + Color.green(to) * r),
+                Math.round(Color.blue(from) * inv + Color.blue(to) * r));
+    }
+}

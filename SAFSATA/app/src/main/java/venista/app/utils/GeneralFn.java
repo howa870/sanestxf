@@ -154,9 +154,8 @@ public class GeneralFn {
 
     public static void updateIflUi(ComponentActivity activity) {
         try {
-            if (AppEnv.IFL_THEME == 25891 || AppEnv.IFL_THEME == 3) {
-                AppEnv.IFL_THEME = getUiMode(activity);
-            }
+            boolean dark = venista.app.ui.SafsataStyle.isDark(activity);
+            AppEnv.IFL_THEME = dark ? 1 : 2;
             Window window = activity.getWindow();
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
@@ -167,23 +166,13 @@ public class GeneralFn {
     }
 
     public static void setTheme(ComponentActivity activity, Window window) {
-        if (AppEnv.IFL_THEME == 0 || AppEnv.IFL_THEME == 1 || AppEnv.IFL_THEME == 3
-                || AppEnv.IFL_THEME == 25891) {
+        boolean dark = venista.app.ui.SafsataStyle.isDark(activity);
+        if (dark) {
             activity.setTheme(R.style.ifl_theme_dark);
-            window.setStatusBarColor(activity.getResources().getColor(R.color.ifl_background_color));
-            window.setNavigationBarColor(activity.getResources().getColor(R.color.ifl_background_color));
         } else {
-            if (AppEnv.IFL_THEME == 2) {
-                activity.setTheme(R.style.ifl_theme_light);
-                window.setStatusBarColor(activity.getResources().getColor(R.color.ifl_background_color_light));
-                window.setNavigationBarColor(activity.getResources().getColor(R.color.ifl_background_color_light));
-                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-                return;
-            }
-            activity.setTheme(R.style.ifl_theme_dark);
-            window.setStatusBarColor(activity.getResources().getColor(R.color.ifl_background_color));
-            window.setNavigationBarColor(activity.getResources().getColor(R.color.ifl_background_color));
+            activity.setTheme(R.style.ifl_theme_light);
         }
+        venista.app.ui.SafsataStyle.applySystemBars(activity);
     }
 
     /*
@@ -193,6 +182,7 @@ public class GeneralFn {
      */
     public static int getUiMode(Activity activity) {
         try {
+            if (activity == null) return 1;
             int nightModeFlags = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
             if (nightModeFlags == Configuration.UI_MODE_NIGHT_YES) {
                 return 1;

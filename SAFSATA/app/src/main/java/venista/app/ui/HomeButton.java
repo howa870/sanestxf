@@ -42,7 +42,7 @@ public final class HomeButton extends Overlay {
     }
 
     @Override protected int sizeDp() {
-        return 38;
+        return 36;
     }
 
     @Override protected void anchors(Screen screen, List<View> out) {

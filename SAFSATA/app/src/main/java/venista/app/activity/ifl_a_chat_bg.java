@@ -2,6 +2,7 @@ package venista.app.activity;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -10,7 +11,6 @@ import android.graphics.ImageDecoder;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -36,24 +36,16 @@ import java.util.Locale;
 import venista.app.R;
 import venista.app.diag.Diag;
 import venista.app.ui.ChatLayer;
-import venista.app.ui.Icons;
+import venista.app.ui.SafsataStyle;
 import venista.app.ui.Txt;
 
 /**
  * Local Chat Background picker & live preview screen (no server required).
- * Supports built-in gradient presets, gallery images (API 21+ with BitmapFactory fallback),
- * dimming control for message readability, live chat bubble preview, apply, and restore default.
+ * Styled with SAFSATA ULTRA LUXURY dual-mode Light/Dark tokens while keeping built-in presets,
+ * gallery selection, dimness slider, persistence, and restore-default behavior intact.
  */
 public class ifl_a_chat_bg extends Activity {
     private static final int REQ_PICK = 101;
-    private static final int BG = 0xFF000000;
-    private static final int CARD = 0xFF141418;
-    private static final int SURFACE = 0xFF202026;
-    private static final int STROKE = 0x24FFFFFF;
-    private static final int TEXT = 0xFFFFFFFF;
-    private static final int SUB = 0xFF98989F;
-    private static final int ACCENT = 0xFF0A84FF;
-    private static final int DANGER = 0xFFFF453A;
 
     private static final class Preset {
         final String nameAr, nameEn;
@@ -68,18 +60,20 @@ public class ifl_a_chat_bg extends Activity {
     }
 
     private static final Preset[] PRESETS = {
-            new Preset("ليلي OLED", "OLED Night", 0xFF040407, 0xFF0F172A, 0xFF1E1B4B),
-            new Preset("عمق المحيط", "Ocean Depth", 0xFF031018, 0xFF0C3547, 0xFF155E75),
-            new Preset("نيلي ملكي", "Royal Indigo", 0xFF0C071B, 0xFF251A52, 0xFF4C1D95),
-            new Preset("زمرد هادئ", "Emerald", 0xFF04140E, 0xFF0D3A2A, 0xFF115E59),
-            new Preset("غروب دافئ", "Sunset", 0xFF1C0A12, 0xFF6B1D3B, 0xFF9A3412),
-            new Preset("رمادي أنيق", "Slate", 0xFF0F172A, 0xFF1E293B, 0xFF334155),
-            new Preset("رملي ناعم", "Warm Sand", 0xFF271E16, 0xFF4A3728, 0xFF6B4F3A),
-            new Preset("فاتح نقي", "Soft Light", 0xFFF8FAFC, 0xFFE2E8F0, 0xFFCBD5E1)
+            new Preset("ليلي عميق", "Deep Night", 0xFF09090D, 0xFF141422, 0xFF1E1B3A),
+            new Preset("عمق المحيط", "Ocean Depth", 0xFF06131C, 0xFF0D3547, 0xFF155E75),
+            new Preset("نيلي هادئ", "Soft Indigo", 0xFF100C20, 0xFF231B4A, 0xFF3E2D7A),
+            new Preset("زمرد هادئ", "Emerald", 0xFF071711, 0xFF0F3B2B, 0xFF145C56),
+            new Preset("غروب دافئ", "Sunset", 0xFF1F0E15, 0xFF63213B, 0xFF8C3A1D),
+            new Preset("رمادي أنيق", "Slate", 0xFF111827, 0xFF1F2937, 0xFF374151),
+            new Preset("رملي ناعم", "Warm Sand", 0xFF271F17, 0xFF473729, 0xFF68513E),
+            new Preset("فاتح نقي", "Soft Light", 0xFFF8F8FB, 0xFFEAEAF0, 0xFFD9DAE4)
     };
 
     private String chat = "";
     private boolean ar;
+    private boolean dark;
+    private SafsataStyle.Palette p;
     private Bitmap pendingBitmap;
     private int selectedPreset = -1;
     private int dimPercent = 20;
@@ -87,8 +81,6 @@ public class ifl_a_chat_bg extends Activity {
     private ImageView previewImg;
     private View previewDim;
     private TextView dimLabel;
-    private TextView applyBtn;
-    private TextView resetBtn;
     private View[] presetBorders;
 
     @Override
@@ -108,68 +100,59 @@ public class ifl_a_chat_bg extends Activity {
         buildUi();
     }
 
-    private void buildUi() {
-        if (Build.VERSION.SDK_INT >= 21) {
-            try {
-                getWindow().setStatusBarColor(BG);
-                getWindow().setNavigationBarColor(BG);
-            } catch (Throwable ignored) { }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (SafsataStyle.isDark(this) != dark) {
+            buildUi();
         }
+    }
+
+    private void buildUi() {
+        dark = SafsataStyle.isDark(this);
+        p = SafsataStyle.palette(dark);
+        SafsataStyle.applySystemBars(this);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll.setBackgroundColor(p.bg);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), statusBarHeight() + dp(12), dp(16), dp(28));
+        SafsataStyle.applySystemBarInsets(root, dp(SafsataStyle.PAD_SCREEN), dp(12), dp(28));
 
-        // Header
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        // Unified header
+        root.addView(SafsataStyle.header(
+                this,
+                ar ? "خلفيات المحادثات" : "Chat Wallpapers",
+                chat.isEmpty() ? (ar ? "معاينة وتخصيص خلفية المحادثة" : "Preview and customize chat wallpaper") : chat,
+                dark));
 
-        FrameLayout back = new FrameLayout(this);
-        GradientDrawable bbg = rounded(SURFACE, 999);
-        bbg.setStroke(Math.max(1, dp(1) / 2), STROKE);
-        back.setBackground(bbg);
-        ImageView arrow = new ImageView(this);
-        arrow.setImageDrawable(Icons.backChevron(ar, TEXT));
-        back.addView(arrow, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
-        back.setOnClickListener(v -> finish());
-        top.addView(back, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        // Live preview card (18dp radius)
+        root.addView(buildPreviewCard(), matchWrap(2, 0));
 
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.setMarginStart(dp(12));
-        titles.addView(label(ar ? "خلفية المحادثة" : "Chat Background", 18, TEXT, true));
-        titles.addView(label(chat.isEmpty() ? (ar ? "معاينة" : "Preview") : chat, 12, SUB, false));
-        top.addView(titles, tlp);
-        root.addView(top);
-
-        // Live preview card
-        root.addView(buildPreviewCard(), matchWrap(16, 0));
-
-        // Dim control
-        LinearLayout dimCard = new LinearLayout(this);
-        dimCard.setOrientation(LinearLayout.VERTICAL);
-        dimCard.setPadding(dp(14), dp(12), dp(14), dp(12));
-        GradientDrawable dbg = rounded(CARD, 18);
-        dbg.setStroke(Math.max(1, dp(1) / 2), STROKE);
-        dimCard.setBackground(dbg);
+        // Dim control card
+        LinearLayout dimCard = SafsataStyle.card(this, dark);
+        dimCard.setPadding(dp(16), dp(14), dp(16), dp(12));
 
         LinearLayout dimHead = new LinearLayout(this);
         dimHead.setOrientation(LinearLayout.HORIZONTAL);
-        dimHead.addView(label(ar ? "تعتيم الخلفية لوضوح الرسائل" : "Background Dim", 13, TEXT, true),
+        dimHead.setGravity(Gravity.CENTER_VERTICAL);
+        dimHead.addView(SafsataStyle.text(this, ar ? "تعتيم الخلفية لوضوح الرسائل" : "Background Dim", 13f, p.text, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        dimLabel = label(dimPercent + "%", 13, ACCENT, true);
+        dimLabel = SafsataStyle.text(this, dimPercent + "%", 13f, p.accent, true);
         dimHead.addView(dimLabel);
         dimCard.addView(dimHead);
 
         SeekBar seek = new SeekBar(this);
         seek.setMax(75);
         seek.setProgress(dimPercent);
+        if (Build.VERSION.SDK_INT >= 21) {
+            seek.setProgressTintList(ColorStateList.valueOf(p.accent));
+            seek.setThumbTintList(ColorStateList.valueOf(p.accent));
+            seek.setProgressBackgroundTintList(ColorStateList.valueOf(p.surface));
+        }
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
                 dimPercent = progress;
@@ -179,36 +162,49 @@ public class ifl_a_chat_bg extends Activity {
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
         });
-        dimCard.addView(seek, matchWrap(8, 0));
+        dimCard.addView(seek, matchWrap(10, 0));
         root.addView(dimCard, matchWrap(14, 0));
 
-        // Built-in presets
-        TextView pTitle = label(ar ? "خلفيات جاهزة" : "Built-in Wallpapers", 14, TEXT, true);
-        root.addView(pTitle, matchWrap(16, 8));
+        // Built-in presets section
+        LinearLayout pTitleWrap = new LinearLayout(this);
+        pTitleWrap.setOrientation(LinearLayout.VERTICAL);
+        pTitleWrap.setPadding(0, dp(18), 0, 0);
+        pTitleWrap.addView(SafsataStyle.sectionLabel(this, ar ? "خلفيات جاهزة" : "BUILT-IN WALLPAPERS", dark));
+        root.addView(pTitleWrap);
+
         root.addView(buildPresetStrip());
 
         // Gallery pick button
-        TextView galleryBtn = actionButton(
+        TextView galleryBtn = SafsataStyle.secondaryButton(
+                this,
                 ar ? "اختيار صورة من المعرض" : "Choose Photo from Gallery",
-                SURFACE, TEXT, true);
-        galleryBtn.setOnClickListener(v -> openGallery());
-        root.addView(galleryBtn, matchWrap(16, 0));
+                dark,
+                v -> openGallery());
+        galleryBtn.setMinHeight(dp(SafsataStyle.H_BTN_PRIMARY));
+        root.addView(galleryBtn, matchWrap(18, 0));
 
         // Apply + Restore row
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        applyBtn = actionButton(ar ? "تطبيق الخلفية" : "Apply Background", ACCENT, Color.WHITE, false);
-        applyBtn.setOnClickListener(v -> applyAndSave());
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        actions.addView(applyBtn, alp);
+        TextView applyBtn = SafsataStyle.primaryButton(
+                this,
+                ar ? "تطبيق الخلفية" : "Apply Background",
+                dark,
+                v -> applyAndSave());
+        actions.addView(applyBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        resetBtn = actionButton(ar ? "الافتراضي" : "Default", 0x22FF453A, DANGER, true);
-        resetBtn.setOnClickListener(v -> restoreDefault());
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+        TextView resetBtn = SafsataStyle.dangerButton(
+                this,
+                ar ? "الافتراضي" : "Default",
+                dark,
+                v -> restoreDefault());
+        resetBtn.setMinHeight(dp(SafsataStyle.H_BTN_PRIMARY));
+        resetBtn.setPadding(dp(18), dp(10), dp(18), dp(10));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.setMarginStart(dp(10));
-        resetBtn.setPadding(dp(18), 0, dp(18), 0);
         actions.addView(resetBtn, rlp);
-        root.addView(actions, matchWrap(12, 0));
+        root.addView(actions, matchWrap(10, 0));
 
         scroll.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -218,50 +214,55 @@ public class ifl_a_chat_bg extends Activity {
 
     private View buildPreviewCard() {
         FrameLayout frame = new FrameLayout(this);
-        GradientDrawable border = rounded(CARD, 22);
-        border.setStroke(Math.max(1, dp(1)), STROKE);
-        frame.setBackground(border);
-        frame.setClipToOutline(true);
+        frame.setBackground(SafsataStyle.cardBg(this, dark, SafsataStyle.R_CARD));
+        if (Build.VERSION.SDK_INT >= 21) frame.setClipToOutline(true);
 
         previewImg = new ImageView(this);
         previewImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         frame.addView(previewImg, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
 
         previewDim = new View(this);
         frame.addView(previewDim, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
 
         LinearLayout mock = new LinearLayout(this);
         mock.setOrientation(LinearLayout.VERTICAL);
         mock.setGravity(Gravity.CENTER_VERTICAL);
-        mock.setPadding(dp(14), dp(14), dp(14), dp(14));
+        mock.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        mock.addView(bubble(ar ? "أهلاً! شوف شكل الخلفية الجديدة ✨" : "Hey! Previewing the new wallpaper",
-                0xE626262C, Color.WHITE, Gravity.START));
+        int incomingBg = dark ? 0xE622222A : 0xF0FFFFFF;
+        int incomingFg = dark ? 0xFFF4F4F6 : 0xFF111115;
+
+        mock.addView(bubble(
+                ar ? "أهلاً! معاينة الخلفية الجديدة" : "Hey! Previewing the new wallpaper",
+                incomingBg, incomingFg, Gravity.START));
+
         LinearLayout.LayoutParams b2lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         b2lp.topMargin = dp(8);
         b2lp.gravity = Gravity.END;
-        mock.addView(bubble(ar ? "رهيبة ومريحة للقراءة" : "Looks super clean & readable",
-                ACCENT, Color.WHITE, Gravity.END), b2lp);
+        mock.addView(bubble(
+                ar ? "هادئة ومريحة للقراءة" : "Calm, clean & easy to read",
+                p.accent, Color.WHITE, Gravity.END), b2lp);
 
         LinearLayout.LayoutParams b3lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         b3lp.topMargin = dp(8);
         b3lp.gravity = Gravity.START;
-        mock.addView(bubble(ar ? "تُحفظ لهذه المحادثة فقط" : "Saved for this chat only",
-                0xE626262C, Color.WHITE, Gravity.START), b3lp);
+        mock.addView(bubble(
+                ar ? "تُحفظ لهذه المحادثة فقط" : "Saved for this chat only",
+                incomingBg, incomingFg, Gravity.START), b3lp);
 
         frame.addView(mock, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
         return frame;
     }
 
     private TextView bubble(String text, int bgColor, int fgColor, int gravity) {
-        TextView tv = label(text, 12.5f, fgColor, false);
+        TextView tv = SafsataStyle.text(this, text, 12.5f, fgColor, false);
         tv.setPadding(dp(12), dp(8), dp(12), dp(8));
-        tv.setBackground(rounded(bgColor, 16));
+        tv.setBackground(SafsataStyle.roundedBg(bgColor, dpF(14), 0, 0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = gravity;
@@ -278,7 +279,7 @@ public class ifl_a_chat_bg extends Activity {
 
         for (int i = 0; i < PRESETS.length; i++) {
             final int idx = i;
-            Preset p = PRESETS[i];
+            Preset pr = PRESETS[i];
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -287,24 +288,26 @@ public class ifl_a_chat_bg extends Activity {
 
             View swatch = new View(this);
             GradientDrawable sg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR, new int[]{p.c1, p.c2, p.c3});
-            sg.setCornerRadius(dp(14));
-            sg.setStroke(Math.max(1, dp(1)), STROKE);
+                    GradientDrawable.Orientation.TL_BR, new int[]{pr.c1, pr.c2, pr.c3});
+            sg.setCornerRadius(dpF(14));
+            sg.setStroke(SafsataStyle.strokePx(this), p.stroke);
             swatch.setBackground(sg);
             presetBorders[i] = swatch;
-            item.addView(swatch, new LinearLayout.LayoutParams(dp(70), dp(92)));
+            item.addView(swatch, new LinearLayout.LayoutParams(dp(70), dp(90)));
 
-            TextView cap = label(ar ? p.nameAr : p.nameEn, 10.5f, SUB, false);
+            TextView cap = SafsataStyle.text(this, ar ? pr.nameAr : pr.nameEn, 10.5f, p.sub, false);
             cap.setGravity(Gravity.CENTER);
+            cap.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             cap.setSingleLine(true);
-            item.addView(cap, matchWrap(5, 0));
+            item.addView(cap, matchWrap(6, 0));
 
             item.setOnClickListener(v -> {
                 selectedPreset = idx;
-                pendingBitmap = renderPresetBitmap(p, 720, 1280);
+                pendingBitmap = renderPresetBitmap(pr, 720, 1280);
                 refreshPreview();
                 updatePresetSelection();
             });
+            SafsataStyle.applyPressScale(item);
             row.addView(item, ilp);
         }
         hsv.addView(row);
@@ -313,28 +316,27 @@ public class ifl_a_chat_bg extends Activity {
 
     private void updatePresetSelection() {
         for (int i = 0; i < PRESETS.length; i++) {
-            Preset p = PRESETS[i];
+            Preset pr = PRESETS[i];
             GradientDrawable sg = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR, new int[]{p.c1, p.c2, p.c3});
-            sg.setCornerRadius(dp(14));
-            sg.setStroke(i == selectedPreset ? dp(2) : Math.max(1, dp(1)),
-                    i == selectedPreset ? ACCENT : STROKE);
+                    GradientDrawable.Orientation.TL_BR, new int[]{pr.c1, pr.c2, pr.c3});
+            sg.setCornerRadius(dpF(14));
+            sg.setStroke(i == selectedPreset ? dp(2) : SafsataStyle.strokePx(this),
+                    i == selectedPreset ? p.accent : p.stroke);
             presetBorders[i].setBackground(sg);
         }
     }
 
-    private Bitmap renderPresetBitmap(Preset p, int w, int h) {
+    private Bitmap renderPresetBitmap(Preset pr, int w, int h) {
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{p.c1, p.c2, p.c3}, null, Shader.TileMode.CLAMP));
+                new int[]{pr.c1, pr.c2, pr.c3}, null, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, paint);
-        // Subtle ambient glow circles for refined depth
         paint.setShader(null);
-        paint.setColor(0x18FFFFFF);
+        paint.setColor(0x16FFFFFF);
         c.drawCircle(w * 0.82f, h * 0.22f, w * 0.42f, paint);
-        paint.setColor(0x10FFFFFF);
+        paint.setColor(0x0EFFFFFF);
         c.drawCircle(w * 0.16f, h * 0.78f, w * 0.36f, paint);
         return bmp;
     }
@@ -375,7 +377,6 @@ public class ifl_a_chat_bg extends Activity {
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
             });
         }
-        // API < 28 fallback via BitmapFactory with safe downsampling
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (InputStream in = getContentResolver().openInputStream(uri)) {
@@ -396,7 +397,7 @@ public class ifl_a_chat_bg extends Activity {
             previewImg.setImageBitmap(pendingBitmap);
         } else {
             previewImg.setImageBitmap(null);
-            previewImg.setBackgroundColor(0xFF101014);
+            previewImg.setBackgroundColor(p.surface);
         }
         updatePreviewOverlay();
     }
@@ -446,32 +447,6 @@ public class ifl_a_chat_bg extends Activity {
         finish();
     }
 
-    private TextView actionButton(String text, int bg, int fg, boolean stroked) {
-        TextView tv = label(text, 13.5f, fg, true);
-        tv.setGravity(Gravity.CENTER);
-        tv.setMinimumHeight(dp(46));
-        GradientDrawable d = rounded(bg, 14);
-        if (stroked) d.setStroke(Math.max(1, dp(1) / 2), STROKE);
-        tv.setBackground(d);
-        return tv;
-    }
-
-    private TextView label(String text, float sp, int color, boolean bold) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(sp);
-        tv.setTextColor(color);
-        tv.setTypeface(bold ? Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) : Typeface.SANS_SERIF);
-        return tv;
-    }
-
-    private GradientDrawable rounded(int color, float radiusDp) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(radiusDp));
-        return d;
-    }
-
     private LinearLayout.LayoutParams matchWrap(float topDp, float bottomDp) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -480,15 +455,11 @@ public class ifl_a_chat_bg extends Activity {
         return lp;
     }
 
-    private int statusBarHeight() {
-        try {
-            int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
-            if (resId > 0) return getResources().getDimensionPixelSize(resId);
-        } catch (Throwable ignored) { }
-        return dp(24);
-    }
-
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private float dpF(float v) {
+        return SafsataStyle.dpF(this, v);
     }
 }

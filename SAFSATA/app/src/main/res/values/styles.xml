@@ -36,10 +36,10 @@
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
-    <!-- iOS-inspired typography styles (csrc-safe, Arabic-friendly line spacing) -->
+    <!-- SAFSATA ULTRA LUXURY typography styles (csrc-safe, Arabic-friendly line spacing) -->
     <style name="ifl_text_page_title">
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">28sp</item>
+        <item name="android:textSize">20sp</item>
         <item name="android:textColor">?attr/ifl_attr_title_color</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:lineSpacingExtra">3dp</item>
@@ -47,14 +47,14 @@
 
     <style name="ifl_text_section_title">
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">12sp</item>
         <item name="android:textColor">?attr/ifl_attr_subtitle_color</item>
         <item name="android:includeFontPadding">false</item>
     </style>
 
     <style name="ifl_text_row_title">
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">14.5sp</item>
         <item name="android:textColor">?attr/ifl_attr_title_color</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:lineSpacingExtra">2dp</item>
@@ -62,7 +62,7 @@
 
     <style name="ifl_text_row_subtitle">
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">12sp</item>
         <item name="android:textColor">?attr/ifl_attr_subtitle_color</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:lineSpacingExtra">2dp</item>

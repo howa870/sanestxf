@@ -179,40 +179,48 @@ public final class MenuExtras {
         return Math.round(v * activity.getResources().getDisplayMetrics().density);
     }
 
-    /** First in the menu, with its own tint so it reads as ours rather than one of Instagram's own rows. */
+    /** First in the menu, styled calmly under SAFSATA ULTRA LUXURY and synced to Light/Dark. */
     private static void addRow(LinearLayout menu, View options, int label, View.OnClickListener click) {
-        TextView row = new TextView(menu.getContext());
+        android.content.Context ctx = menu.getContext();
+        boolean dark = SafsataStyle.isDark(ctx);
+        SafsataStyle.Palette p = SafsataStyle.palette(dark);
+        TextView row = SafsataStyle.text(ctx, Txt.s(label), 14f, p.text, true);
         row.setTag(ROW);
-        row.setText(Txt.s(label));
-        row.setTextSize(16);
-        row.setTypeface(row.getTypeface(), Typeface.BOLD);
-        row.setTextColor(0xFFFFFFFF);
         row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         row.setPadding(dp(16), 0, dp(16), 0);
-        GradientDrawable tint = new GradientDrawable();
-        tint.setColor(TINT);
-        row.setBackground(tint);
+        GradientDrawable bg = SafsataStyle.roundedBg(
+                p.surface,
+                SafsataStyle.dpF(ctx, SafsataStyle.R_BTN_SM),
+                SafsataStyle.withAlpha(p.accent, dark ? 0x55 : 0x3A),
+                SafsataStyle.strokePx(ctx));
+        row.setBackground(SafsataStyle.ripple(ctx, bg, SafsataStyle.R_BTN_SM, dark));
+        SafsataStyle.applyPressScale(row);
         row.setOnClickListener(v -> {
             venista.app.trace.Trace.event("ACT", "SAFSATA menu row: " + Txt.s(label));
             click.onClick(v);
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(options.getWidth(), dp(160)), dp(44));
-        lp.setMargins(dp(6), dp(6), dp(6), dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(options.getWidth(), dp(160)), dp(42));
+        lp.setMargins(dp(8), dp(4), dp(8), dp(4));
         menu.addView(row, 0, lp);
     }
 
     private static void popup(View anchor, int label, View.OnClickListener click) {
         if (popup != null && popupFor == anchor) return;
         dismiss();
-        TextView b = new TextView(activity);
-        b.setText(Txt.s(label));
-        b.setTextColor(0xFFFFFFFF);
-        b.setTextSize(15);
+        boolean dark = SafsataStyle.isDark(activity);
+        SafsataStyle.Palette p = SafsataStyle.palette(dark);
+        TextView b = SafsataStyle.text(activity, Txt.s(label), 13.5f, p.text, true);
+        b.setGravity(Gravity.CENTER);
+        b.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         b.setPadding(dp(20), dp(10), dp(20), dp(10));
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(TINT);
-        shape.setCornerRadius(dp(22));
-        b.setBackground(shape);
+        GradientDrawable shape = SafsataStyle.roundedBg(
+                p.card,
+                SafsataStyle.dpF(activity, SafsataStyle.R_BTN),
+                SafsataStyle.withAlpha(p.accent, dark ? 0x60 : 0x40),
+                SafsataStyle.strokePx(activity));
+        b.setBackground(SafsataStyle.ripple(activity, shape, SafsataStyle.R_BTN, dark));
+        b.setElevation(dp(4));
+        SafsataStyle.applyPressScale(b);
         b.setOnClickListener(v -> {
             venista.app.trace.Trace.event("ACT", "SAFSATA button: " + b.getText());
             click.onClick(v);

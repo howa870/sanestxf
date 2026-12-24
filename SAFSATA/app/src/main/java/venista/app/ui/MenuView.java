@@ -59,8 +59,9 @@ public final class MenuView extends ScrollView {
 
     private final boolean dark;
     private final String version;
-    private final int bgColor, textColor, subColor, cardColor, surfaceColor, dividerColor;
-    private final int accentColor, rippleColor, switchOnColor, switchOffColor, inactiveDotColor;
+    private final SafsataStyle.Palette pal;
+    private final int bgColor, textColor, subColor, cardColor, surfaceColor, dividerColor, strokeColor;
+    private final int accentColor, accentSoftColor, rippleColor, switchOnColor, switchOffColor, inactiveDotColor;
     private final Typeface tfRegular, tfMedium;
     private final LinearLayout column;
     private final List<Section> sections = new ArrayList<>();
@@ -74,46 +75,31 @@ public final class MenuView extends ScrollView {
     private LinearLayout landing;
     private View backRow;
     private View dockBar;
+    private TextView modeBadge;
     private boolean paginated;
 
     public MenuView(Context c, boolean dark, String version) {
         super(c);
         this.dark = dark;
         this.version = version;
+        this.pal = SafsataStyle.palette(dark);
 
-        if (dark) {
-            bgColor = Color.parseColor("#000000");
-            cardColor = Color.parseColor("#18181B");
-            surfaceColor = Color.parseColor("#242428");
-            dividerColor = Color.parseColor("#2C2C30");
-            textColor = Color.parseColor("#FFFFFF");
-            subColor = Color.parseColor("#98989F");
-            accentColor = Color.parseColor("#0A84FF");
-            rippleColor = Color.parseColor("#2E0A84FF");
-            switchOnColor = Color.parseColor("#30D158");
-            switchOffColor = Color.parseColor("#39393D");
-            inactiveDotColor = Color.parseColor("#48484A");
-        } else {
-            bgColor = Color.parseColor("#F2F2F7");
-            cardColor = Color.parseColor("#FFFFFF");
-            surfaceColor = Color.parseColor("#E5E5EA");
-            dividerColor = Color.parseColor("#C6C6C8");
-            textColor = Color.parseColor("#000000");
-            subColor = Color.parseColor("#6C6C70");
-            accentColor = Color.parseColor("#007AFF");
-            rippleColor = Color.parseColor("#1A000000");
-            switchOnColor = Color.parseColor("#34C759");
-            switchOffColor = Color.parseColor("#E9E9EB");
-            inactiveDotColor = Color.parseColor("#C7C7CC");
-        }
+        bgColor = pal.bg;
+        cardColor = pal.card;
+        surfaceColor = pal.surface;
+        dividerColor = pal.divider;
+        strokeColor = pal.stroke;
+        textColor = pal.text;
+        subColor = pal.sub;
+        accentColor = pal.accent;
+        accentSoftColor = pal.accentSoft;
+        rippleColor = pal.ripple;
+        switchOnColor = pal.accent;
+        switchOffColor = pal.switchOff;
+        inactiveDotColor = dark ? 0xFF3E3E48 : 0xFFC5C5CF;
 
-        Typeface baseReg = Typeface.create("sans-serif", Typeface.NORMAL);
-        Typeface baseMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-        Typeface mappedReg = null, mappedMed = null;
-        try { mappedReg = venista.app.font.FontManager.map(baseReg); } catch (Throwable ignored) { }
-        try { mappedMed = venista.app.font.FontManager.map(baseMed); } catch (Throwable ignored) { }
-        tfRegular = mappedReg != null ? mappedReg : baseReg;
-        tfMedium = mappedMed != null ? mappedMed : baseMed;
+        tfRegular = SafsataStyle.typeface(false);
+        tfMedium = SafsataStyle.typeface(true);
 
         setBackgroundColor(bgColor);
         setFitsSystemWindows(true);
@@ -130,8 +116,9 @@ public final class MenuView extends ScrollView {
         column.addView(header());
         column.addView(searchBox());
 
-        empty = text(Txt.s(R.string.ifl_ui_no_results), 15, subColor, false);
+        empty = text(Txt.s(R.string.ifl_ui_no_results), 14, subColor, false);
         empty.setGravity(Gravity.CENTER);
+        empty.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         empty.setPadding(0, dp(36), 0, 0);
         empty.setVisibility(GONE);
         column.addView(empty);
@@ -140,8 +127,8 @@ public final class MenuView extends ScrollView {
     private View header() {
         LinearLayout content = new LinearLayout(getContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(18), dp(18), dp(15));
-        content.setBackground(new GradientHeaderDrawable(dp(24)));
+        content.setPadding(dp(16), dp(16), dp(16), dp(14));
+        content.setBackground(new GradientHeaderDrawable(dp(SafsataStyle.R_CARD), dark));
         content.setClipToOutline(true);
 
         LinearLayout top = new LinearLayout(getContext());
@@ -149,26 +136,32 @@ public final class MenuView extends ScrollView {
         top.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView logo = new ImageView(getContext());
-        logo.setImageDrawable(Icons.emblem());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        top.addView(logo, lp);
+        logo.setImageDrawable(new InstagramChromeLayout.SBadgeDrawable(
+                getResources().getDisplayMetrics().density,
+                new InstagramChromeLayout.Palette(
+                        SafsataStyle.getMode(getContext()),
+                        SafsataStyle.generation(),
+                        cardColor, !dark,
+                        surfaceColor, strokeColor, textColor, accentColor, rippleColor)));
+        top.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout titleBox = new LinearLayout(getContext());
         titleBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tblp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tblp.setMarginStart(dp(13));
+        tblp.setMarginStart(dp(12));
+        tblp.setMarginEnd(dp(8));
         titleBox.setLayoutParams(tblp);
 
-        TextView title = text("SAFSATA", 22, Color.WHITE, true);
+        TextView title = text("SAFSATA", 19, textColor, true);
         title.setTypeface(tfMedium, Typeface.BOLD);
-        title.setLetterSpacing(0.01f);
+        title.setLetterSpacing(0.04f);
         title.setOnClickListener(v -> openTelegram());
         titleBox.addView(title);
 
         if (version != null) {
             String vt = version.trim();
             if (!vt.isEmpty() && !vt.contains("_iflver_") && !vt.contains("_igver_")) {
-                TextView ver = text(vt, 12, 0xD9FFFFFF, false);
+                TextView ver = text(vt, 11, subColor, false);
                 ver.setTextDirection(View.TEXT_DIRECTION_LTR);
                 ver.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
                 LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
@@ -177,24 +170,44 @@ public final class MenuView extends ScrollView {
                 titleBox.addView(ver, vlp);
             }
         }
-
         top.addView(titleBox);
+
+        modeBadge = text("◐ " + SafsataStyle.modeLabel(getContext()), 11, accentColor, true);
+        modeBadge.setGravity(Gravity.CENTER);
+        modeBadge.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        modeBadge.setPadding(dp(10), dp(6), dp(10), dp(6));
+        modeBadge.setBackground(SafsataStyle.ripple(getContext(),
+                SafsataStyle.roundedBg(accentSoftColor, dp(10),
+                        SafsataStyle.withAlpha(accentColor, dark ? 0x45 : 0x28),
+                        SafsataStyle.hairlinePx(getContext())),
+                10, dark));
+        modeBadge.setOnClickListener(v -> {
+            try {
+                getContext().startActivity(new Intent(getContext(), venista.app.activity.ifl_a_look.class));
+            } catch (Throwable ignored) { }
+        });
+        top.addView(modeBadge, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         content.addView(top);
 
         View line = new View(getContext());
-        line.setBackgroundColor(0x28FFFFFF);
+        line.setBackgroundColor(dividerColor);
         LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
+                ViewGroup.LayoutParams.MATCH_PARENT, SafsataStyle.hairlinePx(getContext()));
         lineLp.topMargin = dp(12);
         content.addView(line, lineLp);
 
-        TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 12, 0xEBFFFFFF, false);
+        TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 11, subColor, false);
         salawat.setTextDirection(View.TEXT_DIRECTION_RTL);
         salawat.setGravity(Gravity.CENTER);
         salawat.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        salawat.setPadding(0, dp(10), 0, 0);
+        salawat.setPadding(0, dp(9), 0, 0);
         content.addView(salawat);
 
+        syncCallbacks.add(() -> {
+            if (modeBadge != null) modeBadge.setText("◐ " + SafsataStyle.modeLabel(getContext()));
+        });
         return content;
     }
 
@@ -211,14 +224,11 @@ public final class MenuView extends ScrollView {
         searchContainer.setGravity(Gravity.CENTER_VERTICAL);
         searchContainer.setPadding(dp(13), 0, dp(13), 0);
         searchContainer.setMinimumHeight(dp(44));
-        GradientDrawable bg = rounded(dark ? cardColor : surfaceColor, 14);
-        bg.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)),
-                dark ? 0x26FFFFFF : Color.TRANSPARENT);
-        searchContainer.setBackground(bg);
+        searchContainer.setBackground(SafsataStyle.surfaceBg(getContext(), dark, SafsataStyle.R_BTN_SM));
 
         ImageView icon = new ImageView(getContext());
         icon.setImageDrawable(Icons.searchIcon(subColor));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(17), dp(17));
         ilp.setMarginEnd(dp(10));
         searchContainer.addView(icon, ilp);
 
@@ -228,7 +238,7 @@ public final class MenuView extends ScrollView {
         search.setHint(Txt.s(R.string.ifl_ui_search));
         search.setHintTextColor(subColor);
         search.setTextColor(textColor);
-        search.setTextSize(14);
+        search.setTextSize(13.5f);
         search.setTypeface(tfRegular);
         search.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         search.setPadding(0, dp(10), 0, dp(10));
@@ -458,23 +468,20 @@ public final class MenuView extends ScrollView {
                 boolean on = q.toggle.get();
                 icon.setImageDrawable(on ? q.iconOn : q.iconOff);
                 status.setText(on ? q.statusOn : q.statusOff);
-                status.setTextColor(on ? q.accentHex : subColor);
-                dot.setBackground(rounded(on ? q.accentHex : inactiveDotColor, 99));
-                int tintBg = on ? blendAlpha(q.accentHex, dark ? 0x29 : 0x16) : cardColor;
-                int stroke = on ? blendAlpha(q.accentHex, dark ? 0x70 : 0x55) : (dark ? 0x26FFFFFF : 0x14000000);
-                GradientDrawable bg = rounded(tintBg, 18);
-                bg.setStroke(Math.max(1, Math.round(0.9f * getResources().getDisplayMetrics().density)), stroke);
-                card.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, rounded(Color.WHITE, 18)));
+                status.setTextColor(on ? accentColor : subColor);
+                dot.setBackground(rounded(on ? accentColor : inactiveDotColor, 99));
+                int tintBg = on ? accentSoftColor : cardColor;
+                int stroke = on ? SafsataStyle.withAlpha(accentColor, dark ? 0x60 : 0x3E) : strokeColor;
+                GradientDrawable bg = SafsataStyle.roundedBg(tintBg, dp(SafsataStyle.R_CARD), stroke, SafsataStyle.strokePx(getContext()));
+                card.setBackground(SafsataStyle.ripple(getContext(), bg, SafsataStyle.R_CARD, dark));
             } else {
                 icon.setImageDrawable(q.iconOn);
                 String text = q.statusProvider != null ? q.statusProvider.get() : "";
                 status.setText(text);
                 status.setTextColor(subColor);
-                dot.setBackground(rounded(q.accentHex, 99));
-                GradientDrawable bg = rounded(cardColor, 18);
-                bg.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)),
-                        dark ? 0x26FFFFFF : 0x14000000);
-                card.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, rounded(Color.WHITE, 18)));
+                dot.setBackground(rounded(accentColor, 99));
+                card.setBackground(SafsataStyle.ripple(getContext(),
+                        cardSurface(SafsataStyle.R_CARD), SafsataStyle.R_CARD, dark));
             }
         };
         syncCallbacks.add(update);
@@ -543,82 +550,47 @@ public final class MenuView extends ScrollView {
         openUrl(venista.app.sec.Vt.g(0));
     }
 
-    /** Styled Telegram channel card matching SAFSATA's dark UI, blue accents, and SF-style font. */
+    /** Calm luxury Telegram channel card matching SAFSATA ULTRA LUXURY. */
     private View buildTelegramCard() {
         boolean ar = isArabic()
                 || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
 
         LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        int[] gradColors = dark ? new int[]{0xFF0E1D31, 0xFF0A1424} : new int[]{0xFFEBF5FF, 0xFFDCEEFF};
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, gradColors);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(Math.max(1, Math.round(0.9f * getResources().getDisplayMetrics().density)),
-                dark ? 0x552AABEE : 0x440088CC);
-        card.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(dark ? 0x262AABEE : 0x1A0088CC), bg, rounded(Color.WHITE, 20)));
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+        card.setBackground(SafsataStyle.ripple(getContext(),
+                cardSurface(SafsataStyle.R_CARD), SafsataStyle.R_CARD, dark));
         card.setClipToOutline(true);
         attachPressScale(card);
 
-        LinearLayout top = new LinearLayout(getContext());
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
         final ImageView icon = new ImageView(getContext());
         icon.setImageDrawable(telegramBadgeIcon());
-        top.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         LinearLayout meta = new LinearLayout(getContext());
         meta.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        mlp.setMarginStart(dp(13));
+        mlp.setMarginStart(dp(12));
+        mlp.setMarginEnd(dp(10));
         meta.setLayoutParams(mlp);
 
-        TextView title = text(
-                ar ? "قناة Telegram الرسمية" : "Official Telegram Channel",
-                15, dark ? Color.WHITE : 0xFF0B192C, true);
-        title.setTypeface(tfMedium, Typeface.BOLD);
+        TextView title = text(ar ? "قناة Telegram الرسمية" : "Official Telegram", 14, textColor, true);
         meta.addView(title);
-
-        TextView handle = text("@llllllz0", 12, dark ? 0xFF58C4FF : 0xFF0077B6, false);
+        TextView handle = text("@llllllz0", 11, subColor, false);
         handle.setTextDirection(View.TEXT_DIRECTION_LTR);
         handle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = dp(2);
         meta.addView(handle, hlp);
+        card.addView(meta);
 
-        top.addView(meta);
-        card.addView(top);
-
-        TextView desc = text(
-                ar ? "تابع آخر التحديثات والإصدارات الجديدة مباشرة" : "Follow the latest updates and releases directly",
-                12, dark ? 0xFFB8CDE0 : 0xFF425B76, false);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.topMargin = dp(10);
-        card.addView(desc, dlp);
-
-        TextView btn = text(
-                ar ? "انضم إلى قناتنا على Telegram" : "Join our Telegram Channel",
-                14, Color.WHITE, true);
-        btn.setTypeface(tfMedium, Typeface.BOLD);
-        btn.setGravity(Gravity.CENTER);
-        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
-        GradientDrawable btnBg = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF2AABEE, 0xFF007AFF});
-        btnBg.setCornerRadius(dp(14));
-        btn.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x33FFFFFF), btnBg, rounded(Color.WHITE, 14)));
-        attachPressScale(btn);
-        btn.setOnClickListener(v -> { Icons.pop(icon); openTelegram(); });
-
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(14);
-        card.addView(btn, blp);
+        TextView btn = text(ar ? "انضمام" : "Join", 12, accentColor, true);
+        btn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        btn.setBackground(SafsataStyle.roundedBg(accentSoftColor, dp(10),
+                SafsataStyle.withAlpha(accentColor, dark ? 0x45 : 0x28), SafsataStyle.hairlinePx(getContext())));
+        card.addView(btn);
 
         card.setOnClickListener(v -> { Icons.pop(icon); openTelegram(); });
 
@@ -655,86 +627,52 @@ public final class MenuView extends ScrollView {
         openUrl(url);
     }
 
-    /** Styled Instagram card matching buildTelegramCard() dimensions, spacing, radius, and font. */
+    /** Calm luxury Instagram card matching buildTelegramCard(). */
     private View buildInstagramCard() {
         boolean ar = isArabic()
                 || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
 
         LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        int[] gradColors = dark ? new int[]{0xFF231326, 0xFF140D1B} : new int[]{0xFFFFF1F6, 0xFFF7E9FF};
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, gradColors);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(Math.max(1, Math.round(0.9f * getResources().getDisplayMetrics().density)),
-                dark ? 0x55DD2A7B : 0x44C13584);
-        card.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(dark ? 0x26DD2A7B : 0x1AC13584), bg, rounded(Color.WHITE, 20)));
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+        card.setBackground(SafsataStyle.ripple(getContext(),
+                cardSurface(SafsataStyle.R_CARD), SafsataStyle.R_CARD, dark));
         card.setClipToOutline(true);
         attachPressScale(card);
 
-        LinearLayout top = new LinearLayout(getContext());
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
         final ImageView icon = new ImageView(getContext());
         icon.setImageDrawable(instagramBadgeIcon());
-        top.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         LinearLayout meta = new LinearLayout(getContext());
         meta.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        mlp.setMarginStart(dp(13));
+        mlp.setMarginStart(dp(12));
+        mlp.setMarginEnd(dp(10));
         meta.setLayoutParams(mlp);
 
-        TextView title = text("Instagram", 15, dark ? Color.WHITE : 0xFF2B1126, true);
-        title.setTypeface(tfMedium, Typeface.BOLD);
+        TextView title = text("Instagram", 14, textColor, true);
         meta.addView(title);
-
-        TextView handle = text("@_eufx", 12, dark ? 0xFFFF8BB3 : 0xFFB02266, false);
+        TextView handle = text("@_eufx", 11, subColor, false);
         handle.setTextDirection(View.TEXT_DIRECTION_LTR);
         handle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = dp(2);
         meta.addView(handle, hlp);
+        card.addView(meta);
 
-        top.addView(meta);
-        card.addView(top);
-
-        TextView desc = text(
-                ar ? "تواصل وتابع حسابنا الرسمي على Instagram" : "Follow our official Instagram account",
-                12, dark ? 0xFFD9C0CE : 0xFF6B4157, false);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.topMargin = dp(10);
-        card.addView(desc, dlp);
-
-        TextView btn = text(
-                ar ? "تابعنا على Instagram" : "Follow on Instagram",
-                14, Color.WHITE, true);
-        btn.setTypeface(tfMedium, Typeface.BOLD);
-        btn.setGravity(Gravity.CENTER);
-        btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
-        GradientDrawable btnBg = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFF58529, 0xFFDD2A7B, 0xFF8134AF});
-        btnBg.setCornerRadius(dp(14));
-        btn.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x33FFFFFF), btnBg, rounded(Color.WHITE, 14)));
-        attachPressScale(btn);
-        btn.setOnClickListener(v -> { Icons.pop(icon); openInstagram(); });
-
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(14);
-        card.addView(btn, blp);
+        TextView btn = text(ar ? "متابعة" : "Follow", 12, textColor, true);
+        btn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        btn.setBackground(SafsataStyle.surfaceBg(getContext(), dark, 10));
+        card.addView(btn);
 
         card.setOnClickListener(v -> { Icons.pop(icon); openInstagram(); });
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = dp(12);
+        clp.topMargin = dp(10);
         card.setLayoutParams(clp);
         return card;
     }
@@ -879,11 +817,13 @@ public final class MenuView extends ScrollView {
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER_VERTICAL);
         dock.setPadding(dp(6), dp(6), dp(6), dp(6));
-        dock.setElevation(dp(10));
+        dock.setElevation(dp(8));
 
-        GradientDrawable bg = rounded(dark ? 0xF21C1C1E : 0xF5FFFFFF, 26);
-        bg.setStroke(Math.max(1, Math.round(0.7f * getResources().getDisplayMetrics().density)),
-                dark ? 0x33FFFFFF : 0x1A000000);
+        GradientDrawable bg = SafsataStyle.roundedBg(
+                dark ? 0xF018181D : 0xF5FFFFFF,
+                dp(22),
+                strokeColor,
+                SafsataStyle.strokePx(getContext()));
         dock.setBackground(bg);
 
         for (final DockItem item : dockItems) {
@@ -891,9 +831,9 @@ public final class MenuView extends ScrollView {
             btn.setOrientation(LinearLayout.VERTICAL);
             btn.setGravity(Gravity.CENTER);
             btn.setPadding(dp(6), dp(7), dp(6), dp(7));
-            int itemTint = item.active ? blendAlpha(accentColor, dark ? 0x33 : 0x1C) : Color.TRANSPARENT;
-            GradientDrawable pill = rounded(itemTint, 20);
-            btn.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), pill, rounded(Color.WHITE, 20)));
+            int itemTint = item.active ? accentSoftColor : Color.TRANSPARENT;
+            GradientDrawable pill = rounded(itemTint, 16);
+            btn.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), pill, rounded(Color.WHITE, 16)));
             attachPressScale(btn);
 
             int fg = item.active ? accentColor : subColor;
@@ -923,9 +863,9 @@ public final class MenuView extends ScrollView {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setPadding(dp(12), dp(9), dp(14), dp(9));
         row.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor),
-                rounded(dark ? 0x1F0A84FF : 0x14007AFF, 12), rounded(Color.WHITE, 12)));
+                rounded(accentSoftColor, 12), rounded(Color.WHITE, 12)));
         attachPressScale(row);
 
         boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
@@ -935,7 +875,7 @@ public final class MenuView extends ScrollView {
         alp.setMarginEnd(dp(6));
         row.addView(arrow, alp);
 
-        TextView t = text(Txt.s(R.string.ifl_back), 15, accentColor, true);
+        TextView t = text(Txt.s(R.string.ifl_back), 14, accentColor, true);
         row.addView(t);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1147,8 +1087,7 @@ public final class MenuView extends ScrollView {
     /** Wraps existing vector drawables in a soft rounded squircle badge matching the design system. */
     public Drawable plain(int res) {
         Drawable d = getContext().getDrawable(res);
-        int bgTint = dark ? 0x240A84FF : 0x16007AFF;
-        return Icons.plainIcon(d, bgTint, accentColor);
+        return Icons.plainIcon(d, accentSoftColor, accentColor);
     }
 
     private void attachPressScale(View view) {
@@ -1156,9 +1095,9 @@ public final class MenuView extends ScrollView {
         view.setOnTouchListener((v, e) -> {
             int act = e.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
-                v.animate().scaleX(0.985f).scaleY(0.985f).setDuration(90).setInterpolator(interp).start();
+                v.animate().scaleX(0.985f).scaleY(0.985f).setDuration(85).setInterpolator(interp).start();
             } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                v.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(interp).start();
+                v.animate().scaleX(1f).scaleY(1f).setDuration(125).setInterpolator(interp).start();
             }
             return false;
         });
@@ -1168,8 +1107,7 @@ public final class MenuView extends ScrollView {
         View v = new View(getContext());
         v.setBackgroundColor(dividerColor);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)));
+                ViewGroup.LayoutParams.MATCH_PARENT, SafsataStyle.hairlinePx(getContext()));
         lp.setMarginStart(dp(startInsetDp));
         v.setLayoutParams(lp);
         return v;
@@ -1188,10 +1126,7 @@ public final class MenuView extends ScrollView {
     }
 
     private GradientDrawable cardSurface(int radius) {
-        GradientDrawable g = rounded(cardColor, radius);
-        g.setStroke(Math.max(1, Math.round(0.6f * getResources().getDisplayMetrics().density)),
-                dark ? 0x26FFFFFF : 0x14000000);
-        return g;
+        return SafsataStyle.cardBg(getContext(), dark, Math.min(radius, SafsataStyle.R_CARD));
     }
 
     private GradientDrawable rounded(int color, int radius) {

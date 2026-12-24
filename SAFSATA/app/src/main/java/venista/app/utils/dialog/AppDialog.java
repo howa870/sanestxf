@@ -416,25 +416,22 @@ public class AppDialog {
     }
 
     private void setBaseLayout() {
-        int themeMode = GeneralFn.getUiMode(act);
+        boolean dark = venista.app.ui.SafsataStyle.isDark(act);
+        venista.app.ui.SafsataStyle.Palette p = venista.app.ui.SafsataStyle.palette(dark);
+        int themeMode = dark ? 1 : 2;
 
         dialogRoot = new CardView(act);
         dialogMainArea = new LinearLayout(act);
 
-
-        // CardView'ı ayarla
-
         dialogRoot.setId(View.generateViewId());
-        dialogRoot.setRadius(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16, act.getResources().getDisplayMetrics()));
+        dialogRoot.setRadius(venista.app.ui.SafsataStyle.dpF(act, venista.app.ui.SafsataStyle.R_CARD));
+        dialogRoot.setCardBackgroundColor(p.card);
+        dialogRoot.setCardElevation(0f);
         CardView.LayoutParams dialogRoot_layoutParams = new CardView.LayoutParams(
                 CardView.LayoutParams.MATCH_PARENT,
                 CardView.LayoutParams.WRAP_CONTENT
         );
-        int dialogRootMargin = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 20, act.getResources().getDisplayMetrics());
-        // dialogRoot_layoutParams.setMargins(dialogRootMargin, dialogRootMargin, dialogRootMargin, dialogRootMargin);
         dialogRoot.setLayoutParams(dialogRoot_layoutParams);
-
-        // LinaerLayout'u ayarla (main kısım bu)
 
         dialogMainArea.setId(View.generateViewId());
         dialogMainArea.setOrientation(LinearLayout.VERTICAL);
@@ -443,12 +440,7 @@ public class AppDialog {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.MATCH_PARENT
         ));
-
-        if (themeMode == 2) {
-            dialogMainArea.setBackgroundColor(act.getResources().getColor(R.color.ifl_tile_color_light));
-        } else {
-            dialogMainArea.setBackgroundColor(act.getResources().getColor(R.color.ifl_tile_color));
-        }
+        dialogMainArea.setBackground(venista.app.ui.SafsataStyle.cardBg(act, dark, venista.app.ui.SafsataStyle.R_CARD));
 
         dialogThemeMode = themeMode;
 

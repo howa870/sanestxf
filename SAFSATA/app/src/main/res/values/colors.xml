@@ -8,39 +8,39 @@
   -->
 
 <resources>
-    <color name="ifl_black">#000000</color>
-    <color name="ifl_white">#FFFFFFFF</color>
+    <color name="ifl_black">#111115</color>
+    <color name="ifl_white">#F4F4F6</color>
     <color name="ifl_yellow">#FFD60A</color>
 
-    <!-- SAFSATA iOS x Instagram Semantic Accents -->
-    <color name="ifl_accent_dark">#0A84FF</color>
-    <color name="ifl_accent_light">#007AFF</color>
+    <!-- SAFSATA ULTRA LUXURY Semantic Accents (limited royal purple accent only) -->
+    <color name="ifl_accent_dark">#8B6EFF</color>
+    <color name="ifl_accent_light">#6D4AFF</color>
     <color name="ifl_success">#30D158</color>
     <color name="ifl_danger">#FF453A</color>
-    <color name="ifl_divider_dark">#38383A</color>
-    <color name="ifl_divider_light">#C6C6C8</color>
-    <color name="ifl_ripple_neutral">#288E8E93</color>
-    <color name="ifl_surface_elevated_dark">#2C2C2E</color>
-    <color name="ifl_surface_elevated_light">#EFEFF4</color>
-    <color name="ifl_switch_track_off_dark">#39393D</color>
-    <color name="ifl_switch_track_off_light">#E9E9EB</color>
+    <color name="ifl_divider_dark">#14FFFFFF</color>
+    <color name="ifl_divider_light">#120F172A</color>
+    <color name="ifl_ripple_neutral">#208B6EFF</color>
+    <color name="ifl_surface_elevated_dark">#222228</color>
+    <color name="ifl_surface_elevated_light">#EFEFF3</color>
+    <color name="ifl_switch_track_off_dark">#2E2E36</color>
+    <color name="ifl_switch_track_off_light">#D9D9E2</color>
 
-    <!-- IFL DARK THEME -->
-    <color name="ifl_sub_line">#98989F</color>
-    <color name="ifl_background_color">#000000</color>
-    <color name="ifl_tile_color">#1C1C1E</color>
+    <!-- SAFSATA ULTRA LUXURY DARK -->
+    <color name="ifl_sub_line">#9A9AA4</color>
+    <color name="ifl_background_color">#0F0F12</color>
+    <color name="ifl_tile_color">#18181D</color>
 
-    <!-- IFL LIGHT THEME -->
-    <color name="ifl_sub_line_light">#6C6C70</color>
-    <color name="ifl_background_color_light">#F2F2F7</color>
+    <!-- SAFSATA ULTRA LUXURY LIGHT -->
+    <color name="ifl_sub_line_light">#666670</color>
+    <color name="ifl_background_color_light">#F6F6F8</color>
     <color name="ifl_tile_color_light">#FFFFFF</color>
 
-    <!-- IFL SHEET THEMES -->
-    <color name="ifl_sheet_background_dark">#1C1C1E</color>
-    <color name="ifl_sheet_text_main_dark">#FFFFFF</color>
-    <color name="ifl_sheet_text_sub_dark">#98989F</color>
+    <!-- SAFSATA ULTRA LUXURY SHEETS -->
+    <color name="ifl_sheet_background_dark">#18181D</color>
+    <color name="ifl_sheet_text_main_dark">#F4F4F6</color>
+    <color name="ifl_sheet_text_sub_dark">#9A9AA4</color>
 
     <color name="ifl_sheet_background_light">#FFFFFF</color>
-    <color name="ifl_sheet_text_main_light">#000000</color>
-    <color name="ifl_sheet_text_sub_light">#6C6C70</color>
+    <color name="ifl_sheet_text_main_light">#111115</color>
+    <color name="ifl_sheet_text_sub_light">#666670</color>
 </resources>

@@ -1,20 +1,24 @@
 package venista.app.activity;
 
-import venista.app.ui.Txt;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
-import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -28,6 +32,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,11 +40,13 @@ import java.util.concurrent.Executors;
 import venista.app.R;
 import venista.app.media.UrlCatalog;
 import venista.app.media.UrlDownloader;
+import venista.app.ui.SafsataStyle;
+import venista.app.ui.Txt;
 
 /**
  * Lists the media links Instagram requested while you browsed and saves the one you tap.
- * Light on memory: the list holds only addresses, rows are recycled, and the few thumbnails are
- * decoded small into a cache capped at 6 MB.
+ * Redesigned with SAFSATA ULTRA LUXURY dual-mode Light/Dark tokens while keeping thumbnails,
+ * caching, and UrlDownloader saving 100% intact.
  */
 public class ifl_a_media_saver extends Activity {
 
@@ -54,52 +61,133 @@ public class ifl_a_media_saver extends Activity {
     private List<UrlCatalog.Entry> items = new ArrayList<>();
     private UrlCatalog.Kind filter;
     private TextView count;
-    private Button folderBtn;
+    private TextView folderValue;
+    private View emptyBox;
+    private ListView list;
     private Adapter adapter;
+    private final TextView[] filterChips = new TextView[4];
+    private final UrlCatalog.Kind[] filterKinds = {
+            null, UrlCatalog.Kind.VIDEO, UrlCatalog.Kind.IMAGE, UrlCatalog.Kind.AUDIO
+    };
+
+    private boolean dark;
+    private SafsataStyle.Palette p;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // Instagram's own theme lacks attributes plain views need, so use a framework theme.
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
         super.onCreate(savedInstanceState);
 
+        dark = SafsataStyle.isDark(this);
+        p = SafsataStyle.palette(dark);
+        SafsataStyle.applySystemBars(this);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#000000"));
-        root.setPadding(dp(12), dp(36), dp(12), dp(8));
+        root.setBackgroundColor(p.bg);
+        int pad = dp(SafsataStyle.PAD_SCREEN);
+        SafsataStyle.applySystemBarInsets(root, pad, dp(12), dp(12));
 
         boolean comments = getIntent().getLongExtra("comments_since", 0) > 0;
-        TextView title = text(Txt.s(comments ? R.string.ifl_comment_media_title : R.string.ifl_media_title), 22, Color.WHITE, true);
-        root.addView(title);
-        root.addView(text(Txt.s(R.string.ifl_media_hint), 12, Color.parseColor("#98989F"), false));
+        root.addView(SafsataStyle.header(
+                this,
+                Txt.s(comments ? R.string.ifl_comment_media_title : R.string.ifl_media_title),
+                Txt.s(R.string.ifl_media_hint),
+                dark));
 
-        folderBtn = new Button(this);
-        folderBtn.setAllCaps(false);
-        folderBtn.setOnClickListener(v -> chooseSaveFolder());
+        // Save folder card
+        LinearLayout folderCard = SafsataStyle.card(this, dark);
+        folderCard.setOrientation(LinearLayout.HORIZONTAL);
+        folderCard.setGravity(Gravity.CENTER_VERTICAL);
+        folderCard.setPadding(dp(14), dp(12), dp(12), dp(12));
+
+        LinearLayout fTexts = new LinearLayout(this);
+        fTexts.setOrientation(LinearLayout.VERTICAL);
+        fTexts.addView(SafsataStyle.text(this, isArabic() ? "مجلد الحفظ" : "Save folder", 11.5f, p.sub, false));
+        folderValue = SafsataStyle.text(this, "", 13.5f, p.text, true);
+        folderValue.setSingleLine(true);
+        folderValue.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        LinearLayout.LayoutParams fvlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fvlp.topMargin = dp(2);
+        fTexts.addView(folderValue, fvlp);
+        folderCard.addView(fTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView changeBtn = SafsataStyle.secondaryButton(
+                this, isArabic() ? "تغيير" : "Change", dark, v -> chooseSaveFolder());
+        changeBtn.setMinHeight(dp(34));
+        changeBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
+        changeBtn.setTextSize(12f);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cblp.setMarginStart(dp(10));
+        folderCard.addView(changeBtn, cblp);
+
+        LinearLayout.LayoutParams fclp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fclp.bottomMargin = dp(12);
+        root.addView(folderCard, fclp);
         refreshFolderBtn();
-        root.addView(folderBtn);
 
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.addView(chip(R.string.ifl_media_all, null));
-        chips.addView(chip(R.string.ifl_media_video, UrlCatalog.Kind.VIDEO));
-        chips.addView(chip(R.string.ifl_media_image, UrlCatalog.Kind.IMAGE));
-        chips.addView(chip(R.string.ifl_media_audio, UrlCatalog.Kind.AUDIO));
-        Button refresh = new Button(this);
-        refresh.setText(Txt.s(R.string.ifl_media_refresh));
-        refresh.setOnClickListener(v -> reload());
-        chips.addView(refresh);
-        root.addView(chips);
+        // Filter chips + refresh row
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipsRow = new LinearLayout(this);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        count = text("", 12, Color.parseColor("#98989F"), false);
+        int[] labels = {
+                R.string.ifl_media_all, R.string.ifl_media_video,
+                R.string.ifl_media_image, R.string.ifl_media_audio
+        };
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView ch = SafsataStyle.chip(this, Txt.s(labels[i]), i == 0, dark, v -> {
+                filter = filterKinds[idx];
+                updateChips();
+                reload();
+            });
+            filterChips[i] = ch;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(8));
+            chipsRow.addView(ch, lp);
+        }
+
+        TextView refreshBtn = SafsataStyle.secondaryButton(
+                this, Txt.s(R.string.ifl_media_refresh), dark, v -> reload());
+        refreshBtn.setMinHeight(dp(SafsataStyle.H_BTN_SECONDARY));
+        refreshBtn.setTextSize(12.5f);
+        chipsRow.addView(refreshBtn);
+
+        hsv.addView(chipsRow);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = dp(10);
+        root.addView(hsv, hlp);
+
+        count = SafsataStyle.text(this, "", 12f, p.sub, false);
+        count.setPadding(dp(4), 0, dp(4), dp(8));
         root.addView(count);
 
-        ListView list = new ListView(this);
+        emptyBox = SafsataStyle.emptyState(
+                this,
+                Txt.s(R.string.ifl_media_empty),
+                Txt.s(R.string.ifl_media_hint),
+                dark);
+        emptyBox.setVisibility(View.GONE);
+        root.addView(emptyBox);
+
+        list = new ListView(this);
+        list.setDivider(null);
         list.setDividerHeight(0);
+        list.setSelector(android.R.color.transparent);
+        list.setVerticalScrollBarEnabled(false);
         adapter = new Adapter();
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, pos, id) -> save(items.get(pos)));
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        list.setOnItemClickListener((parent, v, pos, id) -> save(items.get(pos)));
+        root.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         reload();
     }
@@ -107,6 +195,10 @@ public class ifl_a_media_saver extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (SafsataStyle.isDark(this) != dark) {
+            recreate();
+            return;
+        }
         refreshFolderBtn();
         if (adapter != null) reload();
     }
@@ -119,17 +211,22 @@ public class ifl_a_media_saver extends Activity {
         super.onDestroy();
     }
 
-    private Button chip(int label, final UrlCatalog.Kind kind) {
-        Button b = new Button(this);
-        b.setText(Txt.s(label));
-        b.setAllCaps(false);
-        b.setOnClickListener(v -> { filter = kind; reload(); });
-        return b;
+    private void updateChips() {
+        for (int i = 0; i < filterChips.length; i++) {
+            boolean active = filterKinds[i] == filter;
+            TextView tv = filterChips[i];
+            tv.setTextColor(active ? Color.WHITE : p.text);
+            tv.setTypeface(SafsataStyle.typeface(active));
+            GradientDrawable bg = active
+                    ? SafsataStyle.roundedBg(p.accent, SafsataStyle.dpF(this, SafsataStyle.R_BTN_SM), 0, 0)
+                    : SafsataStyle.roundedBg(p.surface, SafsataStyle.dpF(this, SafsataStyle.R_BTN_SM), p.stroke, SafsataStyle.hairlinePx(this));
+            tv.setBackground(SafsataStyle.ripple(this, bg, SafsataStyle.R_BTN_SM, dark));
+        }
     }
 
     private boolean isArabic() {
         try {
-            return "ar".equals(java.util.Locale.getDefault().getLanguage())
+            return "ar".equals(Locale.getDefault().getLanguage())
                     || getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         } catch (Throwable ignored) {
             return true;
@@ -137,14 +234,16 @@ public class ifl_a_media_saver extends Activity {
     }
 
     private void refreshFolderBtn() {
-        if (folderBtn != null) {
-            String f = UrlDownloader.saveFolder(this);
-            folderBtn.setText((isArabic() ? "مجلد الحفظ: " : "Save folder: ") + f);
+        if (folderValue != null) {
+            folderValue.setText(UrlDownloader.saveFolder(this));
         }
     }
 
     private void chooseSaveFolder() {
         boolean ar = isArabic();
+        int dialogTheme = dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
         final String[] presets = {"SAFSATA", "SAFSATA/Posts", "SAFSATA/Reels", "Instagram Downloads"};
         String[] labels = new String[presets.length + 1];
         System.arraycopy(presets, 0, labels, 0, presets.length);
@@ -152,7 +251,7 @@ public class ifl_a_media_saver extends Activity {
         String cur = UrlDownloader.saveFolder(this);
         int checked = -1;
         for (int i = 0; i < presets.length; i++) if (presets[i].equals(cur)) checked = i;
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, dialogTheme)
                 .setTitle(ar ? "اختر مجلد الحفظ" : "Choose Save Folder")
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     d.dismiss();
@@ -160,10 +259,10 @@ public class ifl_a_media_saver extends Activity {
                         UrlDownloader.setSaveFolder(this, presets[which]);
                         refreshFolderBtn();
                     } else {
-                        final android.widget.EditText input = new android.widget.EditText(this);
+                        final EditText input = new EditText(this);
                         input.setSingleLine(true);
                         input.setText(cur);
-                        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        new AlertDialog.Builder(this, dialogTheme)
                                 .setTitle(ar ? "اسم المجلد المخصص" : "Custom Folder Name")
                                 .setView(input)
                                 .setPositiveButton(ar ? "حفظ" : "Save", (d2, w2) -> {
@@ -186,7 +285,11 @@ public class ifl_a_media_saver extends Activity {
             for (UrlCatalog.Entry e : items) if (e.kind == filter) only.add(e);
             items = only;
         }
-        count.setText(Txt.s(items.isEmpty() ? Txt.s(R.string.ifl_media_empty) : Txt.s(R.string.ifl_media_count, items.size())));
+        boolean empty = items.isEmpty();
+        count.setText(Txt.s(empty ? Txt.s(R.string.ifl_media_empty) : Txt.s(R.string.ifl_media_count, items.size())));
+        count.setVisibility(empty ? View.GONE : View.VISIBLE);
+        emptyBox.setVisibility(empty ? View.VISIBLE : View.GONE);
+        list.setVisibility(empty ? View.GONE : View.VISIBLE);
         adapter.notifyDataSetChanged();
     }
 
@@ -264,35 +367,64 @@ public class ifl_a_media_saver extends Activity {
 
         @Override
         public View getView(int position, View convert, ViewGroup parent) {
-            LinearLayout row;
+            LinearLayout wrapper;
             ImageView thumb;
             TextView line1;
             TextView line2;
+            TextView kindBadge;
             if (convert == null) {
-                row = new LinearLayout(ifl_a_media_saver.this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, dp(6), 0, dp(6));
+                wrapper = new LinearLayout(ifl_a_media_saver.this);
+                wrapper.setOrientation(LinearLayout.VERTICAL);
+                wrapper.setPadding(0, 0, 0, dp(10));
+
+                LinearLayout card = SafsataStyle.card(ifl_a_media_saver.this, dark);
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setPadding(dp(12), dp(12), dp(14), dp(12));
+
+                FrameLayout thumbWrap = new FrameLayout(ifl_a_media_saver.this);
+                thumbWrap.setBackground(SafsataStyle.surfaceBg(ifl_a_media_saver.this, dark, 12));
+                if (Build.VERSION.SDK_INT >= 21) thumbWrap.setClipToOutline(true);
+
                 thumb = new ImageView(ifl_a_media_saver.this);
                 thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                thumb.setBackgroundColor(Color.parseColor("#1C1C1E"));
-                row.addView(thumb, new LinearLayout.LayoutParams(dp(64), dp(64)));
+                thumbWrap.addView(thumb, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                card.addView(thumbWrap, new LinearLayout.LayoutParams(dp(58), dp(58)));
+
                 LinearLayout col = new LinearLayout(ifl_a_media_saver.this);
                 col.setOrientation(LinearLayout.VERTICAL);
-                col.setPadding(dp(12), 0, 0, 0);
-                line1 = text("", 15, Color.WHITE, true);
-                line2 = text("", 12, Color.parseColor("#98989F"), false);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                clp.setMarginStart(dp(12));
+
+                line1 = SafsataStyle.text(ifl_a_media_saver.this, "", 14f, p.text, true);
+                line2 = SafsataStyle.text(ifl_a_media_saver.this, "", 11.5f, p.sub, false);
+                LinearLayout.LayoutParams l2lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                l2lp.topMargin = dp(3);
                 col.addView(line1);
-                col.addView(line2);
-                row.addView(col);
-                row.setTag(new TextView[]{line1, line2});
+                col.addView(line2, l2lp);
+                card.addView(col, clp);
+
+                kindBadge = SafsataStyle.text(ifl_a_media_saver.this, isArabic() ? "حفظ" : "Save", 11.5f, p.accent, true);
+                kindBadge.setPadding(dp(12), dp(6), dp(12), dp(6));
+                kindBadge.setBackground(SafsataStyle.roundedBg(p.accentSoft, SafsataStyle.dpF(ifl_a_media_saver.this, 10), 0, 0));
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                blp.setMarginStart(dp(8));
+                card.addView(kindBadge, blp);
+
+                wrapper.addView(card, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                wrapper.setTag(new TextView[]{line1, line2, kindBadge});
                 thumb.setId(View.generateViewId());
-                row.setTag(R.id.ifl_tile_menu_misc, thumb);
-                convert = row;
+                wrapper.setTag(R.id.ifl_tile_menu_misc, thumb);
+                convert = wrapper;
             }
-            row = (LinearLayout) convert;
-            thumb = (ImageView) row.getTag(R.id.ifl_tile_menu_misc);
-            TextView[] lines = (TextView[]) row.getTag();
+            wrapper = (LinearLayout) convert;
+            thumb = (ImageView) wrapper.getTag(R.id.ifl_tile_menu_misc);
+            TextView[] lines = (TextView[]) wrapper.getTag();
             UrlCatalog.Entry e = items.get(position);
             String kind = e.kind == UrlCatalog.Kind.IMAGE ? Txt.s(R.string.ifl_media_image)
                     : e.kind == UrlCatalog.Kind.VIDEO ? Txt.s(R.string.ifl_media_video) : Txt.s(R.string.ifl_media_audio);
@@ -301,7 +433,7 @@ public class ifl_a_media_saver extends Activity {
             thumb.setTag(e.url);
             if (e.kind == UrlCatalog.Kind.IMAGE) loadThumb(e, thumb);
             else thumb.setImageBitmap(null);
-            return row;
+            return wrapper;
         }
     }
 
@@ -312,16 +444,7 @@ public class ifl_a_media_saver extends Activity {
         return (s / 3600) + " h";
     }
 
-    private TextView text(String s, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(Txt.s(s));
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
-    }
-
     private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return SafsataStyle.dp(this, v);
     }
 }

@@ -144,72 +144,76 @@ public final class Icons {
         return new Spec(glyph, a, b, strokeW);
     }
 
-    /** Cohesive iOS 18 squircle palette matched to the approved design preview. */
+    /** Cohesive SAFSATA ULTRA LUXURY icon palette: calm neutral slate + limited royal purple accent. */
     private static Map<String, Spec> table(Context c) {
         Map<String, Spec> m = new HashMap<>();
-        // Privacy / Ghost / Security
-        put(m, c, spec(GHOST, "#8E5CFF", "#5E5CE6"), R.string.ifl_ghost_tile_on, R.string.ifl_ghost_tile_off);
-        put(m, c, spec(SHIELD, "#34D399", "#30D158"), R.string.ifl_shield_on, R.string.ifl_shield_off);
-        put(m, c, spec(BADGE, "#38BDF8", "#0A84FF"), R.string.ifl_employee_on, R.string.ifl_employee_off);
-        put(m, c, spec(EYE_OFF, "#6E6BF5", "#4338CA"), R.string.ifl_seen_on, R.string.ifl_seen_off);
-        put(m, c, spec(LOCK, "#FF6B8B", "#FF375F"), R.string.ifl_hidden_title, 0);
+        final String p1 = "#7B5CFF", p2 = "#6D4AFF"; // limited royal purple accent
+        final String s1 = "#555562", s2 = "#3E3E48"; // calm luxury graphite
+        final String t1 = "#4C4C58", t2 = "#363640"; // deep muted slate
+
+        // Privacy / Ghost / Security (accented)
+        put(m, c, spec(GHOST, p1, p2), R.string.ifl_ghost_tile_on, R.string.ifl_ghost_tile_off);
+        put(m, c, spec(SHIELD, p1, p2), R.string.ifl_shield_on, R.string.ifl_shield_off);
+        put(m, c, spec(BADGE, s1, s2), R.string.ifl_employee_on, R.string.ifl_employee_off);
+        put(m, c, spec(EYE_OFF, p1, p2), R.string.ifl_seen_on, R.string.ifl_seen_off);
+        put(m, c, spec(LOCK, p1, p2), R.string.ifl_hidden_title, 0);
 
         // Messages
-        put(m, c, spec(CHAT, "#38BDF8", "#0A84FF"), R.string.ifl_dmsave_on, R.string.ifl_dmsave_off);
-        put(m, c, spec(HISTORY, "#FF5E7E", "#FF2D55"), R.string.ifl_dmh_tile, 0);
-        put(m, c, spec(CHAT, "#FF6B8B", "#FF375F"), R.string.ifl_typing_on, R.string.ifl_typing_off);
-        put(m, c, spec(CHAT, "#38BDF8", "#007AFF"), R.string.ifl_ui_dm_media, 0);
-        put(m, c, spec(SAVE, "#6E6BF5", "#4338CA"), R.string.ifl_archive_title, 0);
-        put(m, c, spec(MAP, "#FB923C", "#FF6B00"), R.string.ifl_ui_visits, 0);
+        put(m, c, spec(CHAT, s1, s2), R.string.ifl_dmsave_on, R.string.ifl_dmsave_off);
+        put(m, c, spec(HISTORY, p1, p2), R.string.ifl_dmh_tile, 0);
+        put(m, c, spec(CHAT, p1, p2), R.string.ifl_typing_on, R.string.ifl_typing_off);
+        put(m, c, spec(CHAT, s1, s2), R.string.ifl_ui_dm_media, 0);
+        put(m, c, spec(SAVE, s1, s2), R.string.ifl_archive_title, 0);
+        put(m, c, spec(MAP, s1, s2), R.string.ifl_ui_visits, 0);
 
         // Media & Calls
-        put(m, c, spec(DOWNLOAD, "#3B82F6", "#007AFF"), R.string.ifl_media_tile, 0);
-        put(m, c, spec(DOWNLOAD, "#38BDF8", "#0A84FF"), R.string.ifl_postbtn_on, R.string.ifl_postbtn_off);
-        put(m, c, spec(FILM, "#FF6B6B", "#FF3B30"), R.string.ifl_ui_h264, 0);
-        put(m, c, spec(MIC, "#F472B6", "#DB2777"), R.string.ifl_voice_tile_title, 0);
-        put(m, c, spec(CALL, "#34D399", "#30D158"), R.string.ifl_call_tile_on, R.string.ifl_call_tile_off);
+        put(m, c, spec(DOWNLOAD, p1, p2), R.string.ifl_media_tile, 0);
+        put(m, c, spec(DOWNLOAD, p1, p2), R.string.ifl_postbtn_on, R.string.ifl_postbtn_off);
+        put(m, c, spec(FILM, s1, s2), R.string.ifl_ui_h264, 0);
+        put(m, c, spec(MIC, s1, s2), R.string.ifl_voice_tile_title, 0);
+        put(m, c, spec(CALL, s1, s2), R.string.ifl_call_tile_on, R.string.ifl_call_tile_off);
 
         // Reels & Stories
-        put(m, c, spec(PLAY, "#FF5E7E", "#FF2D55"), R.string.ifl_autoplay_on, R.string.ifl_autoplay_off);
-        put(m, c, spec(NOTE, "#FBBF24", "#F59E0B"), R.string.ifl_notes_on, R.string.ifl_notes_off);
+        put(m, c, spec(PLAY, s1, s2), R.string.ifl_autoplay_on, R.string.ifl_autoplay_off);
+        put(m, c, spec(NOTE, s1, s2), R.string.ifl_notes_on, R.string.ifl_notes_off);
 
         // Hiding
-        put(m, c, spec(EYE_OFF, "#8E5CFF", "#5E5CE6"), R.string.ifl_ui_sugg_posts, 0);
-        put(m, c, spec(EYE_OFF, "#2DD4BF", "#0D9488"), R.string.ifl_ui_counts, 0);
-        put(m, c, spec(GRID, "#A78BFA", "#7C3AED"), R.string.ifl_ui_tabs, 0);
+        put(m, c, spec(EYE_OFF, s1, s2), R.string.ifl_ui_sugg_posts, 0);
+        put(m, c, spec(EYE_OFF, s1, s2), R.string.ifl_ui_counts, 0);
+        put(m, c, spec(GRID, s1, s2), R.string.ifl_ui_tabs, 0);
 
         // Appearance
-        put(m, c, spec(FONT, "#C084FC", "#9333EA"), R.string.ifl_font_tile, R.string.ifl_font_tile_set);
-        put(m, c, spec(EMOJI, "#FBBF24", "#F59E0B"), R.string.ifl_emoji_tile, R.string.ifl_emoji_tile_set);
-        put(m, c, spec(RESET, "#64748B", "#475569"), R.string.ifl_font_reset, 0);
-        put(m, c, spec(PALETTE, "#F472B6", "#BF5AF2"), R.string.ifl_look_title, 0);
-        put(m, c, spec(DOWNLOAD, "#3B82F6", "#007AFF"), R.string.ifl_fonts_repo_title, 0);
+        put(m, c, spec(FONT, p1, p2), R.string.ifl_font_tile, R.string.ifl_font_tile_set);
+        put(m, c, spec(EMOJI, s1, s2), R.string.ifl_emoji_tile, R.string.ifl_emoji_tile_set);
+        put(m, c, spec(RESET, t1, t2), R.string.ifl_font_reset, 0);
+        put(m, c, spec(PALETTE, p1, p2), R.string.ifl_look_title, 0);
+        put(m, c, spec(DOWNLOAD, s1, s2), R.string.ifl_fonts_repo_title, 0);
 
         // Tools & Diagnostics
-        put(m, c, spec(TRACE, "#8E5CFF", "#5E5CE6"), R.string.ifl_trace_on, R.string.ifl_trace_off);
-        put(m, c, spec(TOUCH, "#2DD4BF", "#0D9488"), R.string.ifl_taps_on, R.string.ifl_taps_off);
-        put(m, c, spec(SAVE, "#38BDF8", "#0A84FF"), R.string.ifl_trace_save, 0);
-        put(m, c, spec(SEARCH, "#FB923C", "#FF6B00"), R.string.ifl_dmscan_tile, 0);
-        put(m, c, spec(BUG, "#FF6B6B", "#FF3B30"), R.string.ifl_diag_tile, 0);
-        put(m, c, spec(CHART, "#38BDF8", "#0284C7"), R.string.ifl_usage_title, 0);
-        put(m, c, spec(GEAR, "#64748B", "#475569"), R.string.ifl_mc_title, 0);
+        put(m, c, spec(TRACE, s1, s2), R.string.ifl_trace_on, R.string.ifl_trace_off);
+        put(m, c, spec(TOUCH, s1, s2), R.string.ifl_taps_on, R.string.ifl_taps_off);
+        put(m, c, spec(SAVE, s1, s2), R.string.ifl_trace_save, 0);
+        put(m, c, spec(SEARCH, s1, s2), R.string.ifl_dmscan_tile, 0);
+        put(m, c, spec(BUG, s1, s2), R.string.ifl_diag_tile, 0);
+        put(m, c, spec(CHART, s1, s2), R.string.ifl_usage_title, 0);
+        put(m, c, spec(GEAR, t1, t2), R.string.ifl_mc_title, 0);
 
-        // Sections (matched to approved preview)
-        put(m, c, spec(GHOST, "#8E5CFF", "#5E5CE6"), R.string.ifl_section_privacy, 0);
-        put(m, c, spec(CHAT, "#38BDF8", "#0A84FF"), R.string.ifl_section_messages, 0);
-        put(m, c, spec(DOWNLOAD, "#3B82F6", "#007AFF"), R.string.ifl_section_media, 0);
-        put(m, c, spec(PLAY, "#FF5E7E", "#FF2D55"), R.string.ifl_section_reels, 0);
-        put(m, c, spec(LAYERS, "#A78BFA", "#7C3AED"), R.string.ifl_section_hiding, 0);
-        put(m, c, spec(PALETTE, "#F472B6", "#BF5AF2"), R.string.ifl_section_look, 0);
-        put(m, c, spec(WRENCH, "#FB923C", "#FF6B00"), R.string.ifl_section_tools, 0);
-        put(m, c, spec(GEAR, "#64748B", "#475569"), R.string.ifl_ui_general, 0);
-        put(m, c, spec(INFO, "#6E6BF5", "#4338CA"), R.string.ifl_about_title, 0);
+        // Sections (calm unified identity)
+        put(m, c, spec(GHOST, p1, p2), R.string.ifl_section_privacy, 0);
+        put(m, c, spec(CHAT, p1, p2), R.string.ifl_section_messages, 0);
+        put(m, c, spec(DOWNLOAD, p1, p2), R.string.ifl_section_media, 0);
+        put(m, c, spec(PLAY, s1, s2), R.string.ifl_section_reels, 0);
+        put(m, c, spec(LAYERS, s1, s2), R.string.ifl_section_hiding, 0);
+        put(m, c, spec(PALETTE, p1, p2), R.string.ifl_section_look, 0);
+        put(m, c, spec(WRENCH, s1, s2), R.string.ifl_section_tools, 0);
+        put(m, c, spec(GEAR, t1, t2), R.string.ifl_ui_general, 0);
+        put(m, c, spec(INFO, s1, s2), R.string.ifl_about_title, 0);
         return m;
     }
 
     private static void put(Map<String, Spec> m, Context c, Spec s, int on, int off) {
         if (on != 0) m.put(c.getString(on), s);
-        if (off != 0) m.put(c.getString(off), new Spec(s.glyph, "#8E8E93", "#636366"));
+        if (off != 0) m.put(c.getString(off), new Spec(s.glyph, "#6E6E78", "#5A5A64"));
         if (off != 0 && (on == R.string.ifl_font_tile || on == R.string.ifl_emoji_tile)) m.put(c.getString(off), s);
     }
 

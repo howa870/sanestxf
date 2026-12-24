@@ -5,18 +5,19 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
@@ -30,12 +31,13 @@ import java.util.List;
 
 import venista.app.R;
 import venista.app.story.StoryFonts;
+import venista.app.ui.SafsataStyle;
 import venista.app.ui.Txt;
 
 /**
  * Adds and removes story fonts. Any number of files can be picked at once, or a whole folder.
- * The list recycles its rows and each preview opens its font in the background, so the screen
- * scrolls freely with thousands of fonts.
+ * Styled with SAFSATA ULTRA LUXURY dual-mode Light/Dark tokens while keeping the background
+ * recycling list and async font preview engine intact.
  */
 public class ifl_a_story_fonts extends Activity {
     private static final int REQ_FILES = 5101;
@@ -44,70 +46,151 @@ public class ifl_a_story_fonts extends Activity {
     private List<File> fonts = Collections.emptyList();
     private TextView status;
     private ProgressBar progress;
-    private Button addFiles, addFolder, deleteAll;
+    private TextView addFiles, addFolder, deleteAll;
+    private View emptyBox;
+    private ListView list;
     private Adapter adapter;
+
+    private boolean dark;
+    private SafsataStyle.Palette p;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // Instagram's own theme lacks attributes plain views need, so use a framework theme.
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
         super.onCreate(savedInstanceState);
 
+        dark = SafsataStyle.isDark(this);
+        p = SafsataStyle.palette(dark);
+        SafsataStyle.applySystemBars(this);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#000000"));
-        root.setPadding(dp(12), dp(36), dp(12), dp(8));
+        root.setBackgroundColor(p.bg);
+        int pad = dp(SafsataStyle.PAD_SCREEN);
+        SafsataStyle.applySystemBarInsets(root, pad, dp(12), dp(12));
 
-        root.addView(text(Txt.s(R.string.ifl_sf_title), 22, Color.WHITE, true));
-        root.addView(text(Txt.s(R.string.ifl_sf_hint), 12, Color.parseColor("#98989F"), false));
+        // Unified header
+        root.addView(SafsataStyle.header(
+                this,
+                Txt.s(R.string.ifl_sf_title),
+                Txt.s(R.string.ifl_sf_hint),
+                dark));
 
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        addFiles = button(R.string.ifl_sf_add_files, v -> pickFiles());
-        addFolder = button(R.string.ifl_sf_add_folder, v -> pickFolder());
-        deleteAll = button(R.string.ifl_sf_delete_all, v -> confirmDeleteAll());
-        buttons.addView(addFiles, new LinearLayout.LayoutParams(0, -2, 1f));
-        buttons.addView(addFolder, new LinearLayout.LayoutParams(0, -2, 1f));
-        buttons.addView(deleteAll, new LinearLayout.LayoutParams(0, -2, 1f));
-        root.addView(buttons);
+        // Action bar card (Add files / Add folder / Remove all)
+        LinearLayout actionsCard = SafsataStyle.card(this, dark);
+        actionsCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+        LinearLayout topBtns = new LinearLayout(this);
+        topBtns.setOrientation(LinearLayout.HORIZONTAL);
+        addFiles = SafsataStyle.primaryButton(this, Txt.s(R.string.ifl_sf_add_files), dark, v -> pickFiles());
+        addFiles.setMinHeight(dp(42));
+        addFiles.setTextSize(13f);
+        addFolder = SafsataStyle.secondaryButton(this, Txt.s(R.string.ifl_sf_add_folder), dark, v -> pickFolder());
+        addFolder.setMinHeight(dp(42));
+
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        b1.setMarginEnd(dp(8));
+        topBtns.addView(addFiles, b1);
+        topBtns.addView(addFolder, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        actionsCard.addView(topBtns);
+
+        LinearLayout bottomRow = new LinearLayout(this);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        brlp.topMargin = dp(10);
+
+        status = SafsataStyle.text(this, "…", 12f, p.sub, false);
+        status.setLineSpacing(0f, 1.25f);
+        bottomRow.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        deleteAll = SafsataStyle.dangerButton(this, Txt.s(R.string.ifl_sf_delete_all), dark, v -> confirmDeleteAll());
+        deleteAll.setMinHeight(dp(34));
+        deleteAll.setPadding(dp(12), dp(6), dp(12), dp(6));
+        deleteAll.setTextSize(12f);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.setMarginStart(dp(10));
+        bottomRow.addView(deleteAll, dlp);
+        actionsCard.addView(bottomRow, brlp);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setVisibility(View.GONE);
-        root.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+        if (Build.VERSION.SDK_INT >= 21) {
+            progress.setProgressTintList(ColorStateList.valueOf(p.accent));
+            progress.setIndeterminateTintList(ColorStateList.valueOf(p.accent));
+            progress.setProgressBackgroundTintList(ColorStateList.valueOf(p.surface));
+        }
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4));
+        plp.topMargin = dp(10);
+        actionsCard.addView(progress, plp);
 
-        status = text("", 13, Color.parseColor("#F2F2F7"), false);
-        root.addView(status);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = dp(12);
+        root.addView(actionsCard, clp);
 
-        ListView list = new ListView(this);
+        // Empty state card
+        emptyBox = SafsataStyle.emptyState(
+                this,
+                Txt.s(R.string.ifl_sf_empty),
+                Txt.s(R.string.ifl_sf_hint),
+                dark);
+        emptyBox.setVisibility(View.GONE);
+        root.addView(emptyBox);
+
+        // Recycled list of fonts
+        list = new ListView(this);
+        list.setDivider(null);
         list.setDividerHeight(0);
+        list.setSelector(android.R.color.transparent);
         list.setFastScrollEnabled(true);
+        list.setVerticalScrollBarEnabled(false);
         adapter = new Adapter();
         list.setAdapter(adapter);
-        list.setOnItemLongClickListener((p, v, pos, id) -> {
+        list.setOnItemLongClickListener((parent, v, pos, id) -> {
             confirmDelete(fonts.get(pos));
             return true;
         });
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
 
-        status.setText("…");
         StoryFonts.refresh(this, this::reload);
         if (StoryFonts.isImporting()) busy(true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (SafsataStyle.isDark(this) != dark) {
+            recreate();
+        }
     }
 
     private void reload() {
         if (isFinishing() || isDestroyed()) return;
         fonts = StoryFonts.cached();
-        status.setText(fonts.isEmpty() ? Txt.s(R.string.ifl_sf_empty) : Txt.s(R.string.ifl_sf_count, fonts.size()));
-        deleteAll.setEnabled(!fonts.isEmpty() && !StoryFonts.isImporting());
+        boolean empty = fonts.isEmpty();
+        status.setText(empty ? Txt.s(R.string.ifl_sf_empty) : Txt.s(R.string.ifl_sf_count, fonts.size()));
+        setActionEnabled(deleteAll, !empty && !StoryFonts.isImporting());
+        emptyBox.setVisibility(empty ? View.VISIBLE : View.GONE);
+        list.setVisibility(empty ? View.GONE : View.VISIBLE);
         adapter.notifyDataSetChanged();
     }
 
     private void busy(boolean on) {
-        addFiles.setEnabled(!on);
-        addFolder.setEnabled(!on);
-        deleteAll.setEnabled(!on && !fonts.isEmpty());
+        setActionEnabled(addFiles, !on);
+        setActionEnabled(addFolder, !on);
+        setActionEnabled(deleteAll, !on && !fonts.isEmpty());
         progress.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private void setActionEnabled(View v, boolean enabled) {
+        v.setEnabled(enabled);
+        v.setAlpha(enabled ? 1f : 0.45f);
     }
 
     // ---- adding ----------------------------------------------------------------------------------
@@ -200,7 +283,10 @@ public class ifl_a_story_fonts extends Activity {
     // ---- removing --------------------------------------------------------------------------------
 
     private void confirmDelete(final File f) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        int dialogTheme = dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        new AlertDialog.Builder(this, dialogTheme)
                 .setTitle(StoryFonts.label(f))
                 .setMessage(Txt.s(R.string.ifl_sf_delete_one))
                 .setPositiveButton(Txt.s(R.string.ifl_sf_yes_delete), (d, w) ->
@@ -212,7 +298,10 @@ public class ifl_a_story_fonts extends Activity {
     private void confirmDeleteAll() {
         final List<File> all = new ArrayList<>(fonts);
         if (all.isEmpty()) return;
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        int dialogTheme = dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        new AlertDialog.Builder(this, dialogTheme)
                 .setMessage(Txt.s(R.string.ifl_sf_delete_all_q, all.size()))
                 .setPositiveButton(Txt.s(R.string.ifl_sf_yes_delete), (d, w) -> {
                     busy(true);
@@ -241,7 +330,7 @@ public class ifl_a_story_fonts extends Activity {
         }
     }
 
-    /** One font: its preview drawn in the font itself, and its name under it. */
+    /** One font card: its live specimen preview drawn in the font itself, and its name under it. */
     private final class Row extends LinearLayout {
         final Preview preview;
         final TextView name;
@@ -249,17 +338,23 @@ public class ifl_a_story_fonts extends Activity {
         Row(Context c) {
             super(c);
             setOrientation(VERTICAL);
-            setPadding(dp(4), dp(6), dp(4), dp(6));
+            setPadding(0, dp(0), 0, dp(10));
+
+            LinearLayout card = SafsataStyle.card(c, dark);
+            card.setPadding(dp(12), dp(12), dp(12), dp(10));
+
             preview = new Preview(c);
-            GradientDrawable shape = new GradientDrawable();
-            shape.setColor(Color.parseColor("#1C1C1E"));
-            shape.setCornerRadius(dp(14));
+            GradientDrawable shape = SafsataStyle.surfaceBg(c, dark, 12);
             preview.setBackground(shape);
-            addView(preview, new LayoutParams(-1, dp(64)));
-            name = text("", 11, Color.parseColor("#98989F"), false);
+            card.addView(preview, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+
+            name = SafsataStyle.text(c, "", 11.5f, p.sub, false);
             name.setSingleLine(true);
-            name.setPadding(dp(8), dp(2), dp(8), 0);
-            addView(name);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setPadding(dp(4), dp(8), dp(4), dp(2));
+            card.addView(name);
+
+            addView(card, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
         void bind(File f, int number) {
@@ -292,14 +387,14 @@ public class ifl_a_story_fonts extends Activity {
             String s;
             if (l != null) {
                 paint.setTypeface(l.typeface);
-                paint.setColor(Color.WHITE);
-                paint.setTextSize(dp(26));
+                paint.setColor(p.text);
+                paint.setTextSize(dp(24));
                 s = l.preview;
             } else {
                 boolean bad = StoryFonts.isBad(f);
                 if (!bad) StoryFonts.request(f, ready);
                 paint.setTypeface(Typeface.DEFAULT);
-                paint.setColor(bad ? Color.parseColor("#F87171") : Color.parseColor("#55606B"));
+                paint.setColor(bad ? p.danger : p.sub);
                 paint.setTextSize(dp(14));
                 s = bad ? "✕" : "…";
             }
@@ -311,29 +406,7 @@ public class ifl_a_story_fonts extends Activity {
         }
     }
 
-    // ---- small helpers ---------------------------------------------------------------------------
-
     private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    private TextView text(String s, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(4), 0, dp(4));
-        t.setGravity(Gravity.START);
-        return t;
-    }
-
-    private Button button(int label, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(Txt.s(label));
-        b.setAllCaps(false);
-        b.setTextSize(12);
-        b.setOnClickListener(click);
-        return b;
+        return SafsataStyle.dp(this, v);
     }
 }

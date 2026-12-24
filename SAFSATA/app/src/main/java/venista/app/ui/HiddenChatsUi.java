@@ -114,7 +114,7 @@ public final class HiddenChatsUi {
         try {
             a.onBackPressed(); // close Instagram's menu
         } catch (Throwable ignored) { }
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, dialogTheme(a))
                 .setMessage(Txt.s(R.string.ifl_hidden_confirm, name))
                 .setPositiveButton(Txt.s(R.string.ifl_hidden_hide), (d, w) -> {
                     HiddenChats.hide(a, name);
@@ -496,13 +496,13 @@ public final class HiddenChatsUi {
     private static void showHidden(Activity a, EditText search) {
         final List<String> names = new ArrayList<>(HiddenChats.names());
         java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-        AlertDialog.Builder b = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder b = new AlertDialog.Builder(a, dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_hidden_title));
         if (names.isEmpty()) b.setMessage(Txt.s(R.string.ifl_hidden_empty));
         else b.setItems(names.toArray(new String[0]), (d, which) -> {
             String name = names.get(which);
             String[] acts = {Txt.s(R.string.ifl_hidden_open), Txt.s(R.string.ifl_hidden_unhide)};
-            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            new AlertDialog.Builder(a, dialogTheme(a))
                     .setTitle(name)
                     .setItems(acts, (d2, w2) -> {
                         if (w2 == 0) {
@@ -541,7 +541,7 @@ public final class HiddenChatsUi {
         FrameLayout box = new FrameLayout(a);
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(e);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_hidden_code_title))
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -608,7 +608,7 @@ public final class HiddenChatsUi {
         FrameLayout box = new FrameLayout(a);
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(e);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_hidden_title))
                 .setMessage(ar ? "أدخل الرمز السري للمتابعة" : "Enter your secret code to continue")
                 .setView(box)
@@ -622,5 +622,11 @@ public final class HiddenChatsUi {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private static int dialogTheme(Activity a) {
+        return SafsataStyle.isDark(a)
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
     }
 }

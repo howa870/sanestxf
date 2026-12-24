@@ -74,12 +74,13 @@ public final class WelcomeDialog {
     }
 
     private static void show(Activity activity) {
-        boolean dark = (activity.getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        int cardBg = dark ? 0xFF1C1C1E : 0xFFF2F2F7;
-        int text = dark ? 0xFFFFFFFF : 0xFF000000;
-        int sub = dark ? 0xFFEBEBF5 : 0xFF3C3C43;
-        int accent = 0xFF0A84FF;
-        int divider = dark ? 0x30FFFFFF : 0x30000000;
+        boolean dark = SafsataStyle.isDark(activity);
+        SafsataStyle.Palette p = SafsataStyle.palette(dark);
+        int cardBg = p.card;
+        int text = p.text;
+        int sub = p.sub;
+        int accent = p.accent;
+        int divider = p.divider;
 
         Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar_MinWidth);
         if (dialog.getWindow() != null) dialog.getWindow().requestFeature(Window.FEATURE_NO_TITLE);
@@ -87,14 +88,11 @@ public final class WelcomeDialog {
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(cardBg);
-        shape.setCornerRadius(dp(activity, 14));
-        card.setBackground(shape);
+        card.setBackground(SafsataStyle.roundedBg(cardBg, SafsataStyle.dpF(activity, SafsataStyle.R_CARD), p.stroke, SafsataStyle.strokePx(activity)));
 
         TextView title = new TextView(activity);
         title.setText(Txt.s(R.string.ifl_welcome_title));
-        title.setTypeface(title.getTypeface(), Typeface.BOLD);
+        title.setTypeface(SafsataStyle.typeface(true), Typeface.BOLD);
         title.setTextSize(17);
         title.setTextColor(text);
         title.setGravity(Gravity.CENTER);

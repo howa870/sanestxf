@@ -53,28 +53,17 @@ public class AppHomeSheet {
     }
 
     private void buildSheet() {
+        boolean dark = venista.app.ui.SafsataStyle.isDark(act);
         Dialog dialog = new Dialog(act);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(true);
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(16));
-
-        GradientDrawable bg = new GradientDrawable();
-        if (sheetThemeMode == 0 || sheetThemeMode == 1) {
-            bg.setColor(act.getResources().getColor(R.color.ifl_sheet_background_dark));
-        } else {
-            bg.setColor(act.getResources().getColor(R.color.ifl_sheet_background_light));
-        }
-        bg.setCornerRadii(new float[]{
-                dp(28), dp(28),
-                dp(28), dp(28),
-                dp(28), dp(28),
-                dp(28), dp(28)
-        });
-        root.setBackground(bg);
-        root.addView(buildSheetContent());
+        root.setPadding(dp(18), dp(12), dp(18), dp(20));
+        root.setBackground(venista.app.ui.SafsataStyle.sheetBg(act, dark));
+        root.addView(venista.app.ui.SafsataStyle.dialogHandle(act, dark));
+        root.addView(buildSheetContent(dark));
 
         dialog.setContentView(root);
         Window window = dialog.getWindow();
@@ -84,114 +73,100 @@ public class AppHomeSheet {
                     ViewGroup.LayoutParams.WRAP_CONTENT
             );
             window.setGravity(Gravity.BOTTOM);
-            window.setBackgroundDrawable(
-                    new ColorDrawable(Color.TRANSPARENT)
-            );
-
-            window.setWindowAnimations(android.R.style.Animation_Dialog);
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setWindowAnimations(android.R.style.Animation_InputMethod);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.dimAmount = dark ? 0.55f : 0.35f;
+            window.setAttributes(lp);
         }
         this.sheetDialog = dialog;
     }
 
-    private LinearLayout buildSheetContent() {
-        int bgColor = 0;
-        int mainText = 0;
-        int subText = 0;
-        if (sheetThemeMode == 0 || sheetThemeMode == 1) {
-            bgColor = act.getResources().getColor(R.color.ifl_sheet_background_dark);
-            mainText = act.getResources().getColor(R.color.ifl_sheet_text_main_dark);
-            subText = act.getResources().getColor(R.color.ifl_sheet_text_sub_dark);
-        } else {
-            bgColor = act.getResources().getColor(R.color.ifl_sheet_background_light);
-            mainText = act.getResources().getColor(R.color.ifl_sheet_text_main_light);
-            subText = act.getResources().getColor(R.color.ifl_sheet_text_sub_light);
-        }
+    private LinearLayout buildSheetContent(boolean dark) {
+        venista.app.ui.SafsataStyle.Palette p = venista.app.ui.SafsataStyle.palette(dark);
+        int mainText = p.text;
+        int subText = p.sub;
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.WRAP_CONTENT
         ));
-        root.setBackgroundColor(bgColor);
 
         LinearLayout header = new LinearLayout(act);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(15), dp(15), dp(15), dp(15));
+        header.setPadding(dp(4), dp(4), dp(4), dp(14));
         header.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
         ImageView icon = new ImageView(act);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(49), dp(49));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(44), dp(44));
         icon.setLayoutParams(iconLp);
         icon.setImageResource(R.drawable.ifl_venista);
-        icon.setColorFilter(mainText);
+        icon.setColorFilter(p.accent);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
         View space = new View(act);
-        space.setLayoutParams(new LinearLayout.LayoutParams(dp(15), 1));
+        space.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
 
         LinearLayout textBox = new LinearLayout(act);
         textBox.setOrientation(LinearLayout.VERTICAL);
-        textBox.setLayoutParams(new LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-        ));
+        textBox.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView title = new TextView(act);
-        title.setText(LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_01"));
-        title.setTextColor(mainText);
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title = venista.app.ui.SafsataStyle.text(act,
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_01"),
+                18f, mainText, true);
+        title.setTypeface(venista.app.ui.SafsataStyle.typeface(true), Typeface.BOLD);
 
-        TextView sub = new TextView(act);
-        sub.setText(
-                LocalizedStringGetter.getDialogLocalizedString(
-                        act,
-                        iflLocale,
-                        "ifl_d5_02",
-                        AppEnv.IFL_VERSION,
-                        AppEnv.IG_VERSION
-                )
-        );
-        sub.setTextColor(subText);
-        sub.setTextSize(14);
+        TextView sub = venista.app.ui.SafsataStyle.text(act,
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_02",
+                        AppEnv.IFL_VERSION, AppEnv.IG_VERSION),
+                12f, subText, false);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2);
 
         textBox.addView(title);
-        textBox.addView(sub);
+        textBox.addView(sub, subLp);
         header.addView(icon);
         header.addView(space);
         header.addView(textBox);
-
         root.addView(header);
 
-        root.addView(menuItem(
-                R.drawable.ifl_menu,
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(venista.app.ui.SafsataStyle.roundedBg(
+                p.surface,
+                venista.app.ui.SafsataStyle.dpF(act, venista.app.ui.SafsataStyle.R_CARD),
+                p.stroke,
+                venista.app.ui.SafsataStyle.strokePx(act)));
+        card.setClipToOutline(true);
+
+        card.addView(menuItem(dark, R.drawable.ifl_menu,
                 LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_03"),
-                mainText, v -> {
+                mainText, p.accent, v -> {
                     dismissSheetDialog();
                     AppInit.startVenista();
                 }));
-
-        root.addView(menuItem(
-                R.drawable.ifl_metaoverrides,
+        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+        card.addView(menuItem(dark, R.drawable.ifl_metaoverrides,
                 LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_04"),
-                mainText, v -> openDeveloperOptions()));
-
-        root.addView(menuItem(
-                R.drawable.ifl_community_icon,
+                mainText, p.sub, v -> openDeveloperOptions()));
+        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+        card.addView(menuItem(dark, R.drawable.ifl_community_icon,
                 LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_05"),
-                mainText, v -> GeneralFn.openInWebBrowser(act, venista.app.sec.Vt.g(0))));
-
-        root.addView(menuItem(
-                R.drawable.ifl_sheet_reload,
+                mainText, p.sub, v -> GeneralFn.openInWebBrowser(act, venista.app.sec.Vt.g(0))));
+        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+        card.addView(menuItem(dark, R.drawable.ifl_sheet_reload,
                 LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_06"),
-                mainText, v -> restartInstagram()));
+                mainText, p.sub, v -> restartInstagram()));
 
+        root.addView(card);
         return root;
     }
 
@@ -216,28 +191,25 @@ public class AppHomeSheet {
          */
     }
 
-    private View menuItem(int iconRes, String text, int color, View.OnClickListener onClickListener) {
-
+    private View menuItem(boolean dark, int iconRes, String text, int textColor, int iconColor, View.OnClickListener onClickListener) {
         LinearLayout item = new LinearLayout(act);
         item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(15), dp(12), dp(15), dp(12));
+        item.setPadding(dp(14), dp(13), dp(14), dp(13));
         item.setClickable(true);
         item.setFocusable(true);
+        item.setBackground(venista.app.ui.SafsataStyle.ripple(act, new ColorDrawable(Color.TRANSPARENT), 0, dark));
         item.setOnClickListener(onClickListener);
 
         ImageView icon = new ImageView(act);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(color);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(24), dp(24)));
+        icon.setColorFilter(iconColor);
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
 
         View spacer = new View(act);
         spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(12), 1));
 
-        TextView tv = new TextView(act);
-        tv.setText(text);
-        tv.setTextSize(16);
-        tv.setTextColor(color);
+        TextView tv = venista.app.ui.SafsataStyle.text(act, text, 14.5f, textColor, true);
         tv.setMaxLines(1);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -245,7 +217,6 @@ public class AppHomeSheet {
         item.addView(icon);
         item.addView(spacer);
         item.addView(tv);
-
         return item;
     }
 
