@@ -32,23 +32,39 @@ class StoryMentionsHook : InstafelPatch() {
                 var mediaClass = ""
                 var mentionClass = ""
                 val key = Regex("""^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"reel_mentions"\s*$""")
+                val fieldRx = Regex("""iget-object\s+[vp]\d+,\s*[vp]\d+,\s*(L[^;]+;)->\w+:Ljava/util/List;""")
+                val writerRx = Regex("""invoke-static\s+\{[^}]*\},\s*(L[^;]+;)->\w+\(L[^;]+;L[^;]+;\)V""")
                 for (file in smaliUtils.getSmaliFilesByName("/")) {
                     if (file.path.contains("/venista/")) continue
                     val text = file.readText()
                     if (!text.contains("\"reel_mentions\"")) continue
                     val content = text.lines()
-                    val at = content.indexOfFirst { key.matches(it) }
-                    if (at < 0) continue
-                    val field = (maxOf(0, at - 4) until at).mapNotNull {
-                        Regex("""iget-object\s+[vp]\d+,\s*[vp]\d+,\s*(L[^;]+;)->\w+:Ljava/util/List;""").find(content[it])?.groupValues?.get(1)
-                    }.lastOrNull() ?: continue
-                    val writer = (at + 1 until minOf(content.size, at + 30)).firstNotNullOfOrNull {
-                        Regex("""invoke-static\s+\{[^}]*\},\s*(L[^;]+;)->\w+\(L[^;]+;L[^;]+;\)V""").find(content[it])?.groupValues?.get(1)
-                    } ?: continue
-                    mediaClass = field; mentionClass = writer
-                    break
+                    for (at in content.indices) {
+                        if (!key.matches(content[at])) continue
+                        val field = (maxOf(0, at - 6) until at).mapNotNull {
+                            fieldRx.find(content[it])?.groupValues?.get(1)
+                        }.lastOrNull() ?: continue
+                        val mediaSmali = smaliUtils.getSmaliFilesByName(field.removePrefix("L").removeSuffix(";") + ".smali").firstOrNull() ?: continue
+                        if (!mediaSmali.readText().contains(" constructor <init>(")) continue
+                        val writers = (at + 1 until minOf(content.size, at + 35))
+                            .mapNotNull { writerRx.find(content[it])?.groupValues?.get(1) }
+                            .distinct()
+                        val validMention = writers.firstOrNull { cand ->
+                            val cf = smaliUtils.getSmaliFilesByName(cand.removePrefix("L").removeSuffix(";") + ".smali").firstOrNull()
+                            cf != null && cf.readText().lineSequence().any { ln ->
+                                val t = ln.trim()
+                                t.startsWith(".method") && t.contains("parseFromJsonParser(") && !t.contains(" abstract ")
+                            }
+                        }
+                        if (validMention != null) {
+                            mediaClass = field
+                            mentionClass = validMention
+                            break
+                        }
+                    }
+                    if (mediaClass.isNotEmpty()) break
                 }
-                if (mediaClass.isEmpty()) { failure("reel_mentions serializer not found."); return }
+                if (mediaClass.isEmpty()) { Log.warning("reel_mentions mention parser not found; skipping."); success("Skipped."); return }
                 Log.info("Story mentions: media $mediaClass, mention $mentionClass")
 
                 // 1) every parsed mention
