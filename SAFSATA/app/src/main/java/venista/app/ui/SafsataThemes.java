@@ -57,10 +57,15 @@ public final class SafsataThemes {
 
     public static final String CAT_ALL = "all";
     public static final String CAT_DARK = "dark";
+    public static final String CAT_AMOLED = "amoled";
     public static final String CAT_LIGHT = "light";
     public static final String CAT_COLORFUL = "colorful";
     public static final String CAT_VIBRANT = "vibrant";
     public static final String CAT_MINIMAL = "minimal";
+
+    public static final String MODE_LIGHT_ID = "pure_light";
+    public static final String MODE_DARK_ID = "dark_gray";
+    public static final String MODE_AMOLED_ID = "amoled";
 
     public static final class ThemeSpec {
         public final String id;
@@ -128,6 +133,91 @@ public final class SafsataThemes {
     private static final List<ThemeSpec> ALL;
     private static final AtomicInteger GENERATION = new AtomicInteger(1);
     private static volatile ThemeSpec cached;
+    private static volatile Context appCtx;
+
+    /** Called early from InstagramThemeEngine.start() so static Compose hooks can read saved theme prefs. */
+    public static void attachAppContext(Context c) {
+        if (c == null) return;
+        Context app = c.getApplicationContext();
+        appCtx = app != null ? app : c;
+    }
+
+    /**
+     * Runtime bridge invoked by AmoledThemePatch's Smali hook in BasePrismColors / BasePrismColorsV2.
+     *
+     * <p>Strict safety rules:
+     * <ul>
+     *   <li>Only modifies confirmed opaque <b>Compose sRGB</b> (colorSpaceId == 0) or opaque
+     *       <b>32-bit ARGB</b> dark-neutral values. Display P3 and all non-sRGB Compose color spaces
+     *       (as well as translucent, colored, or unconfirmed encodings) are returned unmodified.</li>
+     *   <li>Separates modes safely: Light/Default keep {@code original}; True Black AMOLED uses
+     *       {@code #000000}; Dark Gray keeps its charcoal background ({@code #121214}, distinct from
+     *       AMOLED yet high-contrast ~18.6:1 on white); Custom never blindly replaces {@code BLACK}
+     *       with an arbitrary {@code spec.bg} because &lt;clinit&gt; cannot tell background from
+     *       foreground text/icon usage — it returns {@code original} unless the custom theme itself
+     *       is near-black AMOLED.</li>
+     * </ul>
+     */
+    public static long resolvePrismDarkColor(long original) {
+        try {
+            Context c = appCtx != null ? appCtx : venista.app.utils.AppInit.ctx;
+            ThemeSpec spec = c != null ? current(c) : cached;
+            if (spec == null || spec.isDefault || spec.isLight) {
+                return original;
+            }
+            if (spec.isCustom) {
+                // At <clinit> time we cannot know if BLACK is used for a background or foreground text/icon.
+                // Never blindly replace it with a colored/custom spec.bg; only honor true-black AMOLED custom bg.
+                return spec.isAmoled ? repackConfirmedDark(original, 0xFF000000) : original;
+            }
+            if (spec.isAmoled) {
+                return repackConfirmedDark(original, 0xFF000000);
+            }
+            // Dark Gray (#121214) and other dark charcoal presets stay distinct from AMOLED #000000
+            // while keeping strong contrast if referenced as dark foreground text on light surfaces.
+            if (luminance(spec.bg) <= 36) {
+                return repackConfirmedDark(original, spec.bg);
+            }
+            return original;
+        } catch (Throwable ignored) {
+            return original;
+        }
+    }
+
+    /**
+     * Repacks {@code argb} ONLY when {@code original} is strictly confirmed to be either:
+     * 1) Opaque Jetpack Compose sRGB ULong (colorSpaceId == 0, low 32 bits == 0, alpha == 0xFF), or
+     * 2) Opaque 32-bit ARGB stored in a long (upper 32 bits 0 or sign-extended 0xFFFFFFFF, alpha == 0xFF),
+     * AND the original color itself is dark-neutral. Any Display P3 / non-sRGB / unconfirmed encoding
+     * is returned completely untouched.
+     */
+    private static long repackConfirmedDark(long original, int argb) {
+        int opaque = ensureOpaque(argb);
+        // 1) Confirmed opaque Compose sRGB ULong: AARRGGBB_00000000L (colorSpaceId == 0).
+        // Non-sRGB spaces (including Display P3, id 1..63) pack Float16 channels and always have
+        // non-zero bits in the low 32 bits, so they are safely excluded here.
+        if ((original & 0xFFFFFFFFL) == 0L && (original >>> 56) == 0xFFL) {
+            int origArgb = (int) (original >>> 32);
+            if (!isDarkNeutralArgb(origArgb)) return original;
+            return ((long) opaque) << 32;
+        }
+        // 2) Confirmed opaque 32-bit ARGB in long (unsigned or Dalvik sign-extended).
+        long hi = original >>> 32;
+        if ((hi == 0L || hi == 0xFFFFFFFFL) && ((original >>> 24) & 0xFFL) == 0xFFL) {
+            int origArgb = (int) original;
+            if (!isDarkNeutralArgb(origArgb)) return original;
+            return (hi << 32) | (opaque & 0xFFFFFFFFL);
+        }
+        // Unconfirmed / Display P3 / non-sRGB / translucent -> preserve original untouched.
+        return original;
+    }
+
+    private static boolean isDarkNeutralArgb(int color) {
+        int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        return luminance(color) <= 45 && (max - min) <= 20;
+    }
 
     static {
         List<ThemeSpec> list = new ArrayList<>();
@@ -290,16 +380,24 @@ public final class SafsataThemes {
         accent = ensureOpaque(accent);
         text = ensureOpaque(text);
         boolean light = luminance(bg) >= 170;
-        int surface = blend(card, light ? 0xFF000000 : 0xFFFFFFFF, light ? 0.08f : 0.12f);
-        int stroke = light ? withAlpha(0xFF000000, 0x22) : withAlpha(accent, 0x38);
-        int sub = blend(text, bg, 0.36f);
-        int accent2 = blend(accent, light ? 0xFF000000 : 0xFFFFFFFF, 0.22f);
-        int heroStart = blend(card, accent, 0.16f);
-        int heroMid = blend(card, accent, 0.34f);
+        // Guarantee subtle visible separation between bg, card, and surface so UI never flattens.
+        if (Math.abs(luminance(card) - luminance(bg)) < 8) {
+            card = blend(bg, light ? 0xFF000000 : 0xFFFFFFFF, light ? 0.05f : 0.07f);
+        }
+        int surface = blend(card, light ? 0xFF000000 : 0xFFFFFFFF, light ? 0.08f : 0.11f);
+        // Guarantee readable primary & secondary text against both bg and card.
+        int safeText = ensureReadable(text, bg, 4.5);
+        safeText = ensureReadable(safeText, card, 4.0);
+        int sub = ensureReadable(blend(safeText, bg, 0.36f), card, 3.0);
+        int safeAccent = ensureReadable(accent, bg, 3.0);
+        int stroke = light ? withAlpha(0xFF000000, 0x24) : withAlpha(safeAccent, 0x3A);
+        int accent2 = blend(safeAccent, light ? 0xFF000000 : 0xFFFFFFFF, 0.22f);
+        int heroStart = blend(card, safeAccent, 0.16f);
+        int heroMid = blend(card, safeAccent, 0.34f);
         boolean amoled = !light && luminance(bg) <= 6;
-        return new ThemeSpec(CUSTOM_ID, "ألوانك المخصصة", "Custom Colors", light ? CAT_LIGHT : CAT_DARK,
-                bg, card, surface, stroke, text, sub, accent, accent2,
-                heroStart, heroMid, accent, false, amoled, true);
+        return new ThemeSpec(CUSTOM_ID, "ألوانك المخصصة", "Custom Colors", light ? CAT_LIGHT : (amoled ? CAT_AMOLED : CAT_DARK),
+                bg, card, surface, stroke, safeText, sub, safeAccent, accent2,
+                heroStart, heroMid, safeAccent, false, amoled, true);
     }
 
     public static ThemeSpec current(Context c) {
@@ -324,7 +422,7 @@ public final class SafsataThemes {
         return GENERATION.get();
     }
 
-    /** Saves the selected preset Instagram theme, syncs IG night mode, and repaints immediately. */
+    /** Saves the selected preset Instagram theme synchronously, syncs IG night mode, and repaints immediately. */
     public static ThemeSpec apply(Context c, String id) {
         ThemeSpec spec = byId(c, id);
         cached = spec;
@@ -333,7 +431,7 @@ public final class SafsataThemes {
                 c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit()
                         .putString(KEY_THEME_ID, spec.id)
-                        .apply();
+                        .commit();
             } catch (Throwable ignored) { }
             syncNightMode(c, spec);
         }
@@ -343,7 +441,7 @@ public final class SafsataThemes {
         return spec;
     }
 
-    /** Saves custom colors locally, syncs IG night mode, and activates immediately. */
+    /** Saves custom colors synchronously, syncs IG night mode, and activates immediately. */
     public static ThemeSpec saveCustom(Context c, int bg, int card, int accent, int text) {
         ThemeSpec spec = makeCustomSpec(bg, card, accent, text);
         cached = spec;
@@ -356,7 +454,7 @@ public final class SafsataThemes {
                         .putInt(KEY_CUSTOM_CARD, spec.card)
                         .putInt(KEY_CUSTOM_ACCENT, spec.accent)
                         .putInt(KEY_CUSTOM_TEXT, spec.text)
-                        .apply();
+                        .commit();
             } catch (Throwable ignored) { }
             syncNightMode(c, spec);
         }
@@ -368,6 +466,12 @@ public final class SafsataThemes {
 
     public static ThemeSpec resetToDefault(Context c) {
         return apply(c, DEFAULT_ID);
+    }
+
+    public static int dividerColor(ThemeSpec spec) {
+        int base = spec != null ? ensureOpaque(spec.card) : 0xFF141418;
+        boolean light = spec != null && spec.isLight;
+        return ensureOpaque(blend(base, light ? 0xFF000000 : 0xFFFFFFFF, light ? 0.12f : 0.14f));
     }
 
     /** Lists up to 5 locally saved favorite custom color palettes. */
@@ -441,6 +545,8 @@ public final class SafsataThemes {
         } catch (Throwable ignored) { }
     }
 
+    private static volatile int lastSyncedNightMode = -999;
+
     /**
      * Syncs Instagram's native UiMode (Android 12+) with the chosen SAFSATA theme so Compose/Litho
      * and native resources never fight between light and dark modes.
@@ -452,14 +558,17 @@ public final class SafsataThemes {
             c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putInt("theme", themeIdx)
-                    .apply();
+                    .commit();
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 android.app.UiModeManager ui = (android.app.UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
                 if (ui != null) {
                     int mode = spec.isDefault
                             ? android.app.UiModeManager.MODE_NIGHT_AUTO
                             : (spec.isLight ? android.app.UiModeManager.MODE_NIGHT_NO : android.app.UiModeManager.MODE_NIGHT_YES);
-                    ui.setApplicationNightMode(mode);
+                    if (lastSyncedNightMode != mode) {
+                        ui.setApplicationNightMode(mode);
+                        lastSyncedNightMode = mode;
+                    }
                 }
             }
         } catch (Throwable ignored) { }

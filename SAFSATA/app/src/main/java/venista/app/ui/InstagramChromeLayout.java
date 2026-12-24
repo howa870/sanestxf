@@ -207,7 +207,7 @@ public final class InstagramChromeLayout {
 
         boolean light;
         if (!theme.isDefault) {
-            light = relLuminance(theme.bg) >= 0.45;
+            light = theme.isLight;
         } else if (hasSampled) {
             light = relLuminance(sampledBg) >= 0.45;
         } else {

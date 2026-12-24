@@ -57,8 +57,6 @@ public class ifl_a_look extends Activity {
     private static final int SAF_ACCENT = 0xFF0A84FF;
     private static final int GREEN = 0xFF30D158;
 
-    private static final String CAT_AMOLED = "amoled";
-
     private static final int TARGET_BG = 0;
     private static final int TARGET_CARD = 1;
     private static final int TARGET_ACCENT = 2;
@@ -77,6 +75,16 @@ public class ifl_a_look extends Activity {
         TextView check;
     }
 
+    private static final class ModeCardRef {
+        String key;
+        LinearLayout card;
+        View statusDot;
+        TextView title;
+    }
+
+    private ScrollView mainScroll;
+    private View customCardView;
+    private final List<ModeCardRef> modeCards = new ArrayList<>();
     private LinearLayout listBox;
     private LinearLayout emptyBox;
     private EditText searchInput;
@@ -88,7 +96,7 @@ public class ifl_a_look extends Activity {
             SafsataThemes.CAT_ALL,
             SafsataThemes.CAT_LIGHT,
             SafsataThemes.CAT_DARK,
-            CAT_AMOLED,
+            SafsataThemes.CAT_AMOLED,
             SafsataThemes.CAT_COLORFUL,
             SafsataThemes.CAT_VIBRANT,
             SafsataThemes.CAT_MINIMAL
@@ -164,10 +172,10 @@ public class ifl_a_look extends Activity {
             } catch (Throwable ignored) { }
         }
 
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.setBackgroundColor(SAF_BG);
-        scrollView.setFillViewport(true);
-        scrollView.setVerticalScrollBarEnabled(false);
+        mainScroll = new ScrollView(this);
+        mainScroll.setBackgroundColor(SAF_BG);
+        mainScroll.setFillViewport(true);
+        mainScroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -179,13 +187,15 @@ public class ifl_a_look extends Activity {
         }
 
         root.addView(buildTopBar());
+        root.addView(buildQuickModesGrid(), matchWrap(12, 0));
         root.addView(buildSearchBar(), matchWrap(12, 0));
         root.addView(buildCategoryBar(), matchWrap(10, 0));
-        root.addView(buildCustomColorsCard(), matchWrap(12, 0));
+        customCardView = buildCustomColorsCard();
+        root.addView(customCardView, matchWrap(12, 0));
 
         TextView sectionLabel = label(
-                ar ? "اضغط على أي سمة لتطبيقها فوراً على التطبيق كله"
-                        : "Tap any theme to apply it immediately across Instagram",
+                ar ? "أو اختر لوحة جاهزة للتطبيق الفوري على التطبيق كله"
+                        : "Or pick a preset to apply immediately across Instagram",
                 11.5f, SAF_SUB, false);
         sectionLabel.setPadding(dp(4), dp(14), dp(4), dp(2));
         root.addView(sectionLabel);
@@ -205,9 +215,9 @@ public class ifl_a_look extends Activity {
         emptyBox.setVisibility(View.GONE);
         root.addView(emptyBox, matchWrap(24, 0));
 
-        scrollView.addView(root, new FrameLayout.LayoutParams(
+        mainScroll.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scrollView);
+        setContentView(mainScroll);
         refreshCustomEditor();
         refreshSavedPalettes();
         refreshSelection();
@@ -244,6 +254,120 @@ public class ifl_a_look extends Activity {
         restorePill.setOnClickListener(v -> applyThemeNow(SafsataThemes.byId(SafsataThemes.DEFAULT_ID)));
         bar.addView(restorePill);
         return bar;
+    }
+
+    private View buildQuickModesGrid() {
+        modeCards.clear();
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(makeModeCard(
+                SafsataThemes.MODE_LIGHT_ID,
+                ar ? "فاتح" : "Light",
+                ar ? "أبيض نقي ونص واضح" : "Clean white surface",
+                0xFFFFFFFF,
+                () -> applyThemeNow(SafsataThemes.byId(SafsataThemes.MODE_LIGHT_ID))
+        ), weightedHalf(true));
+        row1.addView(makeModeCard(
+                SafsataThemes.MODE_DARK_ID,
+                ar ? "داكن" : "Dark",
+                ar ? "رمادي داكن مريح" : "Comfortable charcoal",
+                0xFF1E1E24,
+                () -> applyThemeNow(SafsataThemes.byId(SafsataThemes.MODE_DARK_ID))
+        ), weightedHalf(false));
+        grid.addView(row1, matchWrap(0, 0));
+
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(makeModeCard(
+                SafsataThemes.MODE_AMOLED_ID,
+                ar ? "AMOLED أسود حقيقي" : "AMOLED True Black",
+                ar ? "أسود مطلق #000000" : "Pure black #000000",
+                0xFF000000,
+                () -> applyThemeNow(SafsataThemes.byId(SafsataThemes.MODE_AMOLED_ID))
+        ), weightedHalf(true));
+        row2.addView(makeModeCard(
+                SafsataThemes.CUSTOM_ID,
+                ar ? "ألوان مخصصة" : "Custom Colors",
+                ar ? "خلفيتك ولونك المميّز" : "Pick your own palette",
+                SAF_ACCENT,
+                this::openCustomEditorAndScroll
+        ), weightedHalf(false));
+        grid.addView(row2, matchWrap(8, 0));
+
+        return grid;
+    }
+
+    private LinearLayout.LayoutParams weightedHalf(boolean first) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (first) lp.setMarginEnd(dp(4));
+        else lp.setMarginStart(dp(4));
+        return lp;
+    }
+
+    private View makeModeCard(String key, String titleText, String subText,
+                              int swatchColor, Runnable onTap) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(11), dp(12), dp(11));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        View swatch = new View(this);
+        GradientDrawable sbg = rounded(swatchColor, 999);
+        sbg.setStroke(Math.max(1, dp(1)), isBright(swatchColor) ? 0x44000000 : 0x55FFFFFF);
+        swatch.setBackground(sbg);
+        top.addView(swatch, new LinearLayout.LayoutParams(dp(16), dp(16)));
+
+        View spacer = new View(this);
+        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        View statusDot = new View(this);
+        statusDot.setBackground(rounded(GREEN, 999));
+        statusDot.setVisibility(View.INVISIBLE);
+        top.addView(statusDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+
+        card.addView(top);
+
+        TextView title = label(titleText, 13.5f, SAF_TEXT, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tlp = matchWrap(8, 0);
+        card.addView(title, tlp);
+
+        TextView sub = label(subText, 10.5f, SAF_SUB, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(sub, matchWrap(2, 0));
+
+        attachPress(card);
+        card.setOnClickListener(v -> onTap.run());
+
+        ModeCardRef ref = new ModeCardRef();
+        ref.key = key;
+        ref.card = card;
+        ref.statusDot = statusDot;
+        ref.title = title;
+        modeCards.add(ref);
+        return card;
+    }
+
+    private void openCustomEditorAndScroll() {
+        if (customEditorBody != null && customEditorBody.getVisibility() != View.VISIBLE) {
+            toggleCustomEditor();
+        }
+        if (mainScroll != null && customCardView != null) {
+            mainScroll.post(() -> {
+                try {
+                    mainScroll.smoothScrollTo(0, Math.max(0, customCardView.getTop() - dp(10)));
+                } catch (Throwable ignored) { }
+            });
+        }
     }
 
     private View buildSearchBar() {
@@ -528,6 +652,28 @@ public class ifl_a_look extends Activity {
         if (restorePill != null) {
             restorePill.setVisibility(cur.isDefault ? View.GONE : View.VISIBLE);
         }
+        String activeModeKey;
+        if (SafsataThemes.CUSTOM_ID.equals(cur.id)) {
+            activeModeKey = SafsataThemes.CUSTOM_ID;
+        } else if (cur.isDefault) {
+            activeModeKey = "";
+        } else if (cur.isAmoled) {
+            activeModeKey = SafsataThemes.MODE_AMOLED_ID;
+        } else if (cur.isLight) {
+            activeModeKey = SafsataThemes.MODE_LIGHT_ID;
+        } else {
+            activeModeKey = SafsataThemes.MODE_DARK_ID;
+        }
+        for (ModeCardRef m : modeCards) {
+            boolean active = m.key.equals(activeModeKey);
+            GradientDrawable bg = rounded(active ? SAF_SURFACE : SAF_CARD, 14);
+            bg.setStroke(active ? Math.max(2, dp(1.5f)) : Math.max(1, dp(1) / 2),
+                    active ? GREEN : SAF_STROKE);
+            m.card.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(0x22FFFFFF), bg, rounded(Color.WHITE, 14)));
+            m.statusDot.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+            m.title.setTextColor(active ? Color.WHITE : SAF_TEXT);
+        }
         for (TileRef ref : tileRefs) {
             boolean active = ref.spec.id.equals(cur.id);
             GradientDrawable bg = rounded(SAF_CARD, 15);
@@ -787,6 +933,7 @@ public class ifl_a_look extends Activity {
     }
 
     private void returnToInstagram() {
+        // SafsataThemes.apply() / saveCustom() already trigger InstagramThemeEngine & InstagramChromeLayout refresh.
         try {
             Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
             if (launch != null) {
@@ -802,7 +949,7 @@ public class ifl_a_look extends Activity {
         int shown = 0;
         for (TileRef ref : tileRefs) {
             boolean catOk = SafsataThemes.CAT_ALL.equals(activeCat)
-                    || (CAT_AMOLED.equals(activeCat) ? ref.spec.isAmoled : ref.spec.category.equals(activeCat));
+                    || (SafsataThemes.CAT_AMOLED.equals(activeCat) ? ref.spec.isAmoled : ref.spec.category.equals(activeCat));
             boolean textOk = query.isEmpty()
                     || ref.spec.nameAr.toLowerCase(Locale.ROOT).contains(query)
                     || ref.spec.nameEn.toLowerCase(Locale.ROOT).contains(query)
@@ -831,7 +978,7 @@ public class ifl_a_look extends Activity {
     private String catLabel(String cat) {
         if (SafsataThemes.CAT_LIGHT.equals(cat)) return ar ? "فاتح" : "Light";
         if (SafsataThemes.CAT_DARK.equals(cat)) return ar ? "داكن" : "Dark";
-        if (CAT_AMOLED.equals(cat)) return "AMOLED";
+        if (SafsataThemes.CAT_AMOLED.equals(cat)) return "AMOLED";
         if (SafsataThemes.CAT_COLORFUL.equals(cat)) return ar ? "ملوّن" : "Colorful";
         if (SafsataThemes.CAT_VIBRANT.equals(cat)) return ar ? "جريء" : "Vibrant";
         if (SafsataThemes.CAT_MINIMAL.equals(cat)) return ar ? "هادئ" : "Minimal";

@@ -7,7 +7,10 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -32,6 +35,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.WeakHashMap;
 
 import venista.app.diag.Diag;
@@ -39,14 +43,18 @@ import venista.app.trace.Trace;
 
 /**
  * Runtime theme engine for Instagram's own Activities, Dialogs, Bottom Sheets, Comment Sheets,
- * Popups, Menus, DM bars, and navigation chrome (never touches SAFSATA's own settings UI).
+ * Popups, Menus, DM bars, buttons, fields, monochrome icons, and navigation chrome (never touches
+ * SAFSATA's own settings UI).
  *
  * <p>Key guarantees:
  * <ul>
  *   <li>Solid, crisp, opaque surfaces — zero foggy, blurry, or muddy translucent overlays.</li>
- *   <li>Strict WCAG contrast check on every recolored TextView/EditText so text never disappears.</li>
- *   <li>Covers dialogs/sheets/menus/comment sheets across Android 10+ via WindowInspector.</li>
- *   <li>Keeps photos, videos, reels media, avatars, story rings, and native red/brand icons untouched.</li>
+ *   <li>Strict WCAG contrast check on every recolored TextView/EditText/link/icon so text never disappears.</li>
+ *   <li>Handles ColorDrawable, GradientDrawable (fill + stroke), LayerDrawable, RippleDrawable,
+ *       InsetDrawable, and StateListDrawable (API 29+) so buttons, pills, rows, and sheets stay unified.</li>
+ *   <li>Detects recycled RecyclerView rows &amp; direct Theme A -&gt; Theme B switches with zero stale colors.</li>
+ *   <li>Keeps photos, videos, reels media, avatars, story rings, and colored brand icons untouched.</li>
+ *   <li>Syncs Android 12+ UiModeManager on cold start so Compose/IGDS resources match the saved theme.</li>
  *   <li>Coordinates cleanly with {@link InstagramChromeLayout}'s tab bar hairline LayerDrawable.</li>
  *   <li>Full snapshot &amp; restore when switching back to "Instagram Default".</li>
  * </ul>
@@ -56,6 +64,7 @@ public final class InstagramThemeEngine {
     private static final int TAG_WATCHER = 0x7f0f1f12;
     private static final int TAG_TAB_HAIRLINE = 0x7f0f1f16;
     private static final String TAB_HAIRLINE_MARK = "ifl_tab_hairline";
+    private static final int MAX_DEPTH = 36;
 
     private static boolean installed;
     private static final List<WeakReference<Watcher>> WATCHERS = new ArrayList<>();
@@ -68,7 +77,11 @@ public final class InstagramThemeEngine {
     public static void start(Application app) {
         if (installed) return;
         installed = true;
-        SafsataThemes.current(app);
+        SafsataThemes.attachAppContext(app);
+        // Cold-start sync so Android 12+ night mode / Compose resources match the saved theme immediately.
+        SafsataThemes.ThemeSpec initial = SafsataThemes.current(app);
+        SafsataThemes.syncNightMode(app, initial);
+
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
                 if (!isInstagramActivity(a)) return;
@@ -115,6 +128,7 @@ public final class InstagramThemeEngine {
 
     /** Triggers an immediate repaint on all attached Instagram Activities and windows. */
     public static void requestRefresh() {
+        final List<Watcher> live = new ArrayList<>();
         synchronized (WATCHERS) {
             for (int i = WATCHERS.size() - 1; i >= 0; i--) {
                 Watcher w = WATCHERS.get(i).get();
@@ -123,7 +137,26 @@ public final class InstagramThemeEngine {
                     continue;
                 }
                 w.forceNext = true;
+                live.add(w);
             }
+        }
+        for (final Watcher w : live) {
+            try {
+                final Activity a = w.activity;
+                if (a == null || a.isFinishing() || a.isDestroyed()) continue;
+                a.runOnUiThread(() -> {
+                    try {
+                        Window win = a.getWindow();
+                        View decor = win != null ? win.getDecorView() : null;
+                        if (decor != null) {
+                            w.forceNext = true;
+                            w.applyNow();
+                            decor.invalidate();
+                            decor.postInvalidateOnAnimation();
+                        }
+                    } catch (Throwable ignored) { }
+                });
+            } catch (Throwable ignored) { }
         }
     }
 
@@ -170,14 +203,15 @@ public final class InstagramThemeEngine {
         try {
             Window w = a.getWindow();
             if (w == null) return;
-            w.setBackgroundDrawable(new ColorDrawable(SafsataThemes.ensureOpaque(theme.bg)));
+            int bg = SafsataThemes.ensureOpaque(theme.bg);
+            int nav = SafsataThemes.ensureOpaque(theme.card);
+            w.setBackgroundDrawable(new ColorDrawable(bg));
             if (Build.VERSION.SDK_INT >= 21) {
-                w.setStatusBarColor(SafsataThemes.ensureOpaque(theme.bg));
-                w.setNavigationBarColor(SafsataThemes.ensureOpaque(theme.card));
+                w.setStatusBarColor(bg);
+                w.setNavigationBarColor(nav);
             }
             if (Build.VERSION.SDK_INT >= 28) {
-                w.setNavigationBarDividerColor(SafsataThemes.ensureOpaque(
-                        SafsataThemes.blend(theme.card, theme.isLight ? 0xFF000000 : 0xFFFFFFFF, 0.14f)));
+                w.setNavigationBarDividerColor(SafsataThemes.dividerColor(theme));
             }
             setDarkSystemBarIcons(w, theme.isLight);
         } catch (Throwable ignored) { }
@@ -213,11 +247,19 @@ public final class InstagramThemeEngine {
     private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
         final Activity activity;
         final WindowSnapshot winSnap = new WindowSnapshot();
+
+        // Snapshots keyed by Drawable/View for clean restore & recycled-view detection.
         final WeakHashMap<View, Drawable> origBg = new WeakHashMap<>();
-        final WeakHashMap<View, Integer> origGradColor = new WeakHashMap<>();
+        final WeakHashMap<Drawable, Integer> origDrawColor = new WeakHashMap<>();
+        final WeakHashMap<Drawable, Integer> lastDrawColor = new WeakHashMap<>();
         final WeakHashMap<TextView, Integer> origText = new WeakHashMap<>();
+        final WeakHashMap<TextView, Integer> lastText = new WeakHashMap<>();
+        final WeakHashMap<TextView, ColorStateList> origLink = new WeakHashMap<>();
+        final WeakHashMap<TextView, ColorStateList> origCompoundDrawTint = new WeakHashMap<>();
         final WeakHashMap<EditText, Integer> origHint = new WeakHashMap<>();
+        final WeakHashMap<EditText, Integer> origHighlight = new WeakHashMap<>();
         final WeakHashMap<ImageView, ColorStateList> origImgTint = new WeakHashMap<>();
+        final WeakHashMap<ImageView, Integer> lastImgTintColor = new WeakHashMap<>();
         final WeakHashMap<ImageView, Boolean> hadImgTint = new WeakHashMap<>();
         final WeakHashMap<CompoundButton, ColorStateList> origCompoundTint = new WeakHashMap<>();
         final WeakHashMap<ProgressBar, ColorStateList> origProgTint = new WeakHashMap<>();
@@ -225,9 +267,11 @@ public final class InstagramThemeEngine {
 
         String appliedThemeId = SafsataThemes.DEFAULT_ID;
         int appliedGen = -1;
+        Boolean appliedLight;
         long lastRun;
         boolean forceNext;
         int themedCount;
+        boolean recreatedOnce;
 
         Watcher(Activity activity) {
             this.activity = activity;
@@ -235,7 +279,7 @@ public final class InstagramThemeEngine {
 
         @Override public boolean onPreDraw() {
             long now = SystemClock.uptimeMillis();
-            if (!forceNext && now - lastRun < 220) return true;
+            if (!forceNext && now - lastRun < 450) return true;
             lastRun = now;
             applyNow();
             return true;
@@ -252,15 +296,17 @@ public final class InstagramThemeEngine {
                 int gen = SafsataThemes.generation();
                 SafsataThemes.ThemeSpec theme = SafsataThemes.current(activity);
                 boolean themeChanged = !theme.id.equals(appliedThemeId) || gen != appliedGen;
-                if (themeChanged) {
-                    forceNext = false;
-                }
+                boolean polarityFlipped = appliedLight != null
+                        && !theme.isDefault
+                        && appliedLight.booleanValue() != theme.isLight;
 
                 if (theme.isDefault) {
                     if (!SafsataThemes.DEFAULT_ID.equals(appliedThemeId)) {
                         restoreAll(win, decor);
                         appliedThemeId = SafsataThemes.DEFAULT_ID;
                         appliedGen = gen;
+                        appliedLight = null;
+                        forceNext = false;
                         themedCount = 0;
                         lastThemedCount = 0;
                         lastActivityName = activity.getClass().getSimpleName();
@@ -270,11 +316,22 @@ public final class InstagramThemeEngine {
                     return;
                 }
 
+                // On Android < 31 (no setApplicationNightMode), recreate once when switching Light <-> Dark
+                // on safe non-auth/non-call screens so XML resources reload cleanly.
+                if (polarityFlipped && Build.VERSION.SDK_INT < 31 && !recreatedOnce && canSafelyRecreate(activity)) {
+                    recreatedOnce = true;
+                    appliedThemeId = theme.id;
+                    appliedGen = gen;
+                    appliedLight = theme.isLight;
+                    activity.recreate();
+                    return;
+                }
+                if (themeChanged) {
+                    recreatedOnce = false;
+                }
+
                 String actName = activity.getClass().getSimpleName().toLowerCase(Locale.ROOT);
-                boolean isMediaScreen = actName.contains("reelviewer")
-                        || actName.contains("story")
-                        || actName.contains("camera")
-                        || actName.contains("live");
+                boolean isMediaScreen = isPureMediaActivity(actName);
 
                 captureWindowIfNeeded(win, decor);
                 applyWindow(win, theme, isMediaScreen);
@@ -285,14 +342,13 @@ public final class InstagramThemeEngine {
                 }
 
                 // Also theme dialogs, comment sheets, bottom sheets, menus & popups on Android 10+.
-                // Even on a Story/Reel screen, opened sheets/comments/menus are cleanly themed.
+                // Even on a Story/Reel viewer screen, opened sheets/comments/menus are cleanly themed.
                 if (Build.VERSION.SDK_INT >= 29) {
                     try {
                         List<View> globals = WindowInspector.getGlobalWindowViews();
                         for (View root : globals) {
                             if (root == null || root == decor) continue;
                             if (isSafsataOverlayLayer(root)) continue;
-                            // Skip unrelated windows belonging to another Activity class (like SAFSATA settings)
                             if (root.getContext() instanceof Activity && root.getContext() != activity) continue;
                             walk(root, theme, 0, false, true, SafsataThemes.ensureOpaque(theme.card));
                         }
@@ -301,6 +357,8 @@ public final class InstagramThemeEngine {
 
                 appliedThemeId = theme.id;
                 appliedGen = gen;
+                appliedLight = theme.isLight;
+                forceNext = false;
                 lastThemedCount = themedCount;
                 lastActivityName = activity.getClass().getSimpleName();
                 lastAppliedAt = System.currentTimeMillis();
@@ -309,9 +367,29 @@ public final class InstagramThemeEngine {
             }
         }
 
+        private static boolean isPureMediaActivity(String actName) {
+            // Avoid matching settings/archive/highlights screens that merely contain "story" or "reel".
+            if (actName.contains("setting") || actName.contains("archive") || actName.contains("highlight")
+                    || actName.contains("comment") || actName.contains("profile") || actName.contains("direct")) {
+                return false;
+            }
+            return actName.contains("reelviewer")
+                    || actName.contains("reel_viewer")
+                    || actName.contains("clipsviewer")
+                    || actName.contains("storyviewer")
+                    || actName.contains("cameraview")
+                    || actName.contains("livebroadcast");
+        }
+
+        private static boolean canSafelyRecreate(Activity a) {
+            String n = a.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+            return !n.contains("login") && !n.contains("auth") && !n.contains("challenge")
+                    && !n.contains("signup") && !n.contains("call") && !n.contains("rtc")
+                    && !n.contains("camera") && !n.contains("live");
+        }
+
         private static boolean isSafsataOverlayLayer(View root) {
-            Object tag = root.getTag();
-            return "ifl_layer".equals(tag);
+            return "ifl_layer".equals(root.getTag());
         }
 
         private void captureWindowIfNeeded(Window win, View decor) {
@@ -334,15 +412,18 @@ public final class InstagramThemeEngine {
             try {
                 int bg = isMediaScreen ? 0xFF000000 : SafsataThemes.ensureOpaque(theme.bg);
                 int nav = isMediaScreen ? 0xFF000000 : SafsataThemes.ensureOpaque(theme.card);
-                win.setBackgroundDrawable(new ColorDrawable(bg));
+                View decor = win.getDecorView();
+                Drawable curBg = decor != null ? decor.getBackground() : null;
+                if (!(curBg instanceof ColorDrawable) || ((ColorDrawable) curBg).getColor() != bg) {
+                    win.setBackgroundDrawable(new ColorDrawable(bg));
+                }
                 if (Build.VERSION.SDK_INT >= 21) {
-                    win.setStatusBarColor(bg);
-                    win.setNavigationBarColor(nav);
+                    if (win.getStatusBarColor() != bg) win.setStatusBarColor(bg);
+                    if (win.getNavigationBarColor() != nav) win.setNavigationBarColor(nav);
                 }
                 if (Build.VERSION.SDK_INT >= 28) {
-                    win.setNavigationBarDividerColor(isMediaScreen
-                            ? 0xFF000000
-                            : SafsataThemes.ensureOpaque(SafsataThemes.blend(nav, theme.isLight ? 0xFF000000 : 0xFFFFFFFF, 0.14f)));
+                    int div = isMediaScreen ? 0xFF000000 : SafsataThemes.dividerColor(theme);
+                    if (win.getNavigationBarDividerColor() != div) win.setNavigationBarDividerColor(div);
                 }
                 setDarkSystemBarIcons(win, !isMediaScreen && theme.isLight);
             } catch (Throwable ignored) { }
@@ -363,7 +444,7 @@ public final class InstagramThemeEngine {
                 }
             } catch (Throwable ignored) { }
 
-            for (java.util.Map.Entry<View, Drawable> e : origBg.entrySet()) {
+            for (Map.Entry<View, Drawable> e : origBg.entrySet()) {
                 View v = e.getKey();
                 if (v != null) {
                     try { v.setBackground(e.getValue()); } catch (Throwable ignored) { }
@@ -371,16 +452,22 @@ public final class InstagramThemeEngine {
             }
             origBg.clear();
 
-            for (java.util.Map.Entry<View, Integer> e : origGradColor.entrySet()) {
-                View v = e.getKey();
+            for (Map.Entry<Drawable, Integer> e : origDrawColor.entrySet()) {
+                Drawable d = e.getKey();
                 Integer col = e.getValue();
-                if (v != null && col != null && v.getBackground() instanceof GradientDrawable) {
-                    try { ((GradientDrawable) v.getBackground()).setColor(col); } catch (Throwable ignored) { }
-                }
+                if (d == null || col == null) continue;
+                try {
+                    if (d instanceof ColorDrawable) {
+                        ((ColorDrawable) d).setColor(col);
+                    } else if (d instanceof GradientDrawable) {
+                        ((GradientDrawable) d).setColor(col);
+                    }
+                } catch (Throwable ignored) { }
             }
-            origGradColor.clear();
+            origDrawColor.clear();
+            lastDrawColor.clear();
 
-            for (java.util.Map.Entry<TextView, Integer> e : origText.entrySet()) {
+            for (Map.Entry<TextView, Integer> e : origText.entrySet()) {
                 TextView tv = e.getKey();
                 Integer col = e.getValue();
                 if (tv != null && col != null) {
@@ -388,8 +475,27 @@ public final class InstagramThemeEngine {
                 }
             }
             origText.clear();
+            lastText.clear();
 
-            for (java.util.Map.Entry<EditText, Integer> e : origHint.entrySet()) {
+            for (Map.Entry<TextView, ColorStateList> e : origLink.entrySet()) {
+                TextView tv = e.getKey();
+                if (tv != null && e.getValue() != null) {
+                    try { tv.setLinkTextColor(e.getValue()); } catch (Throwable ignored) { }
+                }
+            }
+            origLink.clear();
+
+            if (Build.VERSION.SDK_INT >= 23) {
+                for (Map.Entry<TextView, ColorStateList> e : origCompoundDrawTint.entrySet()) {
+                    TextView tv = e.getKey();
+                    if (tv != null) {
+                        try { tv.setCompoundDrawableTintList(e.getValue()); } catch (Throwable ignored) { }
+                    }
+                }
+            }
+            origCompoundDrawTint.clear();
+
+            for (Map.Entry<EditText, Integer> e : origHint.entrySet()) {
                 EditText et = e.getKey();
                 Integer col = e.getValue();
                 if (et != null && col != null) {
@@ -398,16 +504,26 @@ public final class InstagramThemeEngine {
             }
             origHint.clear();
 
-            for (java.util.Map.Entry<ImageView, ColorStateList> e : origImgTint.entrySet()) {
+            for (Map.Entry<EditText, Integer> e : origHighlight.entrySet()) {
+                EditText et = e.getKey();
+                Integer col = e.getValue();
+                if (et != null && col != null) {
+                    try { et.setHighlightColor(col); } catch (Throwable ignored) { }
+                }
+            }
+            origHighlight.clear();
+
+            for (Map.Entry<ImageView, ColorStateList> e : origImgTint.entrySet()) {
                 ImageView iv = e.getKey();
                 if (iv != null) {
                     try { iv.setImageTintList(e.getValue()); } catch (Throwable ignored) { }
                 }
             }
             origImgTint.clear();
+            lastImgTintColor.clear();
             hadImgTint.clear();
 
-            for (java.util.Map.Entry<CompoundButton, ColorStateList> e : origCompoundTint.entrySet()) {
+            for (Map.Entry<CompoundButton, ColorStateList> e : origCompoundTint.entrySet()) {
                 CompoundButton cb = e.getKey();
                 if (cb != null) {
                     try { cb.setButtonTintList(e.getValue()); } catch (Throwable ignored) { }
@@ -415,7 +531,7 @@ public final class InstagramThemeEngine {
             }
             origCompoundTint.clear();
 
-            for (java.util.Map.Entry<ProgressBar, ColorStateList> e : origProgTint.entrySet()) {
+            for (Map.Entry<ProgressBar, ColorStateList> e : origProgTint.entrySet()) {
                 ProgressBar pb = e.getKey();
                 if (pb != null && Build.VERSION.SDK_INT >= 21) {
                     try {
@@ -426,7 +542,7 @@ public final class InstagramThemeEngine {
             }
             origProgTint.clear();
 
-            for (java.util.Map.Entry<SeekBar, ColorStateList> e : origSeekTint.entrySet()) {
+            for (Map.Entry<SeekBar, ColorStateList> e : origSeekTint.entrySet()) {
                 SeekBar sb = e.getKey();
                 if (sb != null && Build.VERSION.SDK_INT >= 21) {
                     try {
@@ -440,7 +556,7 @@ public final class InstagramThemeEngine {
 
         private void walk(View v, SafsataThemes.ThemeSpec theme, int depth,
                           boolean insideTabBar, boolean isPopupWindow, int currentBg) {
-            if (v == null || depth > 30 || v.getVisibility() == View.GONE) return;
+            if (v == null || depth > MAX_DEPTH || v.getVisibility() == View.GONE) return;
             if ("ifl_layer".equals(v.getTag())) return;
             if (v instanceof SurfaceView || v instanceof TextureView
                     || v instanceof VideoView || v instanceof WebView) {
@@ -456,34 +572,60 @@ public final class InstagramThemeEngine {
 
             int nextBg = recolorBackground(v, theme, isChromeBar || inTab, isSheetOrMenu, currentBg);
 
-            if (v instanceof ImageView && inTab) {
-                recolorTabIcon((ImageView) v, theme);
+            if (v instanceof ImageView) {
+                ImageView iv = (ImageView) v;
+                if (inTab) {
+                    recolorTabIcon(iv, theme);
+                } else {
+                    recolorNeutralIcon(iv, idName, theme, nextBg);
+                }
             } else if (v instanceof SeekBar && Build.VERSION.SDK_INT >= 21) {
                 SeekBar sb = (SeekBar) v;
                 if (!origSeekTint.containsKey(sb)) {
                     origSeekTint.put(sb, sb.getThumbTintList());
                 }
-                ColorStateList csl = ColorStateList.valueOf(theme.accent);
-                sb.setThumbTintList(csl);
-                sb.setProgressTintList(csl);
+                int acc = SafsataThemes.ensureReadable(theme.accent, nextBg, 2.8);
+                ColorStateList curThumb = sb.getThumbTintList();
+                ColorStateList curProg = sb.getProgressTintList();
+                if (curThumb == null || curThumb.getDefaultColor() != acc
+                        || curProg == null || curProg.getDefaultColor() != acc) {
+                    ColorStateList csl = ColorStateList.valueOf(acc);
+                    sb.setThumbTintList(csl);
+                    sb.setProgressTintList(csl);
+                }
                 themedCount++;
             } else if (v instanceof ProgressBar && Build.VERSION.SDK_INT >= 21) {
                 ProgressBar pb = (ProgressBar) v;
                 if (!origProgTint.containsKey(pb)) {
                     origProgTint.put(pb, pb.getIndeterminateTintList());
                 }
-                ColorStateList csl = ColorStateList.valueOf(theme.accent);
-                pb.setIndeterminateTintList(csl);
-                pb.setProgressTintList(csl);
+                int acc = SafsataThemes.ensureReadable(theme.accent, nextBg, 2.8);
+                ColorStateList curInd = pb.getIndeterminateTintList();
+                ColorStateList curProg = pb.getProgressTintList();
+                if (curInd == null || curInd.getDefaultColor() != acc
+                        || curProg == null || curProg.getDefaultColor() != acc) {
+                    ColorStateList csl = ColorStateList.valueOf(acc);
+                    pb.setIndeterminateTintList(csl);
+                    pb.setProgressTintList(csl);
+                }
                 themedCount++;
             } else if (v instanceof CompoundButton && Build.VERSION.SDK_INT >= 21) {
                 CompoundButton cb = (CompoundButton) v;
                 if (!origCompoundTint.containsKey(cb)) {
                     origCompoundTint.put(cb, cb.getButtonTintList());
                 }
-                int[][] states = {{android.R.attr.state_checked}, {}};
-                int[] colors = {theme.accent, theme.sub};
-                cb.setButtonTintList(new ColorStateList(states, colors));
+                int offCol = SafsataThemes.ensureReadable(theme.sub, nextBg, 2.5);
+                ColorStateList curBtn = cb.getButtonTintList();
+                int[] checkedState = {android.R.attr.state_checked};
+                int[] defaultState = {};
+                if (curBtn == null
+                        || curBtn.getColorForState(checkedState, 0) != theme.accent
+                        || curBtn.getColorForState(defaultState, 0) != offCol) {
+                    int[][] states = {checkedState, defaultState};
+                    int[] colors = {theme.accent, offCol};
+                    cb.setButtonTintList(new ColorStateList(states, colors));
+                }
+                recolorText(cb, theme, nextBg);
                 themedCount++;
             } else if (v instanceof EditText) {
                 recolorEditText((EditText) v, theme, nextBg);
@@ -507,8 +649,7 @@ public final class InstagramThemeEngine {
             if (TAB_HAIRLINE_MARK.equals(v.getTag(TAG_TAB_HAIRLINE)) && bg instanceof LayerDrawable) {
                 LayerDrawable ld = (LayerDrawable) bg;
                 int solidCard = SafsataThemes.ensureOpaque(theme.card);
-                int divider = SafsataThemes.ensureOpaque(
-                        SafsataThemes.blend(solidCard, theme.isLight ? 0xFF000000 : 0xFFFFFFFF, 0.14f));
+                int divider = SafsataThemes.dividerColor(theme);
                 if (ld.getNumberOfLayers() >= 2) {
                     if (ld.getDrawable(0) instanceof ColorDrawable) {
                         ((ColorDrawable) ld.getDrawable(0)).setColor(solidCard);
@@ -531,45 +672,129 @@ public final class InstagramThemeEngine {
                 return parentBg;
             }
 
+            // First try direct mutable ColorDrawable safely
             if (bg instanceof ColorDrawable) {
-                int current = ((ColorDrawable) bg).getColor();
-                if (!origBg.containsKey(v)) {
-                    if (!isThemeableNeutralBg(current, isBar || isSheet)) return parentBg;
-                    origBg.put(v, bg);
+                ColorDrawable cd = (ColorDrawable) bg;
+                int cur = cd.getColor();
+                Integer last = lastDrawColor.get(cd);
+                if (!origDrawColor.containsKey(cd) || (last != null && last != cur)) {
+                    if (!isThemeableNeutralBg(cur, isBar || isSheet)) return parentBg;
+                    if (!origBg.containsKey(v)) origBg.put(v, cd);
+                    origDrawColor.put(cd, cur);
                 }
-                int origColor = current;
-                Drawable saved = origBg.get(v);
-                if (saved instanceof ColorDrawable) origColor = ((ColorDrawable) saved).getColor();
+                int origColor = origDrawColor.get(cd);
                 int target = mapSurfaceColor(origColor, theme, isBar, isSheet);
-                if (current != target) {
-                    v.setBackgroundColor(target);
+                if (cur != target) {
+                    Drawable mut = cd.mutate();
+                    if (mut instanceof ColorDrawable) {
+                        ((ColorDrawable) mut).setColor(target);
+                        if (mut != cd) {
+                            origDrawColor.put(mut, origColor);
+                            lastDrawColor.put(mut, target);
+                            v.setBackground(mut);
+                        } else {
+                            lastDrawColor.put(cd, target);
+                        }
+                    } else {
+                        v.setBackgroundColor(target);
+                    }
                 }
                 themedCount++;
                 return SafsataThemes.ensureOpaque(target);
             }
 
-            if (bg instanceof GradientDrawable && Build.VERSION.SDK_INT >= 24) {
-                try {
-                    GradientDrawable gd = (GradientDrawable) bg;
-                    ColorStateList csl = gd.getColor();
-                    if (csl == null) return parentBg;
-                    int current = csl.getDefaultColor();
-                    if (!origGradColor.containsKey(v)) {
-                        if (!isThemeableNeutralBg(current, isBar || isSheet)) return parentBg;
-                        origGradColor.put(v, current);
-                    }
-                    Integer saved = origGradColor.get(v);
-                    int origColor = saved != null ? saved : current;
-                    int target = mapSurfaceColor(origColor, theme, isBar, isSheet);
-                    if (current != target) {
-                        gd.mutate();
-                        gd.setColor(target);
-                    }
-                    themedCount++;
-                    return SafsataThemes.ensureOpaque(target);
-                } catch (Throwable ignored) { }
+            // Unwrap and recolor GradientDrawable, LayerDrawable, RippleDrawable, InsetDrawable, StateListDrawable
+            int resolved = recolorDrawableTree(bg, theme, isBar, isSheet, 0);
+            if (resolved != Color.TRANSPARENT) {
+                themedCount++;
+                return SafsataThemes.ensureOpaque(resolved);
             }
             return parentBg;
+        }
+
+        private int recolorDrawableTree(Drawable d, SafsataThemes.ThemeSpec theme,
+                                        boolean isBar, boolean isSheet, int depth) {
+            if (d == null || depth > 4) return Color.TRANSPARENT;
+
+            if (d instanceof ColorDrawable) {
+                ColorDrawable cd = (ColorDrawable) d;
+                int cur = cd.getColor();
+                Integer last = lastDrawColor.get(cd);
+                if (!origDrawColor.containsKey(cd) || (last != null && last != cur)) {
+                    if (!isThemeableNeutralBg(cur, isBar || isSheet)) return Color.TRANSPARENT;
+                    origDrawColor.put(cd, cur);
+                }
+                int origColor = origDrawColor.get(cd);
+                int target = mapSurfaceColor(origColor, theme, isBar, isSheet);
+                if (cur != target) {
+                    cd.mutate();
+                    cd.setColor(target);
+                }
+                lastDrawColor.put(cd, target);
+                return target;
+            }
+
+            if (d instanceof GradientDrawable && Build.VERSION.SDK_INT >= 24) {
+                try {
+                    GradientDrawable gd = (GradientDrawable) d;
+                    ColorStateList csl = gd.getColor();
+                    int result = Color.TRANSPARENT;
+                    if (csl != null) {
+                        int cur = csl.getDefaultColor();
+                        Integer last = lastDrawColor.get(gd);
+                        if (!origDrawColor.containsKey(gd) || (last != null && last != cur)) {
+                            if (isThemeableNeutralBg(cur, isBar || isSheet)) {
+                                origDrawColor.put(gd, cur);
+                            }
+                        }
+                        if (origDrawColor.containsKey(gd)) {
+                            int origColor = origDrawColor.get(gd);
+                            int target = mapSurfaceColor(origColor, theme, isBar, isSheet);
+                            if (cur != target) {
+                                gd.mutate();
+                                gd.setColor(target);
+                            }
+                            lastDrawColor.put(gd, target);
+                            result = target;
+                        }
+                    }
+                    return result;
+                } catch (Throwable ignored) {
+                    return Color.TRANSPARENT;
+                }
+            }
+
+            if (d instanceof InsetDrawable && Build.VERSION.SDK_INT >= 19) {
+                return recolorDrawableTree(((InsetDrawable) d).getDrawable(), theme, isBar, isSheet, depth + 1);
+            }
+
+            if (d instanceof LayerDrawable) {
+                LayerDrawable ld = (LayerDrawable) d;
+                int picked = Color.TRANSPARENT;
+                int n = ld.getNumberOfLayers();
+                for (int i = 0; i < n; i++) {
+                    // Never overwrite ripple mask layers
+                    if (d instanceof RippleDrawable && ld.getId(i) == android.R.id.mask) continue;
+                    int r = recolorDrawableTree(ld.getDrawable(i), theme, isBar, isSheet, depth + 1);
+                    if (r != Color.TRANSPARENT && picked == Color.TRANSPARENT) picked = r;
+                }
+                return picked;
+            }
+
+            if (d instanceof StateListDrawable && Build.VERSION.SDK_INT >= 29) {
+                try {
+                    StateListDrawable sld = (StateListDrawable) d;
+                    int picked = Color.TRANSPARENT;
+                    int n = sld.getStateCount();
+                    for (int i = 0; i < n; i++) {
+                        int r = recolorDrawableTree(sld.getStateDrawable(i), theme, isBar, isSheet, depth + 1);
+                        if (r != Color.TRANSPARENT && picked == Color.TRANSPARENT) picked = r;
+                    }
+                    return picked;
+                } catch (Throwable ignored) { }
+            }
+
+            return Color.TRANSPARENT;
         }
 
         private void recolorTabIcon(ImageView iv, SafsataThemes.ThemeSpec theme) {
@@ -579,14 +804,56 @@ public final class InstagramThemeEngine {
                     origImgTint.put(iv, iv.getImageTintList());
                 }
                 String name = safeIdName(iv);
-                if (name.contains("avatar") || name.contains("profile_pic") || name.contains("ring")
-                        || name.contains("badge") || name.contains("dot") || name.contains("led")) {
-                    return;
-                }
+                if (isProtectedImageName(name)) return;
                 boolean selected = iv.isSelected() || (iv.getParent() instanceof View && ((View) iv.getParent()).isSelected());
                 int iconColor = selected ? theme.accent : theme.sub;
                 iconColor = SafsataThemes.ensureReadable(iconColor, theme.card, 3.0);
-                iv.setImageTintList(ColorStateList.valueOf(iconColor));
+                ColorStateList cur = iv.getImageTintList();
+                if (cur == null || cur.getDefaultColor() != iconColor) {
+                    iv.setImageTintList(ColorStateList.valueOf(iconColor));
+                }
+                lastImgTintColor.put(iv, iconColor);
+                themedCount++;
+            } catch (Throwable ignored) { }
+        }
+
+        /**
+         * Safely recolors monochrome UI icons (action bar, DM header, search, menu, back/more arrows)
+         * that already carry a neutral tint so icons never disappear on Light/Dark/AMOLED flips,
+         * while strictly preserving photos, avatars, hearts, stickers, and colored brand marks.
+         */
+        private void recolorNeutralIcon(ImageView iv, String name, SafsataThemes.ThemeSpec theme, int bgBehind) {
+            try {
+                if (isProtectedImageName(name)) return;
+                // Wait until measured so unlaid-out photos/thumbnails are never misclassified as icons.
+                int w = iv.getWidth();
+                int h = iv.getHeight();
+                if (w <= 0 || h <= 0) return;
+                int maxPx = Math.round(48 * activity.getResources().getDisplayMetrics().density);
+                if (w > maxPx || h > maxPx) return;
+                if (iv.getDrawable() instanceof android.graphics.drawable.BitmapDrawable) return;
+                ColorStateList curTint = iv.getImageTintList();
+                if (curTint == null) return; // untinted icons are often multi-color rasters/avatars/logos
+                int curColor = curTint.getDefaultColor();
+                Integer last = lastImgTintColor.get(iv);
+                if (!origImgTint.containsKey(iv) || (last != null && last != curColor)) {
+                    if (!isThemeableIconColor(curColor)) return;
+                    origImgTint.put(iv, curTint);
+                }
+                ColorStateList saved = origImgTint.get(iv);
+                int orig = saved != null ? saved.getDefaultColor() : curColor;
+                int target;
+                if (isInstagramBlue(orig)) {
+                    target = SafsataThemes.ensureReadable(theme.accent, bgBehind, 3.0);
+                } else {
+                    int lum = luminance(orig);
+                    boolean primary = lum >= 200 || lum <= 60;
+                    target = SafsataThemes.ensureReadable(primary ? theme.text : theme.sub, bgBehind, 3.1);
+                }
+                if (curColor != target) {
+                    iv.setImageTintList(ColorStateList.valueOf(target));
+                }
+                lastImgTintColor.put(iv, target);
                 themedCount++;
             } catch (Throwable ignored) { }
         }
@@ -596,8 +863,17 @@ public final class InstagramThemeEngine {
                 if (!origHint.containsKey(et)) {
                     origHint.put(et, et.getCurrentHintTextColor());
                 }
+                if (!origHighlight.containsKey(et)) {
+                    origHighlight.put(et, et.getHighlightColor());
+                }
                 int readableSub = SafsataThemes.ensureReadable(theme.sub, bgBehind, 3.0);
-                et.setHintTextColor(readableSub);
+                if (et.getCurrentHintTextColor() != readableSub) {
+                    et.setHintTextColor(readableSub);
+                }
+                int hl = SafsataThemes.withAlpha(theme.accent, 0x44);
+                if (et.getHighlightColor() != hl) {
+                    et.setHighlightColor(hl);
+                }
                 recolorText(et, theme, bgBehind);
             } catch (Throwable ignored) { }
         }
@@ -605,7 +881,8 @@ public final class InstagramThemeEngine {
         private void recolorText(TextView tv, SafsataThemes.ThemeSpec theme, int bgBehind) {
             try {
                 int current = tv.getCurrentTextColor();
-                if (!origText.containsKey(tv)) {
+                Integer last = lastText.get(tv);
+                if (!origText.containsKey(tv) || (last != null && last != current)) {
                     if (!isThemeableTextColor(current)) return;
                     origText.put(tv, current);
                 }
@@ -614,15 +891,39 @@ public final class InstagramThemeEngine {
                 int target;
                 if (isInstagramBlue(orig)) {
                     target = SafsataThemes.ensureReadable(theme.accent, bgBehind, 3.2);
-                } else if (isLowSat(orig, 24)) {
+                } else if (isLowSat(orig, 34)) {
                     int lum = luminance(orig);
-                    boolean primary = lum >= 210 || lum <= 55;
+                    boolean primary = lum >= 200 || lum <= 65;
                     target = SafsataThemes.ensureReadable(primary ? theme.text : theme.sub, bgBehind, primary ? 4.5 : 3.1);
                 } else {
                     return;
                 }
                 if (current != target) {
                     tv.setTextColor(target);
+                }
+                lastText.put(tv, target);
+
+                // Keep link text color aligned with the theme accent (only mutate when changed)
+                int linkCol = SafsataThemes.ensureReadable(theme.accent, bgBehind, 3.1);
+                if (!origLink.containsKey(tv)) {
+                    origLink.put(tv, tv.getLinkTextColors());
+                }
+                ColorStateList curLink = tv.getLinkTextColors();
+                if (curLink == null || curLink.getDefaultColor() != linkCol) {
+                    tv.setLinkTextColor(linkCol);
+                }
+
+                // Tint neutral compound drawables (icons inside buttons, menu items, search pills)
+                if (Build.VERSION.SDK_INT >= 23) {
+                    ColorStateList cdt = tv.getCompoundDrawableTintList();
+                    if (cdt != null && isThemeableIconColor(cdt.getDefaultColor())) {
+                        if (!origCompoundDrawTint.containsKey(tv)) {
+                            origCompoundDrawTint.put(tv, cdt);
+                        }
+                        if (cdt.getDefaultColor() != target) {
+                            tv.setCompoundDrawableTintList(ColorStateList.valueOf(target));
+                        }
+                    }
                 }
                 themedCount++;
             } catch (Throwable ignored) { }
@@ -638,12 +939,43 @@ public final class InstagramThemeEngine {
             }
         }
 
+        private static boolean isProtectedImageName(String name) {
+            if (name.isEmpty()) return false;
+            return name.contains("avatar")
+                    || name.contains("profile_pic")
+                    || name.contains("photo")
+                    || name.contains("media")
+                    || name.contains("thumbnail")
+                    || name.contains("cover")
+                    || name.contains("ring")
+                    || name.contains("sticker")
+                    || name.contains("emoji")
+                    || name.contains("badge")
+                    || name.contains("dot")
+                    || name.contains("led")
+                    || name.contains("verified")
+                    || name.contains("video")
+                    || name.contains("reel")
+                    || name.contains("clip")
+                    || name.contains("carousel")
+                    || name.contains("story_avatar")
+                    || name.contains("story_ring")
+                    || name.contains("feed_image");
+        }
+
         private static boolean shouldSkipSubtree(String name) {
             if (name.isEmpty()) return false;
             return name.contains("video_container")
+                    || name.contains("video_view")
                     || name.contains("media_container")
+                    || name.contains("media_group")
                     || name.contains("photo_media")
+                    || name.contains("feed_image")
+                    || name.contains("carousel_media")
                     || name.contains("reel_viewer_media")
+                    || name.contains("reel_player")
+                    || name.contains("clips_viewer")
+                    || name.contains("story_viewer")
                     || name.contains("camera_")
                     || name.contains("story_ring")
                     || name.contains("gradient_spinner")
@@ -667,7 +999,10 @@ public final class InstagramThemeEngine {
                     || name.equals("main_tab_bar")
                     || name.contains("navigation_bar")
                     || name.contains("composer")
-                    || name.contains("thread_header");
+                    || name.contains("thread_header")
+                    || name.contains("search_bar")
+                    || name.contains("reply_bar")
+                    || name.contains("input_bar");
         }
 
         private static boolean isSheetOrMenuName(String name) {
@@ -677,15 +1012,22 @@ public final class InstagramThemeEngine {
                     || name.contains("context_menu")
                     || name.contains("dialog")
                     || name.contains("popup")
-                    || name.contains("comment_list");
+                    || name.contains("comment_list")
+                    || name.contains("modal_")
+                    || name.contains("sheet_")
+                    || name.contains("menu_")
+                    || name.contains("popover")
+                    || name.contains("snackbar")
+                    || name.contains("tray");
         }
 
         private static boolean isThemeableNeutralBg(int color, boolean solidChrome) {
             int a = Color.alpha(color);
-            if (a < (solidChrome ? 180 : 210)) return false;
-            if (!isLowSat(color, 26)) return false;
+            if (a < (solidChrome ? 175 : 205)) return false;
+            if (!isLowSat(color, 34)) return false;
             int lum = luminance(color);
-            return lum <= 105 || lum >= 205;
+            // Close the mid-gray gap so neutral gray dividers, pills & elevated cards stay unified.
+            return lum <= 135 || lum >= 185;
         }
 
         /** Always returns crisp opaque colors so Instagram surfaces never look foggy or muddy. */
@@ -695,25 +1037,32 @@ public final class InstagramThemeEngine {
             if (isSheet) {
                 return SafsataThemes.ensureOpaque(lum >= 242 || lum <= 18 ? theme.card : theme.surface);
             }
-            if (lum >= 205) {
+            if (lum >= 185) {
                 if (lum >= 244) return SafsataThemes.ensureOpaque(theme.bg);
-                if (lum >= 224) return SafsataThemes.ensureOpaque(theme.card);
+                if (lum >= 220) return SafsataThemes.ensureOpaque(theme.card);
                 return SafsataThemes.ensureOpaque(theme.surface);
             }
-            if (lum <= 22) return SafsataThemes.ensureOpaque(theme.bg);
-            if (lum <= 60) return SafsataThemes.ensureOpaque(theme.card);
+            if (lum <= 20) return SafsataThemes.ensureOpaque(theme.bg);
+            if (lum <= 64) return SafsataThemes.ensureOpaque(theme.card);
             return SafsataThemes.ensureOpaque(theme.surface);
         }
 
         private static boolean isThemeableTextColor(int color) {
-            if (Color.alpha(color) < 170) return false;
+            if (Color.alpha(color) < 165) return false;
             if (isInstagramBlue(color)) return true;
-            return isLowSat(color, 24);
+            return isLowSat(color, 34);
+        }
+
+        private static boolean isThemeableIconColor(int color) {
+            if (Color.alpha(color) < 150) return false;
+            if (isInstagramBlue(color)) return true;
+            return isLowSat(color, 34);
         }
 
         private static boolean isInstagramBlue(int color) {
             int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
-            return b >= 205 && g >= 105 && g <= 195 && r <= 100;
+            // Covers IG/Meta primary blues: #0095F6, #0064E0, #3897F0, #4599FF, #1877F2
+            return b >= 195 && g >= 85 && g <= 205 && r <= 110;
         }
 
         private static boolean isLowSat(int color, int maxDiff) {
