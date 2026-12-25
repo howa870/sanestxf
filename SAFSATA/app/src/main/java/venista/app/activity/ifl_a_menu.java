@@ -48,6 +48,7 @@ public class ifl_a_menu extends AppCompatActivity {
     private MenuView.Row emojiRow;
     private MenuView.Row folderRow;
     private MenuView.Row scaleRow;
+    private MenuView.Row modeRow;
     private MenuView menu;
     private boolean builtDark;
 
@@ -65,6 +66,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        updateIflUi(this);
         super.onCreate(savedInstanceState);
         // On Android 13+ with predictive back, onBackPressed() is never called, which used to pop
         // straight out of settings. androidx's own dispatcher is stripped from the host app by R8,
@@ -76,7 +78,6 @@ public class ifl_a_menu extends AppCompatActivity {
                         () -> { if (!handleBack()) finish(); });
             } catch (Throwable ignored) { }
         }
-        updateIflUi(this);
         updateIflLocale(this, true);
 
         PreferenceManager preferenceManager = new PreferenceManager(this);
@@ -223,7 +224,10 @@ public class ifl_a_menu extends AppCompatActivity {
         MenuView.Section s = menu.section(R.string.ifl_section_look, Icons.of(this, R.string.ifl_section_look));
         menu.setSectionMeta(s,
                 isArabic() ? "التحميل والمظهر" : "MEDIA & LOOK",
-                isArabic() ? "الخطوط، الإيموجي وخلفيات الدردشة" : "Fonts, emoji & chat wallpapers");
+                isArabic() ? "الوضع النهاري/الليلي، الخطوط، الإيموجي وخلفيات الدردشة" : "Light/Dark mode, fonts, emoji & chat wallpapers");
+        modeRow = s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, 0, this::chooseUiMode);
+        modeRow.setTitle(isArabic() ? "مظهر SAFSATA" : "SAFSATA Appearance");
+        refreshModeRow();
         MenuView.Row chatBgRow = s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, 0,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_chat_bg.class)
                         .putExtra("chat", venista.app.ui.ChatLayer.currentChat())));
@@ -303,10 +307,16 @@ public class ifl_a_menu extends AppCompatActivity {
         MenuView.Section s = menu.section(R.string.ifl_section_tools, Icons.of(this, R.string.ifl_section_tools));
         menu.setSectionMeta(s,
                 isArabic() ? "المحتوى والنظام" : "CONTENT & SYSTEM",
-                isArabic() ? "الترجمة، اللغة، الأعطال وحول" : "Translation, language, crashes & about");
+                isArabic() ? "الاختصارات، الترجمة، اللغة، الأعطال وحول" : "Shortcuts, translation, language, crashes & about");
+        MenuView.Row shortcutsRow = s.action(Icons.text(), R.string.ifl_translate_to, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_text_shortcuts.class)));
+        shortcutsRow.setTitle(isArabic() ? "اختصارات النصوص الذكية" : "Smart Text Shortcuts");
+        shortcutsRow.setDescription(isArabic()
+                ? "استبدال تلقائي عند الضغط على المسافة مع تحكم مستقل لكل قسم"
+                : "Auto-expand on space with independent per-section controls");
         MenuView.Row[] lang = new MenuView.Row[1];
         lang[0] = s.action(Icons.text(), R.string.ifl_translate_to, 0, () ->
-                new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
                         .setSingleChoiceItems(Translator.NAMES, Translator.selected(this), (d, which) -> {
                             Translator.select(this, which);
                             lang[0].setDescription(Translator.NAMES[which]);
@@ -368,6 +378,38 @@ public class ifl_a_menu extends AppCompatActivity {
         }
     }
 
+    private void refreshModeRow() {
+        if (modeRow != null) {
+            modeRow.setDescription(venista.app.ui.SafsataStyle.modeLabel(this));
+        }
+    }
+
+    private void chooseUiMode() {
+        boolean ar = isArabic();
+        final String[] keys = {
+                venista.app.ui.SafsataStyle.MODE_AUTO,
+                venista.app.ui.SafsataStyle.MODE_LIGHT,
+                venista.app.ui.SafsataStyle.MODE_DARK
+        };
+        final String[] labels = {
+                ar ? "تلقائي (يتبع Instagram)" : "Auto (Follow Instagram)",
+                ar ? "نهاري" : "Light",
+                ar ? "ليلي" : "Dark"
+        };
+        String cur = venista.app.ui.SafsataStyle.getMode(this);
+        int checked = 0;
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(cur)) checked = i;
+        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
+                .setTitle(ar ? "مظهر SAFSATA" : "SAFSATA Appearance")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    venista.app.ui.SafsataStyle.setMode(this, keys[which]);
+                    d.dismiss();
+                    recreate();
+                })
+                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                .show();
+    }
+
     private void chooseSaveFolder() {
         boolean ar = isArabic();
         final String[] presets = {"SAFSATA", "SAFSATA/Posts", "SAFSATA/Reels", "Instagram Downloads"};
@@ -377,7 +419,7 @@ public class ifl_a_menu extends AppCompatActivity {
         String cur = venista.app.media.UrlDownloader.saveFolder(this);
         int checked = -1;
         for (int i = 0; i < presets.length; i++) if (presets[i].equals(cur)) checked = i;
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
                 .setTitle(ar ? "اختر مجلد الحفظ" : "Choose Save Folder")
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     d.dismiss();
@@ -389,7 +431,7 @@ public class ifl_a_menu extends AppCompatActivity {
                         final android.widget.EditText input = new android.widget.EditText(this);
                         input.setSingleLine(true);
                         input.setText(cur);
-                        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
                                 .setTitle(ar ? "اسم المجلد المخصص" : "Custom Folder Name")
                                 .setView(input)
                                 .setPositiveButton(ar ? "حفظ" : "Save", (d2, w2) -> {
@@ -420,7 +462,7 @@ public class ifl_a_menu extends AppCompatActivity {
             float diff = Math.abs(cur - vals[i]);
             if (diff < best) { best = diff; checked = i; }
         }
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
                 .setTitle(ar ? "حجم الخط النسبي" : "Relative Font Size")
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     FontManager.setScale(this, vals[which]);
@@ -529,6 +571,7 @@ public class ifl_a_menu extends AppCompatActivity {
             if (prefData) preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
             recreate();
         } else if (menu != null) {
+            refreshModeRow();
             refreshFolderRow();
             refreshScaleRow();
             menu.syncState();
@@ -547,7 +590,7 @@ public class ifl_a_menu extends AppCompatActivity {
         boolean[] on = new boolean[ids.length];
         java.util.Set<String> hidden = venista.app.ui.FeedHider.hiddenTabs(this);
         for (int i = 0; i < ids.length; i++) { items[i] = Txt.s(names[i]); on[i] = hidden.contains(ids[i]); }
-        new android.app.AlertDialog.Builder(this)
+        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
                 .setTitle(Txt.s(R.string.ifl_ui_tabs))
                 .setMultiChoiceItems(items, on, (d, w, checked) -> on[w] = checked)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {

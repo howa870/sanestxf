@@ -13,6 +13,7 @@
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_reel_story" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_media_saver" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_story_fonts" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_text_shortcuts" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_hidden_chats" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_archive" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_metaconfig" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>

@@ -331,6 +331,10 @@ public final class InstagramChromeLayout {
         boolean hasSampled = sampledBg != Color.TRANSPARENT;
 
         boolean light;
+        if (hasSampled) {
+            // Always feed Instagram's real rendered surface luminance back to SafsataStyle (read-only).
+            SafsataStyle.reportInstagramSurface(c, sampledBg);
+        }
         if (SafsataStyle.MODE_LIGHT.equals(mode)) {
             light = true;
         } else if (SafsataStyle.MODE_DARK.equals(mode)) {
@@ -339,7 +343,9 @@ public final class InstagramChromeLayout {
             light = relLuminance(sampledBg) >= 0.45;
         } else {
             int nightFlags = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            light = nightFlags == Configuration.UI_MODE_NIGHT_NO;
+            if (nightFlags == Configuration.UI_MODE_NIGHT_NO) light = true;
+            else if (nightFlags == Configuration.UI_MODE_NIGHT_YES) light = false;
+            else light = !SafsataStyle.isSystemDark(c);
         }
 
         SafsataStyle.Palette sp = SafsataStyle.palette(!light);

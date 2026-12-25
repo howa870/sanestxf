@@ -98,7 +98,7 @@ public final class TextActions {
 
     /** Lets the user switch the target language, then re-translates the original text. */
     private static void pickLanguage(Activity activity, String source) {
-        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(activity, SafsataStyle.dialogTheme(activity))
                 .setTitle(Txt.s(R.string.ifl_text_translate, ""))
                 .setItems(Translator.NAMES, (dd, which) -> {
                     Translator.select(activity, which);

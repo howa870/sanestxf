@@ -37,7 +37,7 @@ public class ifl_a_dm_thread extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(savedInstanceState);
         dark = SafsataStyle.isDark(this);
         p = SafsataStyle.palette(dark);

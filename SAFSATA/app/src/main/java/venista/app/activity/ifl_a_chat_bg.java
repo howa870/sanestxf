@@ -85,7 +85,7 @@ public class ifl_a_chat_bg extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
-        setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(state);
         chat = getIntent().getStringExtra("chat");
         if (chat == null || chat.trim().isEmpty()) chat = ChatLayer.GLOBAL_CHAT_KEY;

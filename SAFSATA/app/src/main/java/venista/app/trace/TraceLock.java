@@ -50,7 +50,7 @@ public final class TraceLock {
         FrameLayout box = new FrameLayout(a);
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(in);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle("🔒")
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {

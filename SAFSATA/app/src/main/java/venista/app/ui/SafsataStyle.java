@@ -1,16 +1,21 @@
 package venista.app.ui;
 
 import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -33,12 +38,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>Strictly scoped to SAFSATA's own activities, dialogs, sheets, menus, and badges.
  * Never mutates Instagram's native Views, Compose theme, or UiModeManager.</p>
  *
- * <p>Two calm themes ONLY (Light and Dark), synced automatically with Instagram's/system
- * night mode when set to {@link #MODE_AUTO}.</p>
+ * <p>Two calm themes ONLY (Light and Dark), synced automatically with Instagram's actual
+ * rendered Light/Dark appearance (and system night mode as fallback) when set to
+ * {@link #MODE_AUTO}.</p>
  */
 public final class SafsataStyle {
     public static final String PREFS = "ifl_look";
     public static final String KEY_UI_MODE = "safsata_ui_mode";
+    private static final String KEY_LAST_IG_DARK = "safsata_last_ig_dark";
 
     public static final String MODE_AUTO = "auto";
     public static final String MODE_LIGHT = "light";
@@ -85,6 +92,8 @@ public final class SafsataStyle {
     public static final int GAP_CARD = 12;
 
     private static final AtomicInteger GENERATION = new AtomicInteger(1);
+    private static volatile Boolean detectedIgDark;
+    private static volatile boolean observerInstalled;
 
     private SafsataStyle() {}
 
@@ -138,11 +147,162 @@ public final class SafsataStyle {
         return GENERATION.get();
     }
 
+    /** Installs a lightweight read-only observer tracking Instagram's real Light/Dark state. */
+    public static void start(Application app) {
+        if (observerInstalled || app == null) return;
+        observerInstalled = true;
+        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.getClass().getName().startsWith("venista.")) return;
+                observeInstagramActivity(a);
+                // Re-sample shortly after resume once Instagram finishes painting its theme surface.
+                try {
+                    View decor = a.getWindow() == null ? null : a.getWindow().getDecorView();
+                    if (decor != null) {
+                        decor.postDelayed(() -> {
+                            try {
+                                if (!a.isFinishing()) observeInstagramActivity(a);
+                            } catch (Throwable ignored) { }
+                        }, 180L);
+                    }
+                } catch (Throwable ignored) { }
+            }
+            @Override public void onActivityCreated(Activity a, Bundle b) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        });
+    }
+
+    /** Read-only sampling of an Instagram Activity's real Light/Dark surface color. */
+    public static void observeInstagramActivity(Activity a) {
+        if (a == null || a.getClass().getName().startsWith("venista.")) return;
+        try {
+            Window w = a.getWindow();
+            if (w == null) return;
+            View decor = w.getDecorView();
+            if (decor == null) return;
+
+            int sampled = sampleOpaqueBackground(decor.findViewById(android.R.id.content), a);
+            if (sampled == Color.TRANSPARENT) {
+                String[] bars = {"action_bar", "action_bar_container", "toolbar", "header_container"};
+                for (String name : bars) {
+                    int id = a.getResources().getIdentifier(name, "id", a.getPackageName());
+                    if (id == 0) continue;
+                    View bar = decor.findViewById(id);
+                    if (bar != null && bar.isShown()) {
+                        sampled = sampleOpaqueBackground(bar, a);
+                        if (sampled != Color.TRANSPARENT) break;
+                    }
+                }
+            }
+            if (sampled == Color.TRANSPARENT) {
+                sampled = sampleOpaqueBackground(decor, a);
+            }
+            if (sampled != Color.TRANSPARENT) {
+                reportInstagramSurface(a, sampled);
+                return;
+            }
+            int flags = a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            if (flags == Configuration.UI_MODE_NIGHT_YES) {
+                reportInstagramDark(a, true);
+            } else if (flags == Configuration.UI_MODE_NIGHT_NO) {
+                reportInstagramDark(a, false);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    /** Updates cached Instagram Light/Dark state from a sampled opaque Instagram background color. */
+    public static void reportInstagramSurface(Context c, int opaqueBgColor) {
+        if (opaqueBgColor == Color.TRANSPARENT) return;
+        reportInstagramDark(c, isDarkColor(opaqueBgColor));
+    }
+
+    /** Records Instagram's observed Light/Dark state without altering Instagram's own UI. */
+    public static void reportInstagramDark(Context c, boolean igDark) {
+        Boolean prev = detectedIgDark;
+        detectedIgDark = igDark;
+        if (prev != null && prev == igDark) return;
+        if (c != null) {
+            try {
+                c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_LAST_IG_DARK, igDark)
+                        .apply();
+            } catch (Throwable ignored) { }
+        }
+        GENERATION.incrementAndGet();
+        InstagramChromeLayout.requestRefresh();
+    }
+
+    public static boolean isDarkColor(int color) {
+        return relLuminance(color) < 0.45;
+    }
+
+    private static double relLuminance(int color) {
+        double r = linearize(Color.red(color) / 255.0);
+        double g = linearize(Color.green(color) / 255.0);
+        double b = linearize(Color.blue(color) / 255.0);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    private static double linearize(double c) {
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    private static int sampleOpaqueBackground(View v, Context c) {
+        if (v != null) {
+            int col = extractSolidColor(v.getBackground());
+            if (col != Color.TRANSPARENT && Color.alpha(col) >= 220) {
+                return Color.rgb(Color.red(col), Color.green(col), Color.blue(col));
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                int limit = Math.min(g.getChildCount(), 4);
+                for (int i = 0; i < limit; i++) {
+                    View ch = g.getChildAt(i);
+                    if (ch == null || !ch.isShown()) continue;
+                    int cc = extractSolidColor(ch.getBackground());
+                    if (cc != Color.TRANSPARENT && Color.alpha(cc) >= 220) {
+                        return Color.rgb(Color.red(cc), Color.green(cc), Color.blue(cc));
+                    }
+                }
+            }
+        }
+        try {
+            if (c != null && c.getTheme() != null) {
+                TypedValue tv = new TypedValue();
+                if (c.getTheme().resolveAttribute(android.R.attr.colorBackground, tv, true)) {
+                    if (tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                        return Color.rgb(Color.red(tv.data), Color.green(tv.data), Color.blue(tv.data));
+                    }
+                }
+            }
+        } catch (Throwable ignored) { }
+        return Color.TRANSPARENT;
+    }
+
+    private static int extractSolidColor(Drawable d) {
+        if (d == null) return Color.TRANSPARENT;
+        if (d instanceof ColorDrawable) return ((ColorDrawable) d).getColor();
+        if (d instanceof LayerDrawable) {
+            LayerDrawable ld = (LayerDrawable) d;
+            if (ld.getNumberOfLayers() > 0) return extractSolidColor(ld.getDrawable(0));
+        }
+        if (d instanceof GradientDrawable && Build.VERSION.SDK_INT >= 24) {
+            ColorStateList csl = ((GradientDrawable) d).getColor();
+            if (csl != null) return csl.getDefaultColor();
+        }
+        return Color.TRANSPARENT;
+    }
+
     /** Returns the saved SAFSATA-only mode: {@code "auto"}, {@code "light"}, or {@code "dark"}. */
     public static String getMode(Context c) {
         if (c == null) return MODE_AUTO;
         try {
-            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            SharedPreferences sp = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String m = sp.getString(KEY_UI_MODE, MODE_AUTO);
             if (MODE_LIGHT.equals(m) || MODE_DARK.equals(m) || MODE_AUTO.equals(m)) return m;
         } catch (Throwable ignored) { }
@@ -154,7 +314,7 @@ public final class SafsataStyle {
         String clean = (MODE_LIGHT.equals(mode) || MODE_DARK.equals(mode)) ? mode : MODE_AUTO;
         if (c != null) {
             try {
-                c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit()
                         .putString(KEY_UI_MODE, clean)
                         .putString(SafsataThemes.KEY_THEME_ID, clean)
@@ -165,15 +325,19 @@ public final class SafsataStyle {
         InstagramChromeLayout.requestRefresh();
     }
 
-    /** Reads Instagram/system configuration night state (read-only). */
+    /** Reads Instagram/system configuration night state (read-only; never forces dark when undefined). */
     public static boolean isSystemDark(Context c) {
-        if (c == null) return true;
         try {
-            int flags = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            return flags != Configuration.UI_MODE_NIGHT_NO;
-        } catch (Throwable ignored) {
-            return true;
-        }
+            if (c != null) {
+                int flags = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+                if (flags == Configuration.UI_MODE_NIGHT_YES) return true;
+                if (flags == Configuration.UI_MODE_NIGHT_NO) return false;
+            }
+            int sysFlags = Resources.getSystem().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            if (sysFlags == Configuration.UI_MODE_NIGHT_YES) return true;
+            if (sysFlags == Configuration.UI_MODE_NIGHT_NO) return false;
+        } catch (Throwable ignored) { }
+        return false;
     }
 
     /** Resolves whether SAFSATA UIs should currently render in Dark mode. */
@@ -181,16 +345,45 @@ public final class SafsataStyle {
         String mode = getMode(c);
         if (MODE_LIGHT.equals(mode)) return false;
         if (MODE_DARK.equals(mode)) return true;
+
+        // Auto mode: prioritize live observed Instagram surface luminance over system config.
+        Boolean live = detectedIgDark;
+        if (live != null) return live;
+        if (c != null) {
+            try {
+                SharedPreferences sp = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                if (sp.contains(KEY_LAST_IG_DARK)) {
+                    return sp.getBoolean(KEY_LAST_IG_DARK, false);
+                }
+            } catch (Throwable ignored) { }
+        }
         return isSystemDark(c);
+    }
+
+    /** Platform AlertDialog theme strictly aligned with SAFSATA's resolved Light/Dark mode. */
+    public static int dialogTheme(Context c) {
+        return isDark(c)
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    }
+
+    /** Platform NoActionBar Activity theme strictly aligned with SAFSATA's resolved Light/Dark mode. */
+    public static int activityTheme(Context c) {
+        return isDark(c)
+                ? android.R.style.Theme_DeviceDefault_NoActionBar
+                : android.R.style.Theme_DeviceDefault_Light_NoActionBar;
     }
 
     /** Human-readable localized label for the active SAFSATA UI mode. */
     public static String modeLabel(Context c) {
         boolean ar = isArabic();
         String m = getMode(c);
+        boolean darkNow = isDark(c);
         if (MODE_LIGHT.equals(m)) return ar ? "نهاري" : "Light";
         if (MODE_DARK.equals(m)) return ar ? "ليلي" : "Dark";
-        return ar ? "تلقائي" : "Auto";
+        return ar
+                ? ("تلقائي · " + (darkNow ? "ليلي الآن" : "نهاري الآن"))
+                : ("Auto · " + (darkNow ? "Dark now" : "Light now"));
     }
 
     /** Applies status and navigation bar colors strictly to a SAFSATA Activity window. */

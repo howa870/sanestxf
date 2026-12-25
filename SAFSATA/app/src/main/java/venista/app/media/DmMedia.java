@@ -134,7 +134,7 @@ public final class DmMedia {
                     : Txt.s(item.kind == UrlCatalog.Kind.VIDEO ? R.string.ifl_media_video : R.string.ifl_media_image);
             names[i] = kind + "  •  " + format.format(new Date(ms));
         }
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_grab_chat))
                 .setItems(names, (d, which) -> save(a, items.get(which)))
                 .show();
@@ -146,7 +146,7 @@ public final class DmMedia {
             return;
         }
         String[] options = {Txt.s(R.string.ifl_png_original), Txt.s(R.string.ifl_png_rounded)};
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setItems(options, (d, which) -> {
                     if (which == 0) store(a, i);
                     else savePng(a, i.url);

@@ -613,7 +613,7 @@ public final class ChatLayer {
         }
         final String chosen = name.isEmpty() ? GLOBAL_CHAT_KEY : name;
         String[] items = {Txt.s(R.string.ifl_chatbg_pick), Txt.s(R.string.ifl_chatbg_remove)};
-        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(activity, SafsataStyle.dialogTheme(activity))
                 .setTitle(GLOBAL_CHAT_KEY.equals(chosen) ? Txt.s(R.string.ifl_chatbg_title) : chosen)
                 .setItems(items, (d, which) -> {
                     if (which == 1) {

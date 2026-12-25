@@ -170,7 +170,7 @@ public final class StoryTools extends Overlay {
     private void menu(Screen screen, View media) {
         Activity a = screen.activity;
         String[] items = {Txt.s(R.string.ifl_story_save), Txt.s(R.string.ifl_story_link)};
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setItems(items, (d, which) -> {
                     if (which == 1) copyLink(a);
                     else if (MediaGrab.playsVideo(media)) MediaGrab.chooseVideo(a, "STORY");
@@ -206,7 +206,7 @@ public final class StoryTools extends Overlay {
             return;
         }
         String url = e.url;
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_story_link))
                 .setMessage(Txt.s(url))
                 .setPositiveButton(Txt.s(R.string.ifl_text_copy), (d, w) -> TextActions.copy(a, url))

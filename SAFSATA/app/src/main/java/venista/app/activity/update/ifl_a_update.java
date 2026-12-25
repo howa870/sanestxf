@@ -15,6 +15,7 @@ import android.widget.TextView;
 import venista.app.R;
 import venista.app.sec.UpdateGate;
 import venista.app.ui.GradientHeaderDrawable;
+import venista.app.ui.SafsataStyle;
 
 /**
  * The forced-update wall. It cannot be dismissed — back does nothing, and if it is ever left while
@@ -24,16 +25,20 @@ import venista.app.ui.GradientHeaderDrawable;
 public class ifl_a_update extends Activity {
 
     @Override protected void onCreate(Bundle b) {
-        setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
 
         // if somehow launched when not blocked, step aside
         if (!UpdateGate.isBlocked()) { finish(); return; }
 
+        boolean dark = SafsataStyle.isDark(this);
+        SafsataStyle.Palette p = SafsataStyle.palette(dark);
+        SafsataStyle.applySystemBars(this, p.page, dark);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(0xFF000000);
+        root.setBackgroundColor(p.page);
         root.setPadding(dp(26), dp(26), dp(26), dp(26));
 
         LinearLayout card = new LinearLayout(this);
@@ -62,7 +67,7 @@ public class ifl_a_update extends Activity {
         TextView btn = text(getS("ifl_update_btn", "التحديث عبر تلجرام"), 16, Color.WHITE, true, Gravity.CENTER);
         btn.setPadding(dp(24), dp(14), dp(24), dp(14));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xFF0A84FF); // iOS accent blue
+        bg.setColor(p.accent);
         bg.setCornerRadius(dp(26));
         btn.setBackground(bg);
         btn.setOnClickListener(v -> openTelegram());

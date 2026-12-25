@@ -297,7 +297,7 @@ public final class MediaGrab {
         box.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(a);
         scroll.addView(box);
-        AlertDialog dialog = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog dialog = new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_pick_video))
                 .setView(scroll)
                 .setNegativeButton(Txt.s(android.R.string.cancel), null)

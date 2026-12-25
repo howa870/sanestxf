@@ -45,7 +45,7 @@ public class ifl_a_about extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
-        setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
         buildUi();
     }

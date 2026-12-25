@@ -100,7 +100,7 @@ final class RecorderButton {
         Screens.snapshot(a, true); // the screen as it was when the dot was tapped
         String[] items = {Txt.s(R.string.ifl_rec_problem), Txt.s(R.string.ifl_rec_share),
                 Txt.s(R.string.ifl_rec_clear), Txt.s(R.string.ifl_rec_stop)};
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_rec_title))
                 .setItems(items, (dialog, which) -> {
                     if (which == 0) problem(a);
@@ -116,7 +116,7 @@ final class RecorderButton {
 
     private static void problem(Activity a) {
         EditText input = new EditText(a);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_rec_problem))
                 .setView(input)
                 .setPositiveButton(Txt.s(android.R.string.ok), (d, w) -> Trace.note(input.getText().toString()))

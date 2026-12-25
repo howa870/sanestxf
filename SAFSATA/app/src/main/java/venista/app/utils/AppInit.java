@@ -34,12 +34,14 @@ public class AppInit {
         venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
         // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
+        start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));
         start("LocalBadge", () -> venista.app.features.LocalBadge.warm(application));
         start("FontManager", () -> venista.app.font.FontManager.install(application));
         start("DmHistory", () -> venista.app.dm.DmHistory.start(application));
         // PostButtons overlay removed per user request — download & link actions live inside post/reel options menus (SheetExtras).
         venista.app.ui.Txt.attach(application);
         start("MenuExtras", () -> venista.app.ui.MenuExtras.start(application));
+        start("CommentTools", () -> venista.app.media.CommentTools.start(application));
         start("WelcomeDialog", () -> venista.app.ui.WelcomeDialog.start(application));
         start("ChatLayer", () -> venista.app.ui.ChatLayer.start(application));
         start("HomeButton", () -> venista.app.ui.HomeButton.start(application));
@@ -63,6 +65,7 @@ public class AppInit {
         start("HiddenChats", () -> venista.app.ui.HiddenChatsUi.start(application));
         start("VisitLog", () -> venista.app.archive.VisitLog.start(application));
         start("Usage", () -> venista.app.features.Usage.start(application));
+        start("TextShortcuts", () -> venista.app.features.TextShortcutsEngine.start(application));
         start("FullReport", () -> venista.app.trace.Trace.snapshotOnOpen(application));
         Log.v("IFL", "AppEnv.IFL_LANG is set to " + LocalizationUtils.convertToLangCode(iflLocale));
     }

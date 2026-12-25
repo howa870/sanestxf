@@ -27,7 +27,7 @@ public final class PngExport {
     public static void show(Activity a, String text) {
         String[] items = {Txt.s(R.string.ifl_png_white), Txt.s(R.string.ifl_png_black),
                 Txt.s(R.string.ifl_png_bubble), Txt.s(R.string.ifl_text_copy)};
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(R.string.ifl_png_title))
                 .setItems(items, (d, which) -> {
                     if (which == 3) TextActions.copy(a, text);

@@ -142,10 +142,8 @@ public final class MenuExtras {
                 boolean inReelOrClips = find(roots, "reel_viewer_root") != null
                         || find(roots, "clips_video_container") != null;
                 if (comment != null) {
-                    addRow(menu, options, R.string.ifl_comment_image, v -> saveComment(comment));
-                    String copyLabel = SafsataStyle.isArabic() ? "نسخ التعليق" : "Copy comment";
-                    addRowText(menu, options, copyLabel, v -> copyCommentDirect(activity, commentText(comment)));
-                    addRow(menu, options, R.string.ifl_comment_media, v -> openCommentMedia(activity));
+                    // Comment tools moved to tiny inline per-comment buttons in CommentTools.
+                    // Keep Instagram's native comment context menu completely untouched.
                 } else if (find(roots, "message_actions_container") != null) {
                     int x = (int) Trace.lastDownX(), y = (int) Trace.lastDownY();
                     messageRows(menu, options, x, y);
@@ -162,9 +160,8 @@ public final class MenuExtras {
             }
         }
 
-        // where there is no menu to join, a button right under the thing itself
+        // where there is no menu to join, a button right under the enlarged profile picture
         if (picture != null) popup(picture, R.string.ifl_profile_save, v -> MediaGrab.savePhoto(activity, picture));
-        else if (comment != null && options == null) popup(comment, R.string.ifl_comment_image, v -> saveComment(comment));
         else dismiss();
     }
 

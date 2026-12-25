@@ -57,7 +57,7 @@ public class ifl_a_metaconfig extends Activity {
     private File backup() { return new File(dir(), "mc_overrides.ifl_backup.json"); }
 
     @Override protected void onCreate(Bundle b) {
-        setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
         dark = SafsataStyle.isDark(this);
         p = SafsataStyle.palette(dark);

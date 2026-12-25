@@ -46,7 +46,7 @@ public class ifl_a_archive extends Activity {
     private SafsataStyle.Palette p;
 
     @Override protected void onCreate(Bundle b) {
-        setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
 
         dark = SafsataStyle.isDark(this);

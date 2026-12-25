@@ -66,10 +66,11 @@ public final class ChatLock {
             TextView t = new TextView(a);
             t.setTag("ifl_lock_cover");
             t.setText("🔒\n" + Txt.s(R.string.ifl_lock_cover));
-            t.setTextColor(0xFFFFFFFF);
+            SafsataStyle.Palette p = SafsataStyle.palette(SafsataStyle.isDark(a));
+            t.setTextColor(p.ink);
             t.setTextSize(18);
             t.setGravity(Gravity.CENTER);
-            t.setBackgroundColor(0xFF000000);
+            t.setBackgroundColor(p.page);
             t.setClickable(true);
             t.setElevation(100);
             t.setOnClickListener(v -> ask(a, layer, chat));

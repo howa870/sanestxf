@@ -175,7 +175,7 @@ public final class VoiceJob {
         box.addView(play);
 
         dialogOwner = a;
-        dialog = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog = new AlertDialog.Builder(a, venista.app.ui.SafsataStyle.dialogTheme(a))
                 .setTitle(Txt.s(chat.isEmpty() ? Txt.s(R.string.ifl_voice_tile_title) : chat))
                 .setView(box)
                 .setPositiveButton(Txt.s(R.string.ifl_voice_send), (d, w) -> {
