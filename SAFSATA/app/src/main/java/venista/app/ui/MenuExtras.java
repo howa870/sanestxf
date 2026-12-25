@@ -139,20 +139,25 @@ public final class MenuExtras {
         if (options != null && options.getParent() instanceof LinearLayout) {
             LinearLayout menu = (LinearLayout) options.getParent();
             if (menu.findViewWithTag(ROW) == null) {
+                boolean inReelOrClips = find(roots, "reel_viewer_root") != null
+                        || find(roots, "clips_video_container") != null;
                 if (comment != null) {
                     addRow(menu, options, R.string.ifl_comment_image, v -> saveComment(comment));
-                    addRow(menu, options, R.string.ifl_comment_copy, v -> TextActions.show(activity, commentText(comment)));
+                    String copyLabel = SafsataStyle.isArabic() ? "نسخ التعليق" : "Copy comment";
+                    addRowText(menu, options, copyLabel, v -> copyCommentDirect(activity, commentText(comment)));
                     addRow(menu, options, R.string.ifl_comment_media, v -> openCommentMedia(activity));
                 } else if (find(roots, "message_actions_container") != null) {
                     int x = (int) Trace.lastDownX(), y = (int) Trace.lastDownY();
                     messageRows(menu, options, x, y);
-                } else if (HiddenChatsUi.inChatList(activity)) {
-                    // a chat in the chat list or inbox search was long-pressed: offer to hide it
+                } else if (!inReelOrClips && HiddenChatsUi.inChatList(activity)) {
+                    // Strictly scoped to DM chat list / inbox search with a verified chat row name.
                     final Activity a = activity;
                     final String name = HiddenChatsUi.nameAt(a, (int) Trace.lastDownY());
                     Diag.note("hidden.menu", "name found=" + !name.isEmpty());
-                    addRow(menu, options, R.string.ifl_hidden_hide, v -> HiddenChatsUi.hideFromMenu(a, name));
-                    addRow(menu, options, R.string.ifl_chat_info, v -> venista.app.dm.MessageInfo.showChat(a, name));
+                    if (!name.isEmpty()) {
+                        addRow(menu, options, R.string.ifl_hidden_hide, v -> HiddenChatsUi.hideFromMenu(a, name));
+                        addRow(menu, options, R.string.ifl_chat_info, v -> venista.app.dm.MessageInfo.showChat(a, name));
+                    }
                 }
             }
         }
@@ -181,10 +186,14 @@ public final class MenuExtras {
 
     /** First in the menu, styled calmly under SAFSATA ULTRA LUXURY and synced to Light/Dark. */
     private static void addRow(LinearLayout menu, View options, int label, View.OnClickListener click) {
+        addRowText(menu, options, Txt.s(label), click);
+    }
+
+    private static void addRowText(LinearLayout menu, View options, String textLabel, View.OnClickListener click) {
         android.content.Context ctx = menu.getContext();
         boolean dark = SafsataStyle.isDark(ctx);
         SafsataStyle.Palette p = SafsataStyle.palette(dark);
-        TextView row = SafsataStyle.text(ctx, Txt.s(label), 14f, p.text, true);
+        TextView row = SafsataStyle.text(ctx, textLabel, 14f, p.text, true);
         row.setTag(ROW);
         row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         row.setPadding(dp(16), 0, dp(16), 0);
@@ -196,12 +205,30 @@ public final class MenuExtras {
         row.setBackground(SafsataStyle.ripple(ctx, bg, SafsataStyle.R_BTN_SM, dark));
         SafsataStyle.applyPressScale(row);
         row.setOnClickListener(v -> {
-            venista.app.trace.Trace.event("ACT", "SAFSATA menu row: " + Txt.s(label));
+            venista.app.trace.Trace.event("ACT", "SAFSATA menu row: " + textLabel);
             click.onClick(v);
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(options.getWidth(), dp(160)), dp(42));
         lp.setMargins(dp(8), dp(4), dp(8), dp(4));
         menu.addView(row, 0, lp);
+    }
+
+    /** Copies the exact comment text preserving Arabic, emoji, and newlines directly to clipboard. */
+    private static void copyCommentDirect(Activity a, String raw) {
+        if (a == null) return;
+        if (raw == null || raw.trim().isEmpty()) {
+            android.widget.Toast.makeText(a, Txt.s(R.string.ifl_comment_no_text), android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("comment", raw));
+                String ok = SafsataStyle.isArabic() ? "تم نسخ التعليق" : Txt.s(R.string.ifl_comment_copied);
+                android.widget.Toast.makeText(a, ok, android.widget.Toast.LENGTH_SHORT).show();
+            }
+        } catch (Throwable ignored) { }
     }
 
     private static void popup(View anchor, int label, View.OnClickListener click) {

@@ -103,16 +103,19 @@ public final class HomeButton extends Overlay {
         }
 
         int[] barPos = new int[2];
+        int barLeft;
         int barTop;
         int barHeight;
         int barRight;
         if (topBar != null && topBar.getWidth() > 0 && topBar.getHeight() > 0) {
             screen.locate(topBar, barPos);
+            barLeft = barPos[0];
             barTop = barPos[1];
             barHeight = topBar.getHeight();
             barRight = barPos[0] + topBar.getWidth();
         } else {
             screen.locate(anchor, barPos);
+            barLeft = 0;
             barTop = barPos[1];
             barHeight = anchor.getHeight();
             barRight = screen.layer.getWidth() > 0
@@ -120,33 +123,118 @@ public final class HomeButton extends Overlay {
                     : screen.activity.getResources().getDisplayMetrics().widthPixels;
         }
 
-        int widthDp = screen.activity.getResources().getConfiguration().screenWidthDp;
-        int sideMargin = screen.dp(widthDp > 0 && widthDp < 340 ? 4 : 8);
-        int targetX = barRight - size - sideMargin;
         int minTop = statusBarTop(screen) + screen.dp(2);
         int targetY = Math.max(minTop, barTop + (barHeight - size) / 2);
 
-        // Guard against overlapping the SAFSATA wordmark in both LTR (logo left) and RTL (logo right)
+        // Compute horizontal bounds of the wordmark anchor so S never overlaps it.
         int[] anchorPos = new int[2];
         screen.locate(anchor, anchorPos);
         int anchorLeft = anchorPos[0];
         int anchorRight = anchorPos[0] + anchor.getWidth();
-        int barLeft = barPos[0];
-        boolean anchorOnLeft = anchorLeft < (barRight / 2);
-        int gap = screen.dp(4);
-        if (anchorOnLeft && targetX < anchorRight + gap) {
-            targetX = Math.max(barLeft + gap, Math.min(barRight - size - gap, anchorRight + gap));
-        } else if (!anchorOnLeft && anchorRight > targetX - gap) {
-            // If RTL bar ignored physical paddingRight, tuck S badge cleanly to the left of the wordmark
-            int shiftedLeft = anchorLeft - size - gap;
-            if (shiftedLeft >= barLeft + gap) {
-                targetX = shiftedLeft;
+        boolean anchorOnLeft = (anchorLeft + anchorRight) / 2 < (barLeft + barRight) / 2;
+
+        // Collect horizontal bounds of native IG top-bar action buttons (e.g. +, heart, DM)
+        // so the S badge never crowds or overlaps the Create (+) button.
+        int gap = screen.dp(10);
+        int edgePad = screen.dp(8);
+        int minClearX = barLeft + edgePad;
+        int maxClearX = barRight - size - edgePad;
+
+        java.util.List<int[]> occupied = new java.util.ArrayList<>();
+        if (topBar instanceof android.view.ViewGroup) {
+            collectActionButtons((android.view.ViewGroup) topBar, anchor, screen, barTop, barTop + barHeight, occupied);
+        }
+
+        int targetX;
+        if (anchorOnLeft) {
+            // Place S calmly to the right of the wordmark, clearly separated from far-right icons (+ / heart / DM).
+            int preferred = anchorRight + gap;
+            int rightClusterLeft = barRight - edgePad;
+            for (int[] box : occupied) {
+                if (box[0] >= anchorRight - screen.dp(4) && box[0] < rightClusterLeft) {
+                    rightClusterLeft = box[0];
+                }
+            }
+            if (preferred + size + gap <= rightClusterLeft) {
+                targetX = preferred;
+            } else {
+                // Fall back to the left side of the far-right action cluster with clear separation from +.
+                int beforeCluster = rightClusterLeft - size - gap;
+                targetX = Math.max(anchorRight + screen.dp(6), Math.min(maxClearX, beforeCluster));
+            }
+        } else {
+            // RTL layout: wordmark sits on the right, action icons (+ / heart / DM) sit on the left.
+            int preferred = anchorLeft - size - gap;
+            int leftClusterRight = barLeft + edgePad;
+            for (int[] box : occupied) {
+                if (box[1] <= anchorLeft + screen.dp(4) && box[1] > leftClusterRight) {
+                    leftClusterRight = box[1];
+                }
+            }
+            if (preferred - gap >= leftClusterRight) {
+                targetX = preferred;
+            } else {
+                int afterCluster = leftClusterRight + gap;
+                targetX = Math.min(anchorLeft - size - screen.dp(6), Math.max(minClearX, afterCluster));
             }
         }
 
+        // Extra nudge if the chosen slot still touches any visible action button (especially Create +).
+        for (int pass = 0; pass < 4; pass++) {
+            int hitIdx = -1;
+            for (int i = 0; i < occupied.size(); i++) {
+                int[] box = occupied.get(i);
+                if (targetX + size + screen.dp(6) > box[0] && targetX - screen.dp(6) < box[1]) {
+                    hitIdx = i;
+                    break;
+                }
+            }
+            if (hitIdx < 0) break;
+            int[] hit = occupied.get(hitIdx);
+            if (anchorOnLeft) {
+                targetX = Math.max(anchorRight + screen.dp(6), hit[0] - size - gap);
+            } else {
+                targetX = Math.min(anchorLeft - size - screen.dp(6), hit[1] + gap);
+            }
+        }
+
+        targetX = Math.max(minClearX, Math.min(maxClearX, targetX));
         out[0] = Math.max(0, targetX);
         out[1] = Math.max(0, targetY);
         return true;
+    }
+
+    private static void collectActionButtons(android.view.ViewGroup group, View anchor, Screen screen,
+                                             int barTop, int barBottom, java.util.List<int[]> out) {
+        int barH = Math.max(1, barBottom - barTop);
+        int maxBtnW = screen.dp(72);
+        int minBtnW = screen.dp(18);
+        int[] loc = new int[2];
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child == null || !child.isShown() || child.getWidth() <= 0 || child.getHeight() <= 0) continue;
+            if (child == anchor || isAncestorOrDescendant(child, anchor)) continue;
+            int w = child.getWidth();
+            int h = child.getHeight();
+            boolean looksLikeButton = w >= minBtnW && w <= maxBtnW && h >= minBtnW && h <= barH + screen.dp(8)
+                    && (child.isClickable() || child instanceof ImageView);
+            if (looksLikeButton) {
+                screen.locate(child, loc);
+                out.add(new int[]{loc[0], loc[0] + w});
+            } else if (child instanceof android.view.ViewGroup) {
+                collectActionButtons((android.view.ViewGroup) child, anchor, screen, barTop, barBottom, out);
+            }
+        }
+    }
+
+    private static boolean isAncestorOrDescendant(View a, View b) {
+        for (Object p = b.getParent(); p instanceof View; p = ((View) p).getParent()) {
+            if (p == a) return true;
+        }
+        for (Object p = a.getParent(); p instanceof View; p = ((View) p).getParent()) {
+            if (p == b) return true;
+        }
+        return false;
     }
 
     private void refreshBadgeTheme(Screen screen, View surfaceHint) {

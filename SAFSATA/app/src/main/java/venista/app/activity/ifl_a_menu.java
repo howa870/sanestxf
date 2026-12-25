@@ -82,6 +82,7 @@ public class ifl_a_menu extends AppCompatActivity {
         PreferenceManager preferenceManager = new PreferenceManager(this);
         builtDark = venista.app.ui.SafsataStyle.isDark(this);
         menu = new MenuView(this, builtDark, "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION);
+        menu.setOnExitListener(this::finish);
         addQuickControls(menu);
         addPrivacy(menu);
         addMessages(menu);

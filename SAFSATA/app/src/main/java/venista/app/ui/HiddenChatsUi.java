@@ -130,20 +130,60 @@ public final class HiddenChatsUi {
         return MenuExtras.id(a, name);
     }
 
+    /** True if a Reels/Posts/Profile surface is currently visible so inbox-only actions must stay hidden. */
+    private static boolean isNonChatSurfaceActive(Activity a, View decor) {
+        if (decor == null) return true;
+        Rect r = new Rect();
+        int screenW = a.getResources().getDisplayMetrics().widthPixels;
+        for (String name : new String[]{
+                "reel_viewer_root",
+                "clips_video_container",
+                "clips_viewer_view_pager",
+                "row_feed_photo_imageview",
+                "feed_action_bar_add_button"
+        }) {
+            int vid = id(a, name);
+            if (vid == 0) continue;
+            View v = decor.findViewById(vid);
+            if (v != null && v.isShown() && v.getGlobalVisibleRect(r) && r.width() >= screenW / 3 && r.height() > 0) {
+                return true;
+            }
+        }
+        for (String tabName : new String[]{"clips_tab", "feed_tab", "search_tab", "profile_tab"}) {
+            int tid = id(a, tabName);
+            if (tid == 0) continue;
+            View tab = decor.findViewById(tid);
+            if (tab != null && tab.isShown() && tab.isSelected()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean onScreenWide(Activity a, View v) {
+        if (v == null || !v.isShown()) return false;
+        Rect r = new Rect();
+        if (!v.getGlobalVisibleRect(r)) return false;
+        int screenW = a.getResources().getDisplayMetrics().widthPixels;
+        return r.height() > 0 && r.width() >= screenW / 2 && r.centerX() > 0 && r.centerX() < screenW;
+    }
+
     /** Compose views that hold chat rows: the chat list, and each row of the inbox search. */
     private static List<View> hosts(Activity a, View decor) {
         List<View> out = new ArrayList<>();
+        if (isNonChatSurfaceActive(a, decor)) return out;
         int listId = id(a, "list_container"), inbox = id(a, "direct_inbox_action_bar");
-        if (listId != 0 && inbox != 0 && decor.findViewById(inbox) != null && decor.findViewById(inbox).isShown()) {
+        View inboxView = inbox == 0 ? null : decor.findViewById(inbox);
+        if (listId != 0 && onScreenWide(a, inboxView)) {
             View l = decor.findViewById(listId);
             // Instagram 459 gives every inbox row its own ComposeView inside a RecyclerView;
             // older builds drew the whole list in one. Collect them all, so a long-press on any
             // row finds its name (only the first row was read before: "couldn't read the name").
-            if (l != null && l.isShown()) collectHosts(l, out);
+            if (onScreenWide(a, l)) collectHosts(l, out);
         }
         int search = id(a, "search_results_container");
         View s = search == 0 ? null : decor.findViewById(search);
-        if (s != null && s.isShown()) collectHosts(s, out);
+        if (onScreenWide(a, s)) collectHosts(s, out);
         return out;
     }
 

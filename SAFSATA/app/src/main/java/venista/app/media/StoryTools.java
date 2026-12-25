@@ -72,22 +72,35 @@ public final class StoryTools extends Overlay {
 
     /** From the story's ⋯ menu: sticker labels plus Instagram's own data about the open story. */
     public static void mentions(Activity a, View container) {
-        java.util.LinkedHashSet<String> names = mentionNames(container);
-        names.addAll(StoryMentionBadge.current());
+        java.util.List<String> raw = new java.util.ArrayList<>(mentionNames(container));
+        raw.addAll(StoryMentionBadge.current());
+        java.util.List<String> names = StoryMentions.dedupCaseInsensitive(raw);
         venista.app.diag.Diag.note("story.mentions", "names=" + names.size());
-        showNames(a, new java.util.ArrayList<>(names));
+        showNames(a, names);
     }
 
     public static void showNames(Activity a, java.util.List<String> names) {
-        if (names.isEmpty()) {
+        java.util.List<String> clean = StoryMentions.dedupCaseInsensitive(names);
+        if (clean.isEmpty()) {
             MediaGrab.toast(a, R.string.ifl_story_no_mentions);
             return;
         }
-        final String[] list = names.toArray(new String[0]);
+        boolean ar = venista.app.ui.SafsataStyle.isArabic();
+        boolean dark = venista.app.ui.SafsataStyle.isDark(a);
+        int theme = dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        final String[] list = clean.toArray(new String[0]);
         String[] shown = new String[list.length];
-        for (int i = 0; i < list.length; i++) shown[i] = "@" + list[i];
-        new android.app.AlertDialog.Builder(a)
-                .setTitle(venista.app.ui.Txt.s(R.string.ifl_story_mentions))
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < list.length; i++) {
+            shown[i] = "@" + list[i];
+            if (i > 0) all.append('\n');
+            all.append(shown[i]);
+        }
+        String title = Txt.s(R.string.ifl_story_mentions) + " (" + list.length + ")";
+        String copyAllLabel = ar ? "نسخ الكل" : "Copy all";
+        new android.app.AlertDialog.Builder(a, theme)
+                .setTitle(title)
                 .setItems(shown, (d, i) -> {
                     try {
                         android.content.Intent in = new android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -98,6 +111,7 @@ public final class StoryTools extends Overlay {
                         venista.app.diag.Diag.note("story.mentions", "open failed: " + t);
                     }
                 })
+                .setPositiveButton(copyAllLabel, (d, w) -> TextActions.copy(a, all.toString()))
                 .setNegativeButton(venista.app.ui.Txt.s(android.R.string.cancel), null)
                 .show();
     }

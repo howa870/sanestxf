@@ -75,7 +75,7 @@ public final class StoryMentions {
     /** Called by the patch for every parsed mention. Never throws. */
     public static void mention(Object m) {
         try {
-            String u = findUsername(m, 0, new IdentityHashMap<>());
+            String u = normalizeHandle(findUsername(m, 0, new IdentityHashMap<>()));
             if (u != null) PENDING.get().add(u);
         } catch (Throwable t) {
             Diag.note("mentions.error", "mention: " + t);
@@ -87,14 +87,34 @@ public final class StoryMentions {
         if (media != null) MediaIndex.onMedia(media);
         ArrayList<String> p = PENDING.get();
         if (p.isEmpty() || media == null) return;
-        List<String> names = new ArrayList<>(new LinkedHashSet<>(p));
+        List<String> names = dedupCaseInsensitive(p);
         p.clear();
+        if (names.isEmpty()) return;
         synchronized (STORIES) {
             STORIES.add(new Story(media, names));
             while (STORIES.size() > KEEP) STORIES.remove(0);
         }
         Diag.hit("mentions.stories");
         Trace.step("mentions", "story data with " + names.size() + " mention(s) kept");
+    }
+
+    public static String normalizeHandle(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        while (s.startsWith("@")) s = s.substring(1).trim();
+        return s.matches("[A-Za-z0-9._]{1,30}") ? s : null;
+    }
+
+    public static List<String> dedupCaseInsensitive(Collection<String> raw) {
+        List<String> out = new ArrayList<>();
+        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        if (raw == null) return out;
+        for (String item : raw) {
+            String clean = normalizeHandle(item);
+            if (clean == null) continue;
+            if (seen.add(clean.toLowerCase(java.util.Locale.ROOT))) out.add(clean);
+        }
+        return out;
     }
 
     public static int count() {
@@ -153,7 +173,16 @@ public final class StoryMentions {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
                 f.setAccessible(true);
-                String u = findUsername(f.get(o), depth + 1, seen);
+                Object val = f.get(o);
+                if (val instanceof String) {
+                    String fn = f.getName().toLowerCase(java.util.Locale.ROOT);
+                    if (fn.equals("username") || fn.equals("user_name")) {
+                        String u = normalizeHandle((String) val);
+                        if (u != null) return u;
+                    }
+                    continue;
+                }
+                String u = findUsername(val, depth + 1, seen);
                 if (u != null) return u;
             }
         }

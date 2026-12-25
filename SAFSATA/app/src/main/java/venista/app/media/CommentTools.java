@@ -79,7 +79,8 @@ public final class CommentTools extends Overlay {
 
     private void menu(Screen screen, View row) {
         Context c = screen.activity;
-        String[] items = {Txt.s(R.string.ifl_comment_copy), Txt.s(R.string.ifl_comment_image)};
+        String copyLabel = venista.app.ui.SafsataStyle.isArabic() ? "نسخ التعليق" : "Copy comment";
+        String[] items = {copyLabel, Txt.s(R.string.ifl_comment_image)};
         new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setItems(items, (dialog, which) -> {
                     if (which == 0) copy(screen, row);

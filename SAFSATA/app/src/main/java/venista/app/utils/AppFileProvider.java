@@ -109,6 +109,14 @@ public class AppFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        if (uri != null && uri.getLastPathSegment() != null) {
+            String n = uri.getLastPathSegment().toLowerCase(java.util.Locale.ROOT);
+            if (n.endsWith(".mp4") || n.endsWith(".m4v") || n.endsWith(".mov")) return "video/mp4";
+            if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+            if (n.endsWith(".png")) return "image/png";
+            if (n.endsWith(".webp")) return "image/webp";
+            if (n.endsWith(".m4a")) return "audio/mp4";
+        }
         return "application/vnd.android.package-archive";
     }
 

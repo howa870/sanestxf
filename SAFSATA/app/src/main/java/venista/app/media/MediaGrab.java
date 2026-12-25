@@ -236,6 +236,34 @@ public final class MediaGrab {
      * Instagram asks for the next videos ahead of time, so the newest link is often another post.
      * Show a frame of each recent one and let the right one be chosen.
      */
+    /** Opens SAFSATA's Reel-to-Story studio preview for the Reel playing right now. */
+    public static void shareReelToStory(Activity a) {
+        UrlCatalog.Entry target = UrlCatalog.playingNow("CLIPS", 6_000);
+        if (target == null) target = UrlCatalog.busiest("CLIPS", 20_000);
+        if (target == null) {
+            long now = System.currentTimeMillis();
+            for (UrlCatalog.Entry e : UrlCatalog.snapshot(UrlCatalog.Kind.VIDEO)) {
+                if (now - e.time < 45_000 && PostButtons.tag(e.url).contains("CLIPS")) {
+                    target = e;
+                    break;
+                }
+            }
+        }
+        if (target == null || target.url == null || !target.url.startsWith("http")) {
+            toast(a, R.string.ifl_story_none);
+            return;
+        }
+        try {
+            android.content.Intent i = new android.content.Intent();
+            i.setClassName(a.getPackageName(), "venista.app.activity.ifl_a_reel_story");
+            i.putExtra(venista.app.activity.ifl_a_reel_story.EXTRA_VIDEO_URL, target.url);
+            a.startActivity(i);
+        } catch (Throwable t) {
+            Diag.fail("reel.story", t);
+            toast(a, R.string.ifl_story_failed);
+        }
+    }
+
     public static void chooseVideo(Activity a, String kind) {
         // The video playing now is fetched piece by piece, so it is the one asked for most
         // recently and more than once; videos fetched ahead of time are asked for once.

@@ -35,10 +35,17 @@ public final class InfoSheet {
     public static final class Row {
         public final String label, value, copy;
         public final boolean multi;
-        public Row(String label, String value, boolean multi) { this(label, value, multi, value); }
+        public final boolean isSection;
+        public Row(String label, String value, boolean multi) { this(label, value, multi, value, false); }
         /** @param copy what a tap copies (a full link behind a short one) */
         public Row(String label, String value, boolean multi, String copy) {
-            this.label = label; this.value = value; this.multi = multi; this.copy = copy;
+            this(label, value, multi, copy, false);
+        }
+        private Row(String label, String value, boolean multi, String copy, boolean isSection) {
+            this.label = label; this.value = value; this.multi = multi; this.copy = copy; this.isSection = isSection;
+        }
+        public static Row section(String title) {
+            return new Row(title == null ? "" : title, "", false, "", true);
         }
     }
 
@@ -89,12 +96,21 @@ public final class InfoSheet {
         card.setBackground(SafsataStyle.roundedBg(p.surface, SafsataStyle.dpF(a, SafsataStyle.R_CARD), p.stroke, SafsataStyle.strokePx(a)));
         card.setClipToOutline(true);
         boolean first = true;
+        boolean prevWasSection = false;
         for (Row row : rows) {
+            if (row.isSection) {
+                if (!first) card.addView(SafsataStyle.divider(a, dark, 0));
+                card.addView(sectionRow(a, row.label, p, dark));
+                first = false;
+                prevWasSection = true;
+                continue;
+            }
             if (row.value == null || row.value.trim().isEmpty()) continue;
-            if (!first) {
+            if (!first && !prevWasSection) {
                 card.addView(SafsataStyle.divider(a, dark, 14));
             }
             first = false;
+            prevWasSection = false;
             card.addView(row(a, row, p, dark));
         }
         ScrollView sv = new ScrollView(a) {
@@ -156,20 +172,39 @@ public final class InfoSheet {
         d.show();
     }
 
+    private static View sectionRow(Activity a, String title, SafsataStyle.Palette p, boolean dark) {
+        TextView tv = SafsataStyle.text(a, title, 11.5f, p.accent, true);
+        tv.setBackgroundColor(dark ? 0x188B6EFF : 0x106D4AFF);
+        tv.setPadding(dp(a, 14), dp(a, 9), dp(a, 14), dp(a, 7));
+        if (android.os.Build.VERSION.SDK_INT >= 21) tv.setLetterSpacing(0.03f);
+        return tv;
+    }
+
     private static View row(Activity a, Row row, SafsataStyle.Palette p, boolean dark) {
         LinearLayout l = new LinearLayout(a);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(a, 14), dp(a, 11), dp(a, 14), dp(a, 11));
         l.setBackground(SafsataStyle.ripple(a, new ColorDrawable(Color.TRANSPARENT), 0, dark));
+        LinearLayout head = new LinearLayout(a);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = SafsataStyle.text(a, row.label, 12f, p.sub, false);
-        l.addView(label);
+        head.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (row.copy != null && !row.copy.isEmpty()) {
+            TextView hint = SafsataStyle.text(a, SafsataStyle.isArabic() ? "نسخ" : "Copy", 10.5f, p.sub, false);
+            hint.setAlpha(0.65f);
+            head.addView(hint);
+        }
+        l.addView(head);
         TextView value = SafsataStyle.text(a, row.value, 14.5f, p.text, true);
         value.setTextIsSelectable(row.multi);
         if (!row.multi) { value.setSingleLine(false); value.setMaxLines(3); value.setEllipsize(TextUtils.TruncateAt.END); }
         LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vl.topMargin = dp(a, 3);
         l.addView(value, vl);
-        l.setOnClickListener(v -> TextActions.copy(a, row.copy));
+        if (row.copy != null && !row.copy.isEmpty()) {
+            l.setOnClickListener(v -> TextActions.copy(a, row.copy));
+        }
         return l;
     }
 

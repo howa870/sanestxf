@@ -323,6 +323,11 @@ public final class DmHistory {
         return out;
     }
 
+    /** Normalizes Instagram microsecond timestamps to milliseconds safely. */
+    public static long normalizeMs(long ts) {
+        return ts > 100_000_000_000_000L ? ts / 1000L : ts;
+    }
+
     /** Every stored message of one conversation, oldest first. */
     public static synchronized List<Entry> loadThread(Context context, String thread) {
         List<Entry> out = new ArrayList<>();
@@ -336,6 +341,17 @@ public final class DmHistory {
                     Entry e = new Entry();
                     e.id = c.getString(0); e.thread = c.getString(1); e.ts = c.getLong(2); e.type = c.getString(3);
                     e.text = c.getString(4); e.sender = c.getString(5); e.status = c.getInt(6); e.at = c.getLong(7);
+                    if (e.status == EDITED) {
+                        Cursor ed = db.rawQuery("SELECT old_text, at FROM edit WHERE id=? ORDER BY at ASC LIMIT 1", new String[]{e.id});
+                        try {
+                            if (ed.moveToFirst()) {
+                                e.oldText = ed.getString(0);
+                                e.at = ed.getLong(1);
+                            }
+                        } finally {
+                            ed.close();
+                        }
+                    }
                     out.add(e);
                 }
             } finally {

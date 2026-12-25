@@ -59,10 +59,32 @@ public final class TextLongPress {
             lastShownAt = now;
             venista.app.trace.Trace.step("longpress.show", "via " + how + " on " + hit.getClass().getSimpleName()
                     + " text=\"" + venista.app.trace.Trace.cut(text) + "\"");
-            TextActions.show(activity, text.trim());
+            if (isCommentScreen(activity)) {
+                TextActions.showComment(activity, text);
+            } else {
+                TextActions.show(activity, text.trim());
+            }
         } catch (Throwable t) {
             venista.app.trace.Trace.step("longpress.err", t.getClass().getSimpleName() + ": " + t.getMessage());
         }
+    }
+
+    private static boolean isCommentScreen(Activity a) {
+        try {
+            View decor = a.getWindow().getDecorView();
+            for (String idName : new String[]{
+                    "comment_row_view_container",
+                    "layout_comment_thread_edittext",
+                    "comment_composer_text_view",
+                    "comment_list_view"
+            }) {
+                int vid = MenuExtras.id(a, idName);
+                if (vid == 0) continue;
+                View v = decor.findViewById(vid);
+                if (v != null && v.isShown()) return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
     }
 
     // ---- hit testing ----

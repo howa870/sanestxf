@@ -21,7 +21,7 @@ import venista.app.media.StoryTools;
 /**
  * Adds SAFSATA's per-item actions cleanly above Instagram's own "..." options menus:
  *  - POST: Download post, Copy post link (2 options only)
- *  - REEL: Download reel, Copy reel link (2 options only)
+ *  - REEL: Download reel, Copy reel link, Share to Story preview
  *  - STORY: Save story, Copy link, Mentions, Save all stories
  *  - AUDIO: Save sound
  */
@@ -120,6 +120,7 @@ final class SheetExtras {
                 if (!dlEnabled) return;
                 row.addView(pill(a, ar ? "تحميل الريل" : "Download Reel", dark, () -> MediaGrab.chooseVideo(a, "CLIPS")));
                 row.addView(pill(a, ar ? "نسخ رابط الريل" : "Copy Reel Link", dark, () -> MediaGrab.copyReelLink(a)));
+                row.addView(pill(a, ar ? "مشاركة إلى الاستوري" : "Share to Story", dark, () -> MediaGrab.shareReelToStory(a)));
                 break;
             case AUDIO:
                 row.addView(pill(a, Txt.s(R.string.ifl_audio_save), dark, () -> MediaGrab.saveLatestAudio(a)));

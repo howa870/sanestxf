@@ -99,8 +99,8 @@ public final class StoryMentionBadge {
                 nameRect.setEmpty();
                 timeRect.setEmpty();
                 View stickers = stickersId == 0 ? null : decor.findViewById(stickersId);
-                LinkedHashSet<String> found = new LinkedHashSet<>(StoryTools.mentionNames(stickers));
-                // Instagram's own data: the story's mentions as it was loaded
+                java.util.List<String> combined = new java.util.ArrayList<>(StoryTools.mentionNames(stickers));
+                // Instagram's own data: the story's mentions as it was loaded (hidden + visible)
                 String user = null;
                 long age = -1;
                 if (title instanceof android.widget.TextView) user = ((android.widget.TextView) title).getText().toString();
@@ -111,7 +111,8 @@ public final class StoryMentionBadge {
                 }
                 UrlCatalog.Entry playing = UrlCatalog.playingNow("", 4000);
                 StoryMentions.Story st = StoryMentions.find(user, playing == null ? null : playing.url, age);
-                if (st != null) found.addAll(st.names);
+                if (st != null) combined.addAll(st.names);
+                java.util.List<String> found = StoryMentions.dedupCaseInsensitive(combined);
                 String seen = user + "|" + age + "|" + (st != null) + "|" + found.size();
                 if (!seen.equals(lastSeen)) {
                     lastSeen = seen;
@@ -120,7 +121,7 @@ public final class StoryMentionBadge {
                 }
                 owner = user;
                 CURRENT_OWNER = user;
-                names = new java.util.ArrayList<>(found);
+                names = found;
                 CURRENT = names;
                 // keep a persistent record of who was mentioned (Honista-style archive)
                 if (user != null && !found.isEmpty())
@@ -183,8 +184,8 @@ public final class StoryMentionBadge {
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             if (count != shownCount) {
-                badge.setText("@");
-                badge.setContentDescription("@؛ اضغط لعرض الحسابات المذكورة في الستوري");
+                badge.setText("@ " + count);
+                badge.setContentDescription("@ " + count + "؛ اضغط لعرض الحسابات المذكورة في الستوري");
                 shownCount = count;
                 Diag.note("story.badge", "story mentions " + count);
             }

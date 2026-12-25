@@ -39,8 +39,13 @@ public final class BioTools extends Overlay {
         b.setOnClickListener(v -> {
             Icons.pop(v);
             android.app.Activity a = screen.activity;
+            boolean dark = venista.app.ui.SafsataStyle.isDark(a);
+            int dlgTheme = dark
+                    ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
             String[] items = {Txt.s(R.string.ifl_bio_text), Txt.s(R.string.ifl_account_info)};
-            new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            new android.app.AlertDialog.Builder(a, dlgTheme)
+                    .setTitle("SAFSATA")
                     .setItems(items, (d, which) -> {
                         if (which == 0) TextActions.show(a, bio(screen, name));
                         else accountInfo(a, screen, name);
@@ -82,41 +87,83 @@ public final class BioTools extends Overlay {
         sb.append("\n").append(Txt.s(R.string.ifl_account_joined_hint));
         final String all = sb.toString().trim();
         String user = text(screen, "action_bar_title", "igds_action_bar_title");
+        boolean ar = venista.app.ui.SafsataStyle.isArabic();
         java.util.List<venista.app.ui.InfoSheet.Row> rows = new java.util.ArrayList<>();
-        // the @username as its own copyable row (it was only in the sheet subtitle before)
-        if (!user.isEmpty()) rows.add(new venista.app.ui.InfoSheet.Row("@", user, false));
-        rows.add(new venista.app.ui.InfoSheet.Row("ID", id.isEmpty() ? Txt.s(R.string.ifl_account_id_unknown) : id, false));
-        rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_pronouns),
-                text(screen, "profile_header_pronouns_above_vanity", "profile_header_pronouns"), false));
+
+        // 1. Identity
+        rows.add(venista.app.ui.InfoSheet.Row.section(ar ? "الهوية" : "Identity"));
+        if (!user.isEmpty()) rows.add(new venista.app.ui.InfoSheet.Row(ar ? "اسم المستخدم" : "Username", "@" + user, false, user));
+        rows.add(new venista.app.ui.InfoSheet.Row("ID", id.isEmpty() ? Txt.s(R.string.ifl_account_id_unknown) : id, false, id.isEmpty() ? "" : id));
+        String pronouns = text(screen, "profile_header_pronouns_above_vanity", "profile_header_pronouns");
+        if (!pronouns.isEmpty()) {
+            rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_pronouns), pronouns, false));
+        }
+
+        // 2. Stats
+        java.util.List<venista.app.ui.InfoSheet.Row> statRows = new java.util.ArrayList<>();
         for (String[] c : counts) {
             String v = text(screen, c[0]), l = text(screen, c[1]);
-            if (!v.isEmpty()) rows.add(new venista.app.ui.InfoSheet.Row(l.isEmpty() ? "-" : l, v, false));
+            if (!v.isEmpty()) statRows.add(new venista.app.ui.InfoSheet.Row(l.isEmpty() ? "-" : l, v, false));
         }
-        rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_bio), bio, true));
-        if (!user.isEmpty()) rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_link), venista.app.sec.Vt.g(7) + user, false));
-        rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_joined), Txt.s(R.string.ifl_account_joined_hint), true));
-        // everything else Instagram has about the account, also what the profile never shows
-        String json = venista.app.features.UserData.json(user);
-        // --- profile enrichment: how often you opened this account, and type/category/verified ---
         try {
             if (!user.isEmpty()) {
                 int vc = venista.app.archive.Archive.get(a).visitCount(user);
-                if (vc > 0) rows.add(new venista.app.ui.InfoSheet.Row("الزيارات", vc + "×", false));
-            }
-            if (json != null) {
-                org.json.JSONObject o = new org.json.JSONObject(json);
-                org.json.JSONObject u = o.optJSONObject("user"); if (u == null) u = o;
-                if (u.optBoolean("is_verified", false)) rows.add(new venista.app.ui.InfoSheet.Row("موثّق", "✓", false));
-                if (u.optBoolean("is_business", u.optBoolean("is_business_account", false)))
-                    rows.add(new venista.app.ui.InfoSheet.Row("النوع", "حساب أعمال", false));
-                String cat = u.optString("category", u.optString("category_name", ""));
-                if (!cat.isEmpty() && !"null".equals(cat)) rows.add(new venista.app.ui.InfoSheet.Row("التصنيف", cat, false));
-                if (u.optBoolean("is_private", false)) rows.add(new venista.app.ui.InfoSheet.Row("الخصوصية", "حساب خاص", false));
+                if (vc > 0) statRows.add(new venista.app.ui.InfoSheet.Row(ar ? "عدد الزيارات المسجلة" : "Recorded visits", vc + "×", false));
             }
         } catch (Throwable ignored) { }
+        if (!statRows.isEmpty()) {
+            rows.add(venista.app.ui.InfoSheet.Row.section(ar ? "الإحصائيات" : "Statistics"));
+            rows.addAll(statRows);
+        }
+
+        // 3. Bio & Links
+        if (!bio.isEmpty() || !user.isEmpty()) {
+            rows.add(venista.app.ui.InfoSheet.Row.section(ar ? "البايو والروابط" : "Bio & Links"));
+            if (!bio.isEmpty()) rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_bio), bio, true));
+            if (!user.isEmpty()) rows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_link), venista.app.sec.Vt.g(7) + user, false));
+        }
+
+        // 4. Account Details (real extracted fields only)
+        String json = venista.app.features.UserData.json(user);
+        java.util.List<venista.app.ui.InfoSheet.Row> detailRows = new java.util.ArrayList<>();
+        try {
+            if (json != null) {
+                org.json.JSONObject o = new org.json.JSONObject(json);
+                org.json.JSONObject u = o.optJSONObject("user");
+                if (u == null) u = o;
+                if (u.has("is_verified")) {
+                    detailRows.add(new venista.app.ui.InfoSheet.Row(
+                            ar ? "موثّق" : "Verified",
+                            u.optBoolean("is_verified", false) ? (ar ? "نعم ✓" : "Yes ✓") : (ar ? "لا" : "No"),
+                            false));
+                }
+                if (u.has("is_business") || u.has("is_business_account")) {
+                    boolean biz = u.optBoolean("is_business", u.optBoolean("is_business_account", false));
+                    detailRows.add(new venista.app.ui.InfoSheet.Row(
+                            ar ? "نوع الحساب" : "Account type",
+                            biz ? (ar ? "حساب أعمال" : "Business") : (ar ? "شخصي" : "Personal"),
+                            false));
+                }
+                String cat = u.optString("category", u.optString("category_name", ""));
+                if (!cat.isEmpty() && !"null".equals(cat)) {
+                    detailRows.add(new venista.app.ui.InfoSheet.Row(ar ? "التصنيف" : "Category", cat, false));
+                }
+                if (u.has("is_private")) {
+                    detailRows.add(new venista.app.ui.InfoSheet.Row(
+                            ar ? "الخصوصية" : "Privacy",
+                            u.optBoolean("is_private", false) ? (ar ? "حساب خاص" : "Private") : (ar ? "حساب عام" : "Public"),
+                            false));
+                }
+            }
+        } catch (Throwable ignored) { }
+        detailRows.add(new venista.app.ui.InfoSheet.Row(Txt.s(R.string.ifl_account_joined), Txt.s(R.string.ifl_account_joined_hint), true));
+        rows.add(venista.app.ui.InfoSheet.Row.section(ar ? "تفاصيل الحساب" : "Account Details"));
+        rows.addAll(detailRows);
+
+        // 5. Captured Hidden / Technical Data
         venista.app.trace.Trace.step("account.info", "hidden data for @" + user + ": " + (json == null ? "not seen yet" : json.length() + " chars"));
         if (json != null) {
-            rows.add(new venista.app.ui.InfoSheet.Row("—", Txt.s(R.string.ifl_account_hidden), false));
+            rows.add(venista.app.ui.InfoSheet.Row.section(Txt.s(R.string.ifl_account_hidden)));
             venista.app.ui.InfoSheet.addJson(json, rows);
         }
         android.graphics.drawable.Drawable pic = null;

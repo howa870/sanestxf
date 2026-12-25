@@ -97,12 +97,7 @@ public final class ChatTrash {
             else if (gone.isEmpty() && changed.isEmpty()) rows.add(new InfoSheet.Row("•", Txt.s(R.string.ifl_trash_empty), true));
             for (DmHistory.Entry x : gone) rows.add(row(a, x, f, "🗑"));
             for (DmHistory.Entry x : changed) {
-                InfoSheet.Row r = row(a, x, f, "✏️");
-                List<String[]> eds = DmHistory.edits(a, x.id);
-                StringBuilder before = new StringBuilder();
-                for (String[] e : eds) before.append(e[0]).append('\n');
-                if (before.length() > 0) r = new InfoSheet.Row(r.label, r.value + "\n" + Txt.s(R.string.ifl_archive_before) + ": " + before.toString().trim(), true);
-                rows.add(r);
+                rows.add(editedRow(a, x, f));
             }
             final String thread = c == null ? null : c.id;
             MAIN.post(() -> {
@@ -115,11 +110,53 @@ public final class ChatTrash {
         }, "ifl-trash-show").start();
     }
 
+    private static InfoSheet.Row editedRow(Activity a, DmHistory.Entry x, SimpleDateFormat f) {
+        boolean ar = venista.app.ui.SafsataStyle.isArabic();
+        String lblBefore = ar ? "قبل التعديل" : Txt.s(R.string.ifl_dmh_before);
+        String lblAfter = ar ? "بعد التعديل" : Txt.s(R.string.ifl_dmh_after);
+        String lblNoPrev = ar ? "النسخة السابقة غير محفوظة" : "Previous version not captured";
+
+        long ts = DmHistory.normalizeMs(x.ts);
+        String cur = x.text == null || x.text.isEmpty() ? "[" + x.type + "]" : x.text;
+        List<String[]> eds = DmHistory.edits(a, x.id);
+
+        StringBuilder body = new StringBuilder();
+        if (eds.isEmpty()) {
+            if (x.oldText != null) {
+                body.append(lblBefore).append(": ").append(x.oldText).append('\n');
+                body.append(lblAfter).append(": ").append(cur);
+            } else {
+                body.append(lblNoPrev).append('\n');
+                body.append(lblAfter).append(": ").append(cur);
+            }
+        } else {
+            int n = 1;
+            for (String[] e : eds) {
+                String prev = e[0] == null ? "" : e[0];
+                String next = e[1] == null ? cur : e[1];
+                if (eds.size() > 1) body.append("#").append(n++).append('\n');
+                body.append(lblBefore).append(": ").append(prev).append('\n');
+                body.append(lblAfter).append(": ").append(next);
+                if (e[2] != null && !e[2].isEmpty()) {
+                    try {
+                        long ea = DmHistory.normalizeMs(Long.parseLong(e[2]));
+                        body.append("\n(").append(f.format(new Date(ea))).append(')');
+                    } catch (Throwable ignored) { }
+                }
+                body.append("\n\n");
+            }
+        }
+        String meta = body.toString().trim()
+                + "\n" + Txt.s(R.string.ifl_trash_sent) + " " + f.format(new Date(ts))
+                + (x.sender != null ? "\n" + Txt.s(R.string.ifl_trash_sender) + " " + x.sender : "");
+        return new InfoSheet.Row("✏️ " + cur, meta, true);
+    }
+
     private static InfoSheet.Row row(Activity a, DmHistory.Entry x, SimpleDateFormat f, String mark) {
-        long ts = x.ts > 100_000_000_000_000L ? x.ts / 1000 : x.ts;
+        long ts = DmHistory.normalizeMs(x.ts);
         String what = x.text == null || x.text.isEmpty() ? "[" + x.type + "]" : x.text;
         String meta = Txt.s(R.string.ifl_trash_sent) + " " + f.format(new Date(ts))
-                + "\n" + Txt.s(R.string.ifl_trash_gone) + " " + f.format(new Date(x.at))
+                + "\n" + Txt.s(R.string.ifl_trash_gone) + " " + f.format(new Date(DmHistory.normalizeMs(x.at)))
                 + (x.sender != null ? "\n" + Txt.s(R.string.ifl_trash_sender) + " " + x.sender : "")
                 + (x.type != null ? "\n" + x.type : "")
                 + (DmMedia.cached(a, x.id) != null ? "\n📎 " + Txt.s(R.string.ifl_trash_media_saved) : "");

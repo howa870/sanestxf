@@ -215,12 +215,15 @@ public class ifl_a_dm_history extends Activity {
     }
 
     private String bodyText(DmHistory.Entry e) {
+        boolean ar = SafsataStyle.isArabic();
         StringBuilder sb = new StringBuilder();
-        String sent = DateFormat.format("yyyy-MM-dd HH:mm", new Date(e.ts)).toString();
+        String sent = DateFormat.format("yyyy-MM-dd HH:mm", new Date(DmHistory.normalizeMs(e.ts))).toString();
         sb.append(Txt.s(R.string.ifl_dmh_sent)).append(' ').append(sent).append('\n');
         if (e.status == DmHistory.EDITED) {
-            sb.append(Txt.s(R.string.ifl_dmh_before)).append(": ").append(e.oldText == null ? "-" : e.oldText).append('\n');
-            sb.append(Txt.s(R.string.ifl_dmh_after)).append(": ").append(e.text == null ? "-" : e.text);
+            String before = e.oldText != null ? e.oldText : (ar ? "غير محفوظة" : "Not captured");
+            String after = e.text != null ? e.text : (ar ? "غير متاح" : "Unavailable");
+            sb.append(ar ? "قبل التعديل" : Txt.s(R.string.ifl_dmh_before)).append(": ").append(before).append('\n');
+            sb.append(ar ? "بعد التعديل" : Txt.s(R.string.ifl_dmh_after)).append(": ").append(after);
         } else {
             sb.append(e.text == null || e.text.isEmpty() ? "[" + (e.type == null ? "?" : e.type) + "]" : e.text);
         }

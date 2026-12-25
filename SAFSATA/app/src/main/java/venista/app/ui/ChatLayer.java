@@ -51,6 +51,7 @@ public final class ChatLayer {
     private static String currentChat = "";
     private static int bgVersion;
     private static final String ROW = "ifl_bg_row";
+    private static final String TRASH_MENU_ROW = "ifl_trash_plus_row";
 
     /** Name of the chat last seen on screen. */
     public static String currentChat() {
@@ -71,7 +72,6 @@ public final class ChatLayer {
     private final Activity activity;
     private final FrameLayout layer;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ImageView trash;
     private final venista.app.dm.ChatTrash.Icon trashIcon = new venista.app.dm.ChatTrash.Icon();
     private final LinearLayout converting;
     private final WeakHashMap<View, Object[]> painted = new WeakHashMap<>();
@@ -123,26 +123,11 @@ public final class ChatLayer {
         layer.setTag("ifl_layer");
         layer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         ((ViewGroup) a.getWindow().getDecorView()).addView(layer, new FrameLayout.LayoutParams(-1, -1));
-        trash = button(trashIcon, R.string.ifl_trash_title, v -> venista.app.dm.ChatTrash.show(activity, chat));
         converting = pill();
     }
 
     private int dp(int v) {
         return Math.round(v * activity.getResources().getDisplayMetrics().density);
-    }
-
-    private ImageView button(Drawable icon, int label, View.OnClickListener click) {
-        ImageView b = new ImageView(activity);
-        b.setImageDrawable(icon);
-        b.setContentDescription(Txt.s(label));
-        b.setOnClickListener(v -> {
-            Icons.pop(v);
-            click.onClick(v);
-        });
-        b.setElevation(dp(6));
-        b.setVisibility(View.GONE);
-        layer.addView(b, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.TOP | Gravity.LEFT));
-        return b;
     }
 
     /** "Converting" notice. It takes no touches, so the chat works underneath. */
@@ -221,7 +206,6 @@ public final class ChatLayer {
     };
 
     private void hide() {
-        trash.setVisibility(View.GONE);
         converting.setVisibility(View.GONE);
     }
 
@@ -262,6 +246,13 @@ public final class ChatLayer {
         // Paint wallpaper whenever we are inside a chat screen (even if composer is missing or sheet is open).
         if (back != null) paint(back);
 
+        // Keep deleted-message count warm while inside a chat and attach Trash inside the composer (+) drawer/sheet.
+        int gone = chat.isEmpty() ? -1 : venista.app.dm.ChatTrash.count(activity, chat);
+        if (gone >= 0) trashIcon.setCount(gone);
+        if (!chat.isEmpty() && byName("reel_viewer_root") == null && byName("message_actions_container") == null) {
+            attachTrashToComposerMenu(Math.max(0, gone));
+        }
+
         if (composer == null || overlayOpen) {
             hide();
             return;
@@ -284,15 +275,9 @@ public final class ChatLayer {
 
         VoiceJob.tick(activity, chat);
         venista.app.dm.DmHistory.poke(); // vanish-mode messages are kept before they go
-        if (ChatLock.guard(activity, layer, chat)) { trash.setVisibility(View.GONE); return; }
+        if (ChatLock.guard(activity, layer, chat)) { converting.setVisibility(View.GONE); return; }
 
-        int gone = venista.app.dm.ChatTrash.count(activity, chat);
-        if (chat.isEmpty()) trash.setVisibility(View.GONE);
-        else {
-            trashIcon.setCount(Math.max(0, gone));
-            put(trash, dp(8), at[1] - dp(42));
-        }
-        if (VoiceJob.isConverting()) put(converting, dp(96), at[1] - dp(40));
+        if (VoiceJob.isConverting()) put(converting, dp(12), at[1] - dp(40));
         else converting.setVisibility(View.GONE);
 
         String status = "composer=yes back=" + (back != null) + " list=" + (list != null)
@@ -301,6 +286,112 @@ public final class ChatLayer {
             lastStatus = status;
             Overlay.say("ChatLayer", status);
         }
+    }
+
+    /**
+     * Attaches a calm "سلة المحذوفات" row inside the composer (+) drawer / bottom sheet when open
+     * inside a DM thread, replacing the removed floating button above the composer.
+     */
+    private void attachTrashToComposerMenu(int deletedCount) {
+        java.util.List<View> roots = new java.util.ArrayList<>();
+        roots.add(activity.getWindow().getDecorView());
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                for (View v : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
+                    if (v != null && !roots.contains(v)) roots.add(v);
+                }
+            } catch (Throwable ignored) { }
+        }
+
+        // Skip if a non-composer sheet (like post options, profile, or story) is open.
+        String[] candidateIds = {
+                "direct_composer_drawer",
+                "composer_drawer_container",
+                "direct_composer_more_options",
+                "composer_options_container",
+                "action_sheet_container",
+                "bottom_sheet_container_view"
+        };
+
+        for (View root : roots) {
+            if (root == null) continue;
+            for (String name : candidateIds) {
+                int cid = MenuExtras.id(activity, name);
+                if (cid == 0) continue;
+                View target = root.findViewById(cid);
+                if (target == null || !target.isShown() || target.getHeight() <= dp(32)) continue;
+                if (!(target instanceof ViewGroup)) continue;
+                // Avoid injecting into unrelated post/reel action sheets when not in a DM thread.
+                if (name.equals("bottom_sheet_container_view") || name.equals("action_sheet_container")) {
+                    if (byName("direct_thread_header") == null && byName("message_composer_bar") == null) continue;
+                    if (byName("layout_comment_thread_edittext") != null) continue;
+                }
+                ViewGroup group = (ViewGroup) target;
+                View existing = group.findViewWithTag(TRASH_MENU_ROW);
+                String label = trashMenuLabel(deletedCount);
+                if (existing != null) {
+                    TextView tv = existing.findViewWithTag("ifl_trash_label");
+                    if (tv != null && !label.contentEquals(tv.getText())) tv.setText(label);
+                    return;
+                }
+                LinearLayout row = buildTrashMenuRow(label);
+                if (group instanceof LinearLayout) {
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.setMargins(dp(12), dp(8), dp(12), dp(4));
+                    group.addView(row, 0, lp);
+                } else {
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.TOP);
+                    lp.setMargins(dp(12), dp(10), dp(12), dp(4));
+                    group.addView(row, lp);
+                }
+                Overlay.say("ChatTrashMenu", "attached to " + name);
+                return;
+            }
+        }
+    }
+
+    private String trashMenuLabel(int count) {
+        String base = SafsataStyle.isArabic() ? "سلة المحذوفات" : Txt.s(R.string.ifl_trash_title);
+        return count > 0 ? base + " (" + count + ")" : base;
+    }
+
+    private LinearLayout buildTrashMenuRow(String label) {
+        boolean dark = SafsataStyle.isDark(activity);
+        SafsataStyle.Palette p = SafsataStyle.palette(dark);
+        LinearLayout row = new LinearLayout(activity);
+        row.setTag(TRASH_MENU_ROW);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setMinimumHeight(dp(44));
+        row.setElevation(dp(4));
+        GradientDrawable bg = SafsataStyle.roundedBg(
+                p.surface,
+                SafsataStyle.dpF(activity, SafsataStyle.R_BTN_SM),
+                SafsataStyle.withAlpha(p.accent, dark ? 0x60 : 0x40),
+                SafsataStyle.strokePx(activity));
+        row.setBackground(SafsataStyle.ripple(activity, bg, SafsataStyle.R_BTN_SM, dark));
+        SafsataStyle.applyPressScale(row);
+
+        ImageView icon = new ImageView(activity);
+        icon.setImageDrawable(trashIcon);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        ilp.setMarginEnd(dp(10));
+        row.addView(icon, ilp);
+
+        TextView tv = SafsataStyle.text(activity, label, 13.5f, p.text, true);
+        tv.setTag("ifl_trash_label");
+        row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        row.setOnClickListener(v -> {
+            SafsataStyle.applyTapFeedback(v);
+            String activeChat = chat.isEmpty() ? currentChat : chat;
+            venista.app.dm.ChatTrash.show(activity, activeChat);
+        });
+        return row;
     }
 
     private View findChatBackgroundTarget() {
@@ -480,9 +571,18 @@ public final class ChatLayer {
             lock.setText(Txt.s(on ? R.string.ifl_lock_off : R.string.ifl_lock_on));
             Toast.makeText(activity, Txt.s(on ? R.string.ifl_lock_done_on : R.string.ifl_lock_done_off), Toast.LENGTH_SHORT).show();
         });
+        TextView trashRow = new TextView(activity);
+        trashRow.setText(trashMenuLabel(Math.max(0, venista.app.dm.ChatTrash.count(activity, currentChat))));
+        trashRow.setTextSize(16);
+        trashRow.setTextColor(row.getTextColors());
+        trashRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        trashRow.setPadding(dp(16), dp(16), dp(16), dp(16));
+        trashRow.setOnClickListener(v -> venista.app.dm.ChatTrash.show(activity, currentChat));
         parent.addView(lock, parent.indexOfChild(theme) + 1,
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         parent.addView(deleted, parent.indexOfChild(theme) + 1,
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        parent.addView(trashRow, parent.indexOfChild(theme) + 1,
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         parent.addView(row, parent.indexOfChild(theme) + 1,
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

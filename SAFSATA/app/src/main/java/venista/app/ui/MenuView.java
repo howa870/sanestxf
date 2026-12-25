@@ -75,6 +75,7 @@ public final class MenuView extends ScrollView {
     private LinearLayout landing;
     private View backRow;
     private View dockBar;
+    private Runnable onExitListener;
     private boolean paginated;
 
     public MenuView(Context c, boolean dark, String version) {
@@ -171,6 +172,27 @@ public final class MenuView extends ScrollView {
         }
         top.addView(titleBox);
 
+        ImageView exitBtn = new ImageView(getContext());
+        boolean rtl = SafsataStyle.isRtl(getContext());
+        exitBtn.setImageDrawable(Icons.backChevron(rtl, textColor));
+        int ePad = dp(9);
+        exitBtn.setPadding(ePad, ePad, ePad, ePad);
+        exitBtn.setContentDescription(SafsataStyle.isArabic() ? "رجوع إلى Instagram" : "Back to Instagram");
+        exitBtn.setBackground(SafsataStyle.ripple(
+                getContext(),
+                SafsataStyle.surfaceBg(getContext(), dark, SafsataStyle.R_BTN_SM),
+                SafsataStyle.R_BTN_SM,
+                dark));
+        exitBtn.setOnClickListener(v -> {
+            SafsataStyle.applyTapFeedback(v);
+            if (onExitListener != null) {
+                onExitListener.run();
+            } else if (getContext() instanceof android.app.Activity) {
+                ((android.app.Activity) getContext()).finish();
+            }
+        });
+        top.addView(exitBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
         content.addView(top);
 
         View line = new View(getContext());
@@ -233,6 +255,11 @@ public final class MenuView extends ScrollView {
         lp.topMargin = dp(12);
         searchContainer.setLayoutParams(lp);
         return searchContainer;
+    }
+
+    /** Sets the action invoked by the header back button to return directly to Instagram. */
+    public void setOnExitListener(Runnable listener) {
+        this.onExitListener = listener;
     }
 
     public Section section(int titleRes) {
