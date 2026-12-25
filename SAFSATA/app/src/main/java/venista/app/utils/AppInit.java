@@ -35,6 +35,7 @@ public class AppInit {
         // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
         start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));
+        start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
         start("LocalBadge", () -> venista.app.features.LocalBadge.warm(application));
         start("FontManager", () -> venista.app.font.FontManager.install(application));
         start("DmHistory", () -> venista.app.dm.DmHistory.start(application));
@@ -55,7 +56,6 @@ public class AppInit {
         start("VerifiedMark", () -> venista.app.ui.VerifiedMark.start(application));
         start("FeedHider", () -> venista.app.ui.FeedHider.start(application));
         start("UiHider", () -> venista.app.ui.UiHider.start(application));
-        start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
         start("InstagramChromeLayout", () -> venista.app.ui.InstagramChromeLayout.start(application));
         start("BadgePainter", () -> venista.app.ui.BadgePainter.start(application));
         // Floating ReelDownloadButton removed — per-post / per-reel inline buttons now live in PostButtons.

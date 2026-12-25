@@ -35,12 +35,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Single source of truth for the SAFSATA ULTRA LUXURY design system.
  *
- * <p>Strictly scoped to SAFSATA's own activities, dialogs, sheets, menus, and badges.
- * Never mutates Instagram's native Views, Compose theme, or UiModeManager.</p>
+ * <p>Single source of truth for SAFSATA design tokens and unified Light/Dark mode state.
+ * Preserves {@link android.content.res.Configuration#colorMode} / Display P3 and media colors.</p>
  *
- * <p>Two calm themes ONLY (Light and Dark), synced automatically with Instagram's actual
- * rendered Light/Dark appearance (and system night mode as fallback) when set to
- * {@link #MODE_AUTO}.</p>
+ * <p>Two calm themes ONLY (Light and Dark), plus Auto (follows the system/Instagram night state).
+ * Switching mode via {@link #setMode(Context, String)} updates BOTH Instagram's native UI
+ * (through {@link InstagramThemeEngine}) and all SAFSATA windows, dialogs, menus, and badges.</p>
  */
 public final class SafsataStyle {
     public static final String PREFS = "ifl_look";
@@ -233,8 +233,10 @@ public final class SafsataStyle {
                         .apply();
             } catch (Throwable ignored) { }
         }
-        GENERATION.incrementAndGet();
-        InstagramChromeLayout.requestRefresh();
+        if (MODE_AUTO.equals(getMode(c))) {
+            GENERATION.incrementAndGet();
+            InstagramChromeLayout.requestRefresh();
+        }
     }
 
     public static boolean isDarkColor(int color) {
@@ -309,7 +311,7 @@ public final class SafsataStyle {
         return MODE_AUTO;
     }
 
-    /** Persists SAFSATA-only mode without modifying Instagram's native UiMode. */
+    /** Persists unified mode and applies it to BOTH Instagram's native engine and SAFSATA UI. */
     public static void setMode(Context c, String mode) {
         String clean = (MODE_LIGHT.equals(mode) || MODE_DARK.equals(mode)) ? mode : MODE_AUTO;
         if (c != null) {
@@ -322,6 +324,7 @@ public final class SafsataStyle {
             } catch (Throwable ignored) { }
         }
         GENERATION.incrementAndGet();
+        InstagramThemeEngine.onModeChanged(c, clean, true);
         InstagramChromeLayout.requestRefresh();
     }
 

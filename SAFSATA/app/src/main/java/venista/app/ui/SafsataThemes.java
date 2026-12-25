@@ -8,13 +8,13 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Simplified SAFSATA ULTRA LUXURY theme registry.
+ * Unified SAFSATA ULTRA LUXURY theme registry.
  *
- * <p>Instagram's native UI is left 100% untouched. Only two calm SAFSATA-only appearances exist
- * (Light and Dark), synchronized automatically with Instagram's/system night mode via
- * {@link SafsataStyle}. AMOLED, purple full themes, and custom Instagram color overrides have been
- * removed. Static helpers and {@link #resolvePrismDarkColor(long)} are preserved as safe no-op
- * pass-throughs for full binary/source compatibility.</p>
+ * <p>Two calm appearances ONLY (Light and Dark), plus Auto (follows system/Instagram night mode).
+ * Switching via {@link #apply(Context, String)} updates BOTH Instagram's native UI (through
+ * {@link InstagramThemeEngine} using Android's native night mode APIs) and all SAFSATA add-ons.
+ * {@link #resolvePrismDarkColor(long)} remains a pass-through so Prism resolves its authentic
+ * Light/Dark tokens natively without breaking Display P3 or media colors.</p>
  */
 public final class SafsataThemes {
     public static final String PREFS = SafsataStyle.PREFS;
@@ -123,7 +123,7 @@ public final class SafsataThemes {
         return SafsataStyle.generation();
     }
 
-    /** Saves SAFSATA-only appearance mode (auto / light / dark). Never modifies Instagram's theme. */
+    /** Saves unified appearance mode (auto / light / dark) and updates Instagram + SAFSATA. */
     public static ThemeSpec apply(Context c, String id) {
         String mode;
         if (MODE_LIGHT_ID.equals(id)) mode = SafsataStyle.MODE_LIGHT;
@@ -137,9 +137,10 @@ public final class SafsataThemes {
         return apply(c, MODE_AUTO_ID);
     }
 
-    /** No-op: Instagram's native UiModeManager is never overwritten. */
+    /** Delegates night mode synchronization to the unified {@link InstagramThemeEngine}. */
     public static void syncNightMode(Context c, ThemeSpec spec) {
-        // Intentionally empty — read-only sync only.
+        String mode = spec == null ? SafsataStyle.MODE_AUTO : spec.id;
+        InstagramThemeEngine.onModeChanged(c != null ? c : appCtx, mode, true);
     }
 
     public static int dividerColor(ThemeSpec spec) {

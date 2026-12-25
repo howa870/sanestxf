@@ -268,27 +268,30 @@ iflStyles.forEach { style ->
         style.element.removeAttribute("parent")  
     }  
 
-    val attrs = listOf(  
-        "igds_color_primary_background",  
-        "igds_color_secondary_background",  
-        "igds_color_primary_text",  
-        "igds_color_secondary_text",  
-        "igds_color_primary_icon",  
-        "igds_color_secondary_icon",  
-        "igds_color_selected_text_background",  
-        "igds_color_link",  
-        "igds_color_secondary_text_on_media"  
-    )  
+    if (style.name == "ifl_theme_light" || style.name == "ifl_theme_dark") {
+        val isLightStyle = style.name == "ifl_theme_light"
+        val attrColors = listOf(
+            "igds_color_primary_background" to (if (isLightStyle) "@color/ifl_background_color_light" else "@color/ifl_background_color"),
+            "igds_color_secondary_background" to (if (isLightStyle) "@color/ifl_tile_color_light" else "@color/ifl_tile_color"),
+            "igds_color_primary_text" to (if (isLightStyle) "@color/ifl_black" else "@color/ifl_white"),
+            "igds_color_secondary_text" to (if (isLightStyle) "@color/ifl_sub_line_light" else "@color/ifl_sub_line"),
+            "igds_color_primary_icon" to (if (isLightStyle) "@color/ifl_black" else "@color/ifl_white"),
+            "igds_color_secondary_icon" to (if (isLightStyle) "@color/ifl_sub_line_light" else "@color/ifl_sub_line"),
+            "igds_color_selected_text_background" to (if (isLightStyle) "@color/ifl_surface_elevated_light" else "@color/ifl_surface_elevated_dark"),
+            "igds_color_link" to (if (isLightStyle) "@color/ifl_accent_light" else "@color/ifl_accent_dark"),
+            "igds_color_secondary_text_on_media" to "@color/ifl_white"
+        )
 
-    attrs.forEach { attr ->  
-        resStyles.document!!.createElement("item").apply {  
-            setAttribute("name", attr)  
-            textContent = "@color/ifl_black"  
-            style.element.appendChild(this)  
-        }  
-    }  
+        attrColors.forEach { (attr, colorRef) ->
+            resStyles.document!!.createElement("item").apply {
+                setAttribute("name", attr)
+                textContent = colorRef
+                style.element.appendChild(this)
+            }
+        }
+    }
 
-    resDataBuilder.addElToCategory("styles", style.element)  
+    resDataBuilder.addElToCategory("styles", style.element)
 }  
 
 Log.info("Totally ${iflStyles.size} style added to resource data.")

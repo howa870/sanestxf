@@ -226,7 +226,7 @@ public class ifl_a_menu extends AppCompatActivity {
                 isArabic() ? "التحميل والمظهر" : "MEDIA & LOOK",
                 isArabic() ? "الوضع النهاري/الليلي، الخطوط، الإيموجي وخلفيات الدردشة" : "Light/Dark mode, fonts, emoji & chat wallpapers");
         modeRow = s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, 0, this::chooseUiMode);
-        modeRow.setTitle(isArabic() ? "مظهر SAFSATA" : "SAFSATA Appearance");
+        modeRow.setTitle(isArabic() ? "المظهر (نهاري / ليلي)" : "Appearance (Light / Dark)");
         refreshModeRow();
         MenuView.Row chatBgRow = s.action(Icons.of(this, R.string.ifl_look_title), R.string.ifl_look_title, 0,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_chat_bg.class)
@@ -392,18 +392,22 @@ public class ifl_a_menu extends AppCompatActivity {
                 venista.app.ui.SafsataStyle.MODE_DARK
         };
         final String[] labels = {
-                ar ? "تلقائي (يتبع Instagram)" : "Auto (Follow Instagram)",
-                ar ? "نهاري" : "Light",
-                ar ? "ليلي" : "Dark"
+                ar ? "تلقائي (يتبع النظام)" : "Auto (Follow System)",
+                ar ? "نهاري (التطبيق بالكامل)" : "Light (Whole App)",
+                ar ? "ليلي (التطبيق بالكامل)" : "Dark (Whole App)"
         };
         String cur = venista.app.ui.SafsataStyle.getMode(this);
         int checked = 0;
         for (int i = 0; i < keys.length; i++) if (keys[i].equals(cur)) checked = i;
         new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
-                .setTitle(ar ? "مظهر SAFSATA" : "SAFSATA Appearance")
+                .setTitle(ar ? "مظهر التطبيق الموحّد" : "Unified App Appearance")
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    venista.app.ui.SafsataStyle.setMode(this, keys[which]);
+                    String next = keys[which];
+                    venista.app.ui.SafsataStyle.setMode(this, next);
                     d.dismiss();
+                    Toast.makeText(this,
+                            ar ? "تم تطبيق المظهر على Instagram و SAFSATA" : "Applied across Instagram & SAFSATA",
+                            Toast.LENGTH_SHORT).show();
                     recreate();
                 })
                 .setNegativeButton(ar ? "إلغاء" : "Cancel", null)

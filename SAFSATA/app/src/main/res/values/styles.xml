@@ -19,6 +19,7 @@
         <item name="android:windowBackground">@color/ifl_background_color_light</item>
         <item name="android:statusBarColor">@color/ifl_background_color_light</item>
         <item name="android:navigationBarColor">@color/ifl_background_color_light</item>
+        <item name="android:isLightTheme">true</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
@@ -33,6 +34,7 @@
         <item name="android:windowBackground">@color/ifl_background_color</item>
         <item name="android:statusBarColor">@color/ifl_background_color</item>
         <item name="android:navigationBarColor">@color/ifl_background_color</item>
+        <item name="android:isLightTheme">false</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
