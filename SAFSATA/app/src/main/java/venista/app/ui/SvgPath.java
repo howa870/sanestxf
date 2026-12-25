@@ -4,10 +4,10 @@ import android.graphics.Path;
 import android.graphics.RectF;
 
 /** Small SVG path-data parser (M L H V C S Q T A Z, absolute and relative), written from scratch. */
-final class SvgPath {
+public final class SvgPath {
     private SvgPath() {}
 
-    static Path parse(String d) {
+    public static Path parse(String d) {
         Path path = new Path();
         int[] pos = {0};
         float cx = 0, cy = 0, sx = 0, sy = 0, lcx = 0, lcy = 0;

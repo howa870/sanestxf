@@ -33,12 +33,12 @@ public class ifl_a_update extends Activity {
 
         boolean dark = SafsataStyle.isDark(this);
         SafsataStyle.Palette p = SafsataStyle.palette(dark);
-        SafsataStyle.applySystemBars(this, p.page, dark);
+        SafsataStyle.applySystemBars(this, p.bg, dark);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(p.page);
+        root.setBackgroundColor(p.bg);
         root.setPadding(dp(26), dp(26), dp(26), dp(26));
 
         LinearLayout card = new LinearLayout(this);
