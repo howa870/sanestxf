@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.widget.Toast;
 
@@ -270,6 +272,7 @@ public final class FollowGate {
             context.startActivity(intent);
         } catch (Throwable t) {
             Diag.fail("followgate.open", t);
+            showOpenError(context, t);
         }
     }
 
@@ -297,8 +300,31 @@ public final class FollowGate {
             activity.startActivity(intent);
         } catch (Throwable t) {
             Diag.fail("followgate.redirect", t);
+            showOpenError(activity, t);
         } finally {
             bypassRedirect = false;
+        }
+    }
+
+    private static void showOpenError(Context context, Throwable t) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        final boolean ar = SafsataStyle.isArabic();
+        final String reason = t == null ? "" : t.getClass().getSimpleName();
+        final String msg = ar
+                ? ("تعذّر فتح إعدادات INSTAVION" + (reason.isEmpty() ? "" : " (" + reason + ")"))
+                : ("Could not open INSTAVION settings" + (reason.isEmpty() ? "" : " (" + reason + ")"));
+        Runnable show = () -> {
+            try {
+                Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) { }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            show.run();
+        } else {
+            try {
+                new Handler(Looper.getMainLooper()).post(show);
+            } catch (Throwable ignored) { }
         }
     }
 

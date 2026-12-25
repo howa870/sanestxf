@@ -6,6 +6,7 @@
         </vcategory>
         <vcategory name="activities">
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_menu"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_follow_gate" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_voice_picker" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_chat_bg" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_dm_history" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>

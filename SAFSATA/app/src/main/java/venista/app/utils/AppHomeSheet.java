@@ -151,7 +151,7 @@ public class AppHomeSheet {
                 LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_03"),
                 mainText, p.accent, v -> {
                     dismissSheetDialog();
-                    AppInit.startVenista();
+                    AppInit.startVenista(act);
                 }));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_metaoverrides,
@@ -181,7 +181,7 @@ public class AppHomeSheet {
     }
 
     public void dismissSheetDialog() {
-        if (sheetDialog.isShowing()) sheetDialog.dismiss();
+        if (sheetDialog != null && sheetDialog.isShowing()) sheetDialog.dismiss();
     }
 
     public void openDeveloperOptions() {

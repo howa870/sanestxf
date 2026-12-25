@@ -94,4 +94,8 @@ public class AppInit {
     public static void startVenista() {
         venista.app.features.FollowGate.openSettings(ctx);
     }
+
+    public static void startVenista(Activity activity) {
+        venista.app.features.FollowGate.openSettings(activity != null ? activity : ctx);
+    }
 }

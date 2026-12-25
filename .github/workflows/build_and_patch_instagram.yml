@@ -338,13 +338,15 @@ jobs:
                   raise SystemExit(f"Corrupt entry in generated ifl_sources.zip: {bad}")
               names = set(z.namelist())
               joined = "\n".join(names)
-              for m in ("AppInit", "ifl_a_menu", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
+              for m in ("AppInit", "ifl_a_menu", "ifl_a_follow_gate", "FollowGate", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
                   if m not in joined:
                       raise SystemExit(f"Missing expected entry/marker {m!r} in generated ifl_sources.zip")
               for req in (
                   "app/ui/InstagramChromeLayout.smali",
                   "app/ui/HomeButton.smali",
                   "app/utils/AppInit.smali",
+                  "app/features/FollowGate.smali",
+                  "app/activity/ifl_a_follow_gate.smali",
               ):
                   if req not in names:
                       raise SystemExit(f"Missing required smali file in generated ifl_sources.zip: {req}")
@@ -385,6 +387,11 @@ jobs:
           core_path = os.path.join(out_dir, core_jars[0])
           with zipfile.ZipFile(core_path, "r") as z:
               src_bytes = z.read("ifl_sources/ifl_sources.zip")
+              data_xml = z.read("ifl_sources/ifl_data.xml").decode("utf-8", errors="ignore")
+          if "venista.app.activity.ifl_a_follow_gate" not in data_xml:
+              raise SystemExit(
+                  "Embedded ifl_sources/ifl_data.xml is missing venista.app.activity.ifl_a_follow_gate."
+              )
           embedded_sha = hashlib.sha256(src_bytes).hexdigest()
           if refresh_enabled:
               expected_sha = hashlib.sha256(open(refreshed_zip, "rb").read()).hexdigest()
@@ -402,6 +409,8 @@ jobs:
                   "app/ui/InstagramChromeLayout.smali",
                   "app/ui/HomeButton.smali",
                   "app/utils/AppInit.smali",
+                  "app/features/FollowGate.smali",
+                  "app/activity/ifl_a_follow_gate.smali",
               ):
                   if req_smali not in snames:
                       raise SystemExit(

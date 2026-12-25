@@ -393,7 +393,7 @@ public final class HomeButton extends Overlay {
                 1f,
                 v -> {
                     dismissPanel(a);
-                    AppInit.startVenista();
+                    AppInit.startVenista(a);
                 }));
 
         panel.addView(makeDivider(a, p));
