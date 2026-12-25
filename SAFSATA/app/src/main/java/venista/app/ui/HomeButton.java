@@ -1,15 +1,30 @@
 package venista.app.ui;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Application;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -19,12 +34,33 @@ import venista.app.R;
 import venista.app.utils.AppInit;
 
 /**
- * Adaptive geometric "S" badge anchored at the physical top-right of Instagram's home top bar.
- * Colors, border, sheen, and letter contrast adapt automatically to light mode, dark mode, and
- * all custom {@link SafsataThemes} palettes. Keeps {@link AppInit#startVenista()} intact.
+ * Adaptive geometric "S" badge anchored at the physical top-right/left of Instagram's home top bar.
+ * Colors, border, sheen, and letter contrast adapt automatically to light mode and dark mode via
+ * {@link SafsataStyle}. Tapping ONLY the S badge opens a compact 3-button quick panel:
+ * Settings, Appearance (Light/Dark via the unified engine), and an unimplemented placeholder slot.
  */
 public final class HomeButton extends Overlay {
     private static final HomeButton INSTANCE = new HomeButton();
+    private static final String ICON_SETTINGS_SVG =
+            "M12 15A3 3 0 1 0 12 9A3 3 0 1 0 12 15Z "
+                    + "M19.4 15A1.7 1.7 0 0 0 19.7 16.8L19.8 16.9A2 2 0 1 1 17 19.7L16.9 19.6A1.7 1.7 0 0 0 15.1 19.3"
+                    + "A1.7 1.7 0 0 0 14 20.8V21A2 2 0 1 1 10 21V20.9A1.7 1.7 0 0 0 8.9 19.4A1.7 1.7 0 0 0 7.1 19.7"
+                    + "L7 19.8A2 2 0 1 1 4.2 17L4.3 16.9A1.7 1.7 0 0 0 4.6 15.1A1.7 1.7 0 0 0 3.1 14H3A2 2 0 1 1 3 10"
+                    + "H3.1A1.7 1.7 0 0 0 4.6 8.9A1.7 1.7 0 0 0 4.3 7.1L4.2 7A2 2 0 1 1 7 4.2L7.1 4.3A1.7 1.7 0 0 0 8.9 4.6"
+                    + "H9A1.7 1.7 0 0 0 10 3.1V3A2 2 0 1 1 14 3V3.1A1.7 1.7 0 0 0 15 4.6A1.7 1.7 0 0 0 16.8 4.3L16.9 4.2"
+                    + "A2 2 0 1 1 19.7 7L19.6 7.1A1.7 1.7 0 0 0 19.3 8.9V9A1.7 1.7 0 0 0 20.8 10H21A2 2 0 1 1 21 14H20.9"
+                    + "A1.7 1.7 0 0 0 19.4 15Z";
+    private static final String ICON_SUN_SVG =
+            "M12 16A4 4 0 1 0 12 8A4 4 0 1 0 12 16Z "
+                    + "M12 2V4 M12 20V22 M4.9 4.9L6.3 6.3 M17.7 17.7L19.1 19.1 "
+                    + "M2 12H4 M20 12H22 M4.9 19.1L6.3 17.7 M17.7 6.3L19.1 4.9";
+    private static final String ICON_MOON_SVG =
+            "M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6A8.5 8.5 0 1 0 20.4 14.8Z";
+    private static final String ICON_SLOT_SVG =
+            "M5 12H5.01 M12 12H12.01 M19 12H19.01";
+
+    private static boolean panelLifecycleInstalled;
+    private static final WeakHashMap<Activity, PopupWindow> OPEN_PANELS = new WeakHashMap<>();
     /** Screens where the logo was found at least once. */
     private final WeakHashMap<Activity, Boolean> sawLogo = new WeakHashMap<>();
     /** Live badge drawables keyed by Activity so theme changes update without recreating Views. */
@@ -39,6 +75,18 @@ public final class HomeButton extends Overlay {
 
     public static void start(Application application) {
         INSTANCE.install(application);
+        if (!panelLifecycleInstalled && application != null) {
+            panelLifecycleInstalled = true;
+            application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityPaused(Activity a) { dismissPanel(a); }
+                @Override public void onActivityDestroyed(Activity a) { dismissPanel(a); }
+                @Override public void onActivityCreated(Activity a, Bundle b) { }
+                @Override public void onActivityStarted(Activity a) { }
+                @Override public void onActivityResumed(Activity a) { }
+                @Override public void onActivityStopped(Activity a) { }
+                @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
+            });
+        }
     }
 
     @Override protected int sizeDp() {
@@ -72,7 +120,7 @@ public final class HomeButton extends Overlay {
         applyRipple(b, palette, density);
         b.setOnClickListener(v -> {
             Icons.pop(v);
-            AppInit.startVenista();
+            toggleQuickPanel(screen.activity, v);
         });
 
         badges.put(screen.activity, badge);
@@ -287,6 +335,207 @@ public final class HomeButton extends Overlay {
             }
         } catch (Throwable ignored) { }
         return 0;
+    }
+
+    private static void dismissPanel(Activity a) {
+        if (a == null) return;
+        PopupWindow pw = OPEN_PANELS.remove(a);
+        if (pw != null) {
+            try {
+                if (pw.isShowing()) pw.dismiss();
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private static void toggleQuickPanel(final Activity a, final View anchor) {
+        if (a == null || a.isFinishing() || a.isDestroyed() || anchor == null) return;
+        PopupWindow existing = OPEN_PANELS.get(a);
+        if (existing != null && existing.isShowing()) {
+            dismissPanel(a);
+            return;
+        }
+        dismissPanel(a);
+
+        final boolean dark = SafsataStyle.isDark(a);
+        final boolean ar = SafsataStyle.isArabic();
+        final SafsataStyle.Palette p = SafsataStyle.palette(dark);
+
+        LinearLayout panel = new LinearLayout(a);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setLayoutDirection(ar ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        int pad = SafsataStyle.dp(a, 6);
+        panel.setPadding(pad, pad, pad, pad);
+        panel.setBackground(SafsataStyle.roundedBg(
+                p.card,
+                SafsataStyle.dpF(a, 16),
+                p.stroke,
+                SafsataStyle.strokePx(a)));
+        panel.setElevation(SafsataStyle.dpF(a, 10));
+
+        final PopupWindow pw = new PopupWindow(
+                panel,
+                SafsataStyle.dp(a, 188),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true);
+        pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        pw.setOutsideTouchable(true);
+        pw.setElevation(SafsataStyle.dpF(a, 10));
+        pw.setOnDismissListener(() -> {
+            if (OPEN_PANELS.get(a) == pw) OPEN_PANELS.remove(a);
+        });
+
+        // Button 1: Settings
+        panel.addView(makePanelRow(
+                a, p, dark,
+                ICON_SETTINGS_SVG,
+                ar ? "الإعدادات" : "Settings",
+                p.text,
+                1f,
+                v -> {
+                    dismissPanel(a);
+                    AppInit.startVenista();
+                }));
+
+        panel.addView(makeDivider(a, p));
+
+        // Button 2: Appearance (opens small Light / Dark chooser using unified engine)
+        panel.addView(makePanelRow(
+                a, p, dark,
+                dark ? ICON_MOON_SVG : ICON_SUN_SVG,
+                ar ? "المظهر" : "Appearance",
+                p.text,
+                1f,
+                v -> {
+                    dismissPanel(a);
+                    showAppearancePicker(a);
+                }));
+
+        panel.addView(makeDivider(a, p));
+
+        // Button 3: Reserved placeholder (intentionally unimplemented until defined)
+        panel.addView(makePanelRow(
+                a, p, dark,
+                ICON_SLOT_SVG,
+                ar ? "قريباً" : "Soon",
+                p.sub,
+                0.72f,
+                v -> dismissPanel(a)));
+
+        OPEN_PANELS.put(a, pw);
+
+        // Position neatly below the S button without clipping off screen edges.
+        int[] loc = new int[2];
+        anchor.getLocationOnScreen(loc);
+        int screenW = a.getResources().getDisplayMetrics().widthPixels;
+        int panelW = SafsataStyle.dp(a, 188);
+        int margin = SafsataStyle.dp(a, 10);
+        int desiredX = ar ? (loc[0] + anchor.getWidth() - panelW) : loc[0];
+        desiredX = Math.max(margin, Math.min(screenW - panelW - margin, desiredX));
+        int desiredY = loc[1] + anchor.getHeight() + SafsataStyle.dp(a, 8);
+
+        try {
+            pw.showAtLocation(anchor.getRootView(), Gravity.NO_GRAVITY, desiredX, desiredY);
+        } catch (Throwable ignored) {
+            OPEN_PANELS.remove(a);
+        }
+    }
+
+    private static View makeDivider(Activity a, SafsataStyle.Palette p) {
+        View d = new View(a);
+        d.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SafsataStyle.hairlinePx(a));
+        lp.leftMargin = SafsataStyle.dp(a, 10);
+        lp.rightMargin = SafsataStyle.dp(a, 10);
+        d.setLayoutParams(lp);
+        return d;
+    }
+
+    private static LinearLayout makePanelRow(Activity a, SafsataStyle.Palette p, boolean dark,
+                                             String svgPath, String label, int color, float alpha,
+                                             View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setAlpha(alpha);
+        int hPad = SafsataStyle.dp(a, 12);
+        row.setPadding(hPad, 0, hPad, 0);
+        row.setMinimumHeight(SafsataStyle.dp(a, 42));
+        GradientDrawable base = SafsataStyle.roundedBg(Color.TRANSPARENT, SafsataStyle.dpF(a, 11), Color.TRANSPARENT, 0);
+        row.setBackground(SafsataStyle.ripple(a, base, 11, dark));
+        SafsataStyle.applyPressScale(row);
+
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(new PanelIconDrawable(svgPath, color));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(SafsataStyle.dp(a, 18), SafsataStyle.dp(a, 18));
+        ilp.setMarginEnd(SafsataStyle.dp(a, 10));
+        row.addView(icon, ilp);
+
+        TextView tv = SafsataStyle.text(a, label, 13.5f, color, true);
+        tv.setSingleLine(true);
+        row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, SafsataStyle.dp(a, 42)));
+        row.setOnClickListener(click);
+        return row;
+    }
+
+    /** Small Light / Dark chooser wired directly to the existing unified theme engine. */
+    private static void showAppearancePicker(final Activity a) {
+        if (a == null || a.isFinishing() || a.isDestroyed()) return;
+        final boolean ar = SafsataStyle.isArabic();
+        final String[] keys = {SafsataStyle.MODE_LIGHT, SafsataStyle.MODE_DARK};
+        final String[] labels = {
+                ar ? "الوضع النهاري" : "Light Mode",
+                ar ? "الوضع الليلي" : "Dark Mode"
+        };
+        int checked = SafsataStyle.isDark(a) ? 1 : 0;
+        new AlertDialog.Builder(a, SafsataStyle.dialogTheme(a))
+                .setTitle(ar ? "المظهر" : "Appearance")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    String selected = keys[which];
+                    dialog.dismiss();
+                    SafsataStyle.setMode(a, selected);
+                    Toast.makeText(
+                            a.getApplicationContext(),
+                            SafsataStyle.MODE_LIGHT.equals(selected)
+                                    ? (ar ? "تم تفعيل الوضع النهاري" : "Light mode enabled")
+                                    : (ar ? "تم تفعيل الوضع الليلي" : "Dark mode enabled"),
+                            Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                .show();
+    }
+
+    private static final class PanelIconDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path;
+
+        PanelIconDrawable(String svg, int color) {
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.9f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            Path parsed = SvgPath.parse(svg);
+            path = parsed != null ? parsed : new Path();
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            canvas.save();
+            float scale = Math.min(b.width(), b.height()) / 24f;
+            canvas.translate(b.centerX() - 12f * scale, b.centerY() - 12f * scale);
+            canvas.scale(scale, scale);
+            canvas.drawPath(path, paint);
+            canvas.restore();
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
 

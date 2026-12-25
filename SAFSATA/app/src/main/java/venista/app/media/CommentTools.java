@@ -19,16 +19,24 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Layout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.AbsListView;
+import android.widget.Button;
+import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,7 +52,6 @@ import venista.app.diag.Diag;
 import venista.app.ui.MenuExtras;
 import venista.app.ui.SafsataStyle;
 import venista.app.ui.SvgPath;
-import venista.app.ui.ViewText;
 
 /**
  * Tiny inline SAFSATA buttons placed cleanly beside each Instagram comment row:
@@ -55,22 +62,38 @@ import venista.app.ui.ViewText;
  *   <li>Neither: shows nothing.</li>
  * </ul>
  *
- * <p>Never modifies Instagram's native comment row, native Like/Reply actions, or native comment
- * context menu. Never opens a large popup dialog and never screenshots the whole comment card.</p>
+ * <p>Copy ALWAYS re-extracts the exact comment body text live from the bound comment row at tap
+ * time (never from a stale closure or a recycled container), skips every SAFSATA overlay/chip view,
+ * and refuses to copy UI button labels such as «نسخ التعليق» or «حفظ الصورة». Preserves Arabic,
+ * English, emojis, and line breaks verbatim.</p>
  */
 public final class CommentTools {
-    private static final long SCAN_MS = 180L;
+    private static final String TAG_LAYER = "ifl_comment_tools_layer";
+    private static final String TAG_CHIP = "ifl_comment_chip";
+    private static final long SCAN_MS = 120L;
     private static final int MIN_IMAGE_DP = 48;
+
     private static final String COPY_SVG =
             "M9 9H19A2 2 0 0 1 21 11V19A2 2 0 0 1 19 21H11A2 2 0 0 1 9 19V11A2 2 0 0 1 11 9Z "
                     + "M5 15H4A2 2 0 0 1 2 13V4A2 2 0 0 1 4 2H13A2 2 0 0 1 15 4V5";
     private static final String SAVE_SVG =
             "M12 4V14.5 M7.8 10.7L12 15L16.2 10.7 M5 19H19";
+
     private static final Pattern TIMESTAMP_PAT = Pattern.compile(
             "^\\d+\\s*(s|m|h|d|w|y|mo|min|hr|ث|د|س|ي|أ|ش|ثا|دق)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern COUNT_ACTION_PAT = Pattern.compile(
             "^(\\d[\\d.,kKmM\\s]*(likes?|replies?|إعجاب|رد|ردود)|view\\s+\\d.*|عرض\\s+\\d.*|see\\s+translation|عرض\\s+الترجمة|hide\\s+replies|إخفاء\\s+الردود|reply|رد|like|إعجاب|pinned|مثبّت|edited|معدّل)$",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern UI_LABEL_PAT = Pattern.compile(
+            "^(نسخ التعليق|نسخ|تم نسخ التعليق|حفظ الصورة|حفظ الصور(\\s*\\(\\d+\\))?|copy|comment copied|save(\\s*\\(\\d+\\))?|safsata)$",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final String[] COMMENT_BODY_IDS = {
+            "row_comment_textview_comment",
+            "comment_textview",
+            "row_comment_textview_content",
+            "comment_body"
+    };
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final WeakHashMap<Activity, Screen> ACTIVE = new WeakHashMap<>();
@@ -112,12 +135,12 @@ public final class CommentTools {
     private static final class Content {
         final String text;
         final List<ImageView> images;
-        final String fingerprint;
+        final WeakReference<View> bodyViewRef;
 
-        Content(String text, List<ImageView> images) {
+        Content(String text, View bodyView, List<ImageView> images) {
             this.text = text == null ? "" : text.trim();
+            this.bodyViewRef = bodyView == null ? null : new WeakReference<>(bodyView);
             this.images = images;
-            this.fingerprint = this.text.hashCode() + ":" + this.text.length() + ":" + images.size();
         }
 
         boolean hasText() { return !text.isEmpty(); }
@@ -127,6 +150,7 @@ public final class CommentTools {
 
     private static final class RowBar {
         final View row;
+        final ViewGroup layer;
         final LinearLayout container;
         final LinearLayout copyBtn;
         final LinearLayout saveBtn;
@@ -134,26 +158,32 @@ public final class CommentTools {
         final TextView saveLabel;
         final ImageView copyIcon;
         final ImageView saveIcon;
-        String fingerprint = "";
+        String boundText = "";
+        int boundImageCount = -1;
         boolean lastDark;
-        Content current;
 
-        RowBar(Activity a, View row, boolean dark, boolean ar) {
+        RowBar(Activity a, View row, ViewGroup layer, boolean dark, boolean ar) {
             this.row = row;
+            this.layer = layer;
             this.lastDark = dark;
 
             container = new LinearLayout(a);
+            container.setTag(TAG_CHIP);
             container.setOrientation(LinearLayout.HORIZONTAL);
             container.setGravity(Gravity.CENTER_VERTICAL);
             container.setLayoutDirection(ar ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
 
             copyIcon = new ImageView(a);
+            copyIcon.setTag(TAG_CHIP);
             copyLabel = SafsataStyle.text(a, ar ? "نسخ التعليق" : "Copy", 10.5f, 0, true);
+            copyLabel.setTag(TAG_CHIP);
             copyLabel.setSingleLine(true);
             copyBtn = makeChip(a, copyIcon, copyLabel);
 
             saveIcon = new ImageView(a);
+            saveIcon.setTag(TAG_CHIP);
             saveLabel = SafsataStyle.text(a, ar ? "حفظ الصورة" : "Save", 10.5f, 0, true);
+            saveLabel.setTag(TAG_CHIP);
             saveLabel.setSingleLine(true);
             saveBtn = makeChip(a, saveIcon, saveLabel);
 
@@ -165,11 +195,16 @@ public final class CommentTools {
             container.addView(saveBtn, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(a, 24)));
 
+            // Bind click handlers once to pull LIVE content directly from this exact row at tap time.
+            copyBtn.setOnClickListener(v -> copyLiveFromRow(a, this.row, this.layer, SafsataStyle.isArabic()));
+            saveBtn.setOnClickListener(v -> saveLiveFromRow(a, this.row, this.layer, SafsataStyle.isArabic()));
+
             applyTheme(a, dark);
         }
 
         private LinearLayout makeChip(Activity a, ImageView icon, TextView label) {
             LinearLayout chip = new LinearLayout(a);
+            chip.setTag(TAG_CHIP);
             chip.setOrientation(LinearLayout.HORIZONTAL);
             chip.setGravity(Gravity.CENTER_VERTICAL);
             chip.setPadding(dp(a, 7), 0, dp(a, 8), 0);
@@ -197,19 +232,19 @@ public final class CommentTools {
             saveIcon.setImageDrawable(new TinySvgDrawable(SAVE_SVG, p.text));
         }
 
-        void bind(final Activity a, final Content content, boolean dark, boolean ar) {
-            this.current = content;
-            this.fingerprint = content.fingerprint;
+        void bind(Activity a, Content content, boolean dark, boolean ar) {
+            this.boundText = content.text;
+            this.boundImageCount = content.images.size();
             if (dark != lastDark) applyTheme(a, dark);
 
             copyBtn.setVisibility(content.hasText() ? View.VISIBLE : View.GONE);
             saveBtn.setVisibility(content.hasImage() ? View.VISIBLE : View.GONE);
 
             if (content.hasText()) {
+                copyLabel.setText(ar ? "نسخ التعليق" : "Copy");
                 LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) copyBtn.getLayoutParams();
                 lp.setMarginEnd(content.hasImage() ? dp(a, 6) : 0);
                 copyBtn.setLayoutParams(lp);
-                copyBtn.setOnClickListener(v -> copyText(a, content.text, ar));
             }
             if (content.hasImage()) {
                 int n = content.images.size();
@@ -218,7 +253,6 @@ public final class CommentTools {
                 } else {
                     saveLabel.setText(ar ? "حفظ الصورة" : "Save");
                 }
-                saveBtn.setOnClickListener(v -> saveImages(a, content.images, ar));
             }
         }
     }
@@ -270,7 +304,7 @@ public final class CommentTools {
             activity = a;
             decor = (ViewGroup) a.getWindow().getDecorView();
             layer = new FrameLayout(a);
-            layer.setTag("ifl_comment_tools_layer");
+            layer.setTag(TAG_LAYER);
             layer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             layer.setClipChildren(true);
             layer.setClickable(false);
@@ -319,9 +353,9 @@ public final class CommentTools {
                 collectShown(decor, anchors, "comment_row_view_container");
                 if (anchors.isEmpty()) {
                     List<View> inner = new ArrayList<>();
-                    collectShown(decor, inner, "row_comment_textview_comment", "comment_textview", "row_comment_imageview");
+                    collectShown(decor, inner, "row_comment_textview_comment", "comment_textview", "row_comment_textview_content", "row_comment_imageview");
                     for (View v : inner) {
-                        View row = promoteToRow(v);
+                        View row = promoteToSingleCommentRow(v);
                         if (row != null && seen.add(row) && isCandidateRow(row)) foundRows.add(row);
                     }
                 } else {
@@ -331,7 +365,6 @@ public final class CommentTools {
                 }
             }
 
-            // Detect real Light/Dark state of comments sheet surface (never overrides IG).
             boolean dark = detectCommentDark(commentList != null ? commentList : (foundRows.isEmpty() ? null : foundRows.get(0)));
             boolean ar = SafsataStyle.isArabic();
 
@@ -345,7 +378,7 @@ public final class CommentTools {
             }
 
             for (View row : foundRows) {
-                Content content = inspect(activity, row);
+                Content content = inspect(activity, row, layer);
                 RowBar bar = bars.get(row);
                 if (content.isEmpty()) {
                     if (bar != null) {
@@ -355,17 +388,17 @@ public final class CommentTools {
                     continue;
                 }
                 if (bar == null) {
-                    bar = new RowBar(activity, row, dark, ar);
+                    bar = new RowBar(activity, row, layer, dark, ar);
                     bar.container.setVisibility(View.INVISIBLE);
                     layer.addView(bar.container, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                     bars.put(row, bar);
                 }
-                if (!content.fingerprint.equals(bar.fingerprint) || bar.lastDark != dark) {
+                // Compare exact text + image count (never rely on hashCode collisions).
+                if (!content.text.equals(bar.boundText)
+                        || content.images.size() != bar.boundImageCount
+                        || bar.lastDark != dark) {
                     bar.bind(activity, content, dark, ar);
-                } else {
-                    // Refresh live ImageView references in case recycled views swapped drawables.
-                    bar.current = content;
                 }
             }
             layer.setVisibility(bars.isEmpty() ? View.GONE : View.VISIBLE);
@@ -396,7 +429,6 @@ public final class CommentTools {
                     continue;
                 }
 
-                // Measure chip strip accurately once needed.
                 if (bar.container.getMeasuredWidth() <= 0 || bar.container.isLayoutRequested()) {
                     bar.container.measure(
                             View.MeasureSpec.makeMeasureSpec(Math.max(rw, dp(activity, 120)), View.MeasureSpec.AT_MOST),
@@ -407,8 +439,6 @@ public final class CommentTools {
 
                 boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
                         || SafsataStyle.isRtl(activity);
-                // Place calmly along the bottom row edge beside the comment body,
-                // clearing both the avatar side (56dp) and the Like heart icon side (48dp).
                 int avatarPad = dp(activity, 56);
                 int likePad = dp(activity, 48);
                 int x;
@@ -421,7 +451,6 @@ public final class CommentTools {
                 }
                 int y = ry + rh - bh - dp(activity, 4);
 
-                // Strictly keep buttons inside the visible comment list (never overlapping composer/header).
                 int visTop = rowVis.top - origin[1];
                 int visBot = rowVis.bottom - origin[1];
                 if (hasListClip) {
@@ -458,22 +487,35 @@ public final class CommentTools {
         }
 
         private boolean isCandidateRow(View v) {
-            if (v == null || !v.isShown() || v == layer) return false;
+            if (v == null || !v.isShown() || isOverlayView(v, layer)) return false;
+            if (isListContainer(v)) return false;
             int h = v.getHeight();
             int w = v.getWidth();
             return w >= dp(activity, 140) && h >= dp(activity, 44) && h <= dp(activity, 760);
         }
 
-        private View promoteToRow(View inner) {
+        /**
+         * Walks up ONLY while the parent still represents a SINGLE comment row.
+         * Stops immediately before any list container or any parent containing >= 2 comment bodies,
+         * preventing multiple comments from ever merging into one row.
+         */
+        private View promoteToSingleCommentRow(View inner) {
             View best = inner;
             Object cur = inner.getParent();
             int depth = 0;
-            while (cur instanceof View && depth < 5) {
+            while (cur instanceof View && depth < 4) {
                 View v = (View) cur;
+                if (isOverlayView(v, layer) || v == commentList || isListContainer(v)) {
+                    break;
+                }
+                if (countCommentAnchors(activity, v, layer) > 1) {
+                    break;
+                }
                 String name = safeIdName(v);
-                if (name.contains("comment_row") || name.contains("row_comment_container")) return v;
-                if (v == commentList) return best;
-                if (v.getWidth() >= decor.getWidth() * 0.72f && v.getHeight() <= dp(activity, 700)) {
+                if (name.contains("comment_row") || name.contains("row_comment_container")) {
+                    return v;
+                }
+                if (v.getWidth() >= decor.getWidth() * 0.72f && v.getHeight() <= dp(activity, 420)) {
                     best = v;
                 }
                 cur = v.getParent();
@@ -487,13 +529,13 @@ public final class CommentTools {
                 int id = MenuExtras.id(activity, n);
                 if (id == 0) continue;
                 View v = root.findViewById(id);
-                if (v != null && v.isShown()) return v;
+                if (v != null && v.isShown() && !isOverlayView(v, layer)) return v;
             }
             return null;
         }
 
         private void collectShown(View root, List<View> out, String... names) {
-            if (root == null || root.getVisibility() != View.VISIBLE || root == layer) return;
+            if (root == null || root.getVisibility() != View.VISIBLE || isOverlayView(root, layer)) return;
             int vid = root.getId();
             if (vid != View.NO_ID && vid > 0) {
                 for (String n : names) {
@@ -513,56 +555,155 @@ public final class CommentTools {
         }
     }
 
-    /** Extracts exact comment text and real comment images/stickers while skipping avatars & icons. */
-    private static Content inspect(Activity a, View row) {
-        String text = extractCommentText(a, row);
-        List<ImageView> images = extractCommentImages(a, row);
-        return new Content(text, images);
+    /** Counts distinct comment body/row anchors beneath {@code v} (stops early at 2). */
+    private static int countCommentAnchors(Activity a, View v, ViewGroup layer) {
+        int[] count = {0};
+        countAnchorsWalk(a, v, layer, count);
+        return count[0];
     }
 
-    private static String extractCommentText(Activity a, View row) {
-        // 1. Prefer Instagram's dedicated comment body TextView IDs.
-        String[] knownIds = {"row_comment_textview_comment", "comment_textview", "row_comment_textview_content"};
-        for (String name : knownIds) {
+    private static void countAnchorsWalk(Activity a, View v, ViewGroup layer, int[] count) {
+        if (v == null || v.getVisibility() != View.VISIBLE || isOverlayView(v, layer) || count[0] >= 2) return;
+        String id = safeIdName(v);
+        if (id.equals("row_comment_textview_comment") || id.equals("comment_textview")
+                || id.equals("row_comment_textview_content") || id.equals("comment_body")
+                || id.equals("comment_row_view_container")) {
+            count[0]++;
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount() && count[0] < 2; i++) {
+                countAnchorsWalk(a, g.getChildAt(i), layer, count);
+            }
+        }
+    }
+
+    private static boolean isOverlayView(View v, ViewGroup layer) {
+        if (v == null) return true;
+        if (v == layer) return true;
+        Object tag = v.getTag();
+        return TAG_LAYER.equals(tag) || TAG_CHIP.equals(tag);
+    }
+
+    private static boolean isListContainer(View v) {
+        if (v == null) return false;
+        if (v instanceof AbsListView || v instanceof ScrollView) return true;
+        String cn = v.getClass().getName();
+        return cn.contains("RecyclerView") || cn.contains("ListView") || cn.contains("ViewPager");
+    }
+
+    private static boolean isSafsataUiLabel(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        return t.isEmpty() || UI_LABEL_PAT.matcher(t).matches();
+    }
+
+    /** Extracts exact comment text and real comment images/stickers while skipping SAFSATA overlays. */
+    private static Content inspect(Activity a, View row, ViewGroup layer) {
+        TextResult tr = extractCommentText(a, row, layer);
+        List<ImageView> images = extractCommentImages(a, row, layer);
+        return new Content(tr.text, tr.view, images);
+    }
+
+    private static final class TextResult {
+        final String text;
+        final View view;
+        TextResult(String text, View view) {
+            this.text = text;
+            this.view = view;
+        }
+    }
+
+    private static TextResult extractCommentText(Activity a, View row, ViewGroup layer) {
+        if (row == null || isOverlayView(row, layer)) return new TextResult("", null);
+
+        // 1. Prefer Instagram's dedicated comment body View IDs, reading ONLY direct written text
+        // (never contentDescription wrappers and never recursing into unrelated children).
+        for (String name : COMMENT_BODY_IDS) {
             int id = MenuExtras.id(a, name);
             if (id == 0) continue;
             View v = row.findViewById(id);
-            if (v != null && v.isShown()) {
-                String t = cleanCommentText(ViewText.of(v));
-                if (!t.isEmpty()) return t;
+            if (v != null && v.isShown() && !isOverlayView(v, layer)) {
+                String t = cleanCommentText(readDirectText(v));
+                if (!t.isEmpty()) return new TextResult(t, v);
             }
         }
 
-        // 2. Safe fallback: collect visible body text nodes excluding username/time/action labels.
-        List<String> candidates = new ArrayList<>();
-        collectTextCandidates(row, candidates);
-        String best = "";
-        for (String c : candidates) {
-            if (c.length() > best.length()) best = c;
+        // 2. If row itself is a single comment text/layout view, read it directly.
+        if (row instanceof TextView) {
+            String t = cleanCommentText(readDirectText(row));
+            if (!t.isEmpty()) return new TextResult(t, row);
+        }
+
+        // 3. Safe fallback strictly scoped to THIS single comment row:
+        // stop at nested list/row boundaries and skip all UI/action/overlay nodes.
+        List<TextResult> candidates = new ArrayList<>();
+        collectTextCandidates(row, row, layer, candidates);
+        if (candidates.isEmpty()) return new TextResult("", null);
+
+        // Prefer primary comment body candidate (first non-username candidate with text, or longest if tied).
+        TextResult best = candidates.get(0);
+        for (int i = 1; i < candidates.size(); i++) {
+            TextResult c = candidates.get(i);
+            if (c.text.length() > best.text.length()) {
+                best = c;
+            }
         }
         return best;
     }
 
-    private static void collectTextCandidates(View v, List<String> out) {
-        if (v == null || v.getVisibility() != View.VISIBLE) return;
+    /** Reads exact text drawn by a single view (supports Arabic, English, emoji, and custom Layout views). */
+    private static String readDirectText(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return "";
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            return cs == null ? "" : cs.toString();
+        }
+        // Custom Canvas/Litho text view: inspect only its own Layout field (NO contentDescription).
+        for (Class<?> c = v.getClass(); c != null && c != View.class && c != ViewGroup.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!Layout.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Layout layout = (Layout) f.get(v);
+                    if (layout != null && layout.getText() != null) {
+                        return layout.getText().toString();
+                    }
+                } catch (Throwable ignored) { }
+            }
+        }
+        return "";
+    }
+
+    private static void collectTextCandidates(View rootRow, View v, ViewGroup layer, List<TextResult> out) {
+        if (v == null || v.getVisibility() != View.VISIBLE || isOverlayView(v, layer)) return;
+        if (v != rootRow && isListContainer(v)) return;
+        if (v instanceof Button || v instanceof CompoundButton || v instanceof EditText) return;
+
         String id = safeIdName(v);
+        if (v != rootRow && id.equals("comment_row_view_container")) return;
         if (id.contains("username") || id.contains("author") || id.contains("time")
                 || id.contains("like") || id.contains("reply") || id.contains("count")
-                || id.contains("translation") || id.contains("badge") || id.contains("action")) {
+                || id.contains("translation") || id.contains("badge") || id.contains("action")
+                || id.contains("button") || id.contains("chip") || id.contains("composer")
+                || id.contains("header") || id.contains("footer")) {
             return;
         }
         if (v instanceof TextView) {
-            CharSequence cs = ((TextView) v).getText();
-            if (cs != null) {
-                String cleaned = cleanCommentText(cs.toString());
-                if (!cleaned.isEmpty()) out.add(cleaned);
-            }
+            String cleaned = cleanCommentText(readDirectText(v));
+            if (!cleaned.isEmpty()) out.add(new TextResult(cleaned, v));
+            return;
+        }
+        String drawn = cleanCommentText(readDirectText(v));
+        if (!drawn.isEmpty()) {
+            out.add(new TextResult(drawn, v));
             return;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                collectTextCandidates(g.getChildAt(i), out);
+                collectTextCandidates(rootRow, g.getChildAt(i), layer, out);
             }
         }
     }
@@ -571,22 +712,25 @@ public final class CommentTools {
         if (raw == null) return "";
         String t = raw.trim();
         if (t.isEmpty()) return "";
+        if (isSafsataUiLabel(t)) return "";
         if (TIMESTAMP_PAT.matcher(t).matches()) return "";
         if (COUNT_ACTION_PAT.matcher(t).matches()) return "";
         return t;
     }
 
-    private static List<ImageView> extractCommentImages(Activity a, View row) {
+    private static List<ImageView> extractCommentImages(Activity a, View row, ViewGroup layer) {
         List<ImageView> out = new ArrayList<>();
         Set<Object> seenDrawables = new HashSet<>();
         int minPx = dp(a, MIN_IMAGE_DP);
-        collectImages(a, row, minPx, out, seenDrawables);
+        collectImages(row, row, layer, minPx, out, seenDrawables);
         return out;
     }
 
-    private static void collectImages(Activity a, View v, int minPx,
+    private static void collectImages(View rootRow, View v, ViewGroup layer, int minPx,
                                       List<ImageView> out, Set<Object> seen) {
-        if (v == null || v.getVisibility() != View.VISIBLE) return;
+        if (v == null || v.getVisibility() != View.VISIBLE || isOverlayView(v, layer)) return;
+        if (v != rootRow && isListContainer(v)) return;
+        if (v != rootRow && safeIdName(v).equals("comment_row_view_container")) return;
         if (v instanceof ImageView) {
             ImageView iv = (ImageView) v;
             if (isCommentContentImage(iv, minPx)) {
@@ -600,7 +744,7 @@ public final class CommentTools {
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                collectImages(a, g.getChildAt(i), minPx, out, seen);
+                collectImages(rootRow, g.getChildAt(i), layer, minPx, out, seen);
             }
         }
     }
@@ -629,15 +773,26 @@ public final class CommentTools {
         return true;
     }
 
+    /** Always pulls the live text from this exact comment row at the moment the user taps Copy. */
+    private static void copyLiveFromRow(Activity a, View row, ViewGroup layer, boolean ar) {
+        if (row == null || !row.isAttachedToWindow() || !row.isShown()) {
+            toast(a, ar ? "تعذر تحديد التعليق، أعد المحاولة" : "Could not locate comment");
+            return;
+        }
+        TextResult live = extractCommentText(a, row, layer);
+        copyText(a, live.text, ar);
+    }
+
     private static void copyText(Activity a, String text, boolean ar) {
-        if (text == null || text.trim().isEmpty()) {
-            toast(a, ar ? "لا يوجد نص للنسخ" : "No text to copy");
+        String clean = text == null ? "" : text.trim();
+        if (clean.isEmpty() || isSafsataUiLabel(clean)) {
+            toast(a, ar ? "تعذر استخراج نص التعليق" : "Could not extract comment text");
             return;
         }
         try {
             ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("comment", text));
+                cm.setPrimaryClip(ClipData.newPlainText("comment", clean));
                 toast(a, ar ? "تم نسخ التعليق" : "Comment copied");
             } else {
                 toast(a, ar ? "تعذر نسخ التعليق" : "Failed to copy comment");
@@ -646,6 +801,16 @@ public final class CommentTools {
             Diag.note("comment.copy_err", t.toString());
             toast(a, ar ? "تعذر نسخ التعليق" : "Failed to copy comment");
         }
+    }
+
+    /** Always pulls the live comment images/stickers from this exact row at tap time. */
+    private static void saveLiveFromRow(Activity a, View row, ViewGroup layer, boolean ar) {
+        if (row == null || !row.isAttachedToWindow() || !row.isShown()) {
+            toast(a, ar ? "تعذر تحديد الصورة" : "Could not locate image");
+            return;
+        }
+        List<ImageView> liveImages = extractCommentImages(a, row, layer);
+        saveImages(a, liveImages, ar);
     }
 
     private static void saveImages(Activity a, List<ImageView> views, boolean ar) {
