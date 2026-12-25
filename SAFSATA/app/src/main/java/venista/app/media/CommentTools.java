@@ -22,7 +22,9 @@ import android.text.Layout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.inspector.WindowInspector;
 import android.widget.AbsListView;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -54,22 +56,32 @@ import venista.app.ui.SafsataStyle;
 import venista.app.ui.SvgPath;
 
 /**
- * Visible inline copy icon button placed directly beside each comment's Like (heart) button.
+ * Always-visible inline copy icon button placed directly beside each comment's Like (heart) button.
  *
+ * <p>Why previous versions only appeared after tapping a comment:</p>
  * <ul>
- *   <li>Single tap only — NO long-press, NO popup menu, NO tap-to-reveal.</li>
- *   <li>Icon-only compact button (26dp target, 14.5dp crisp SVG) matching Light/Dark & RTL/LTR.</li>
- *   <li>Hidden automatically when a comment has no copyable text.</li>
- *   <li>Image/sticker comments also get a matching tiny save icon button adjacent to copy.</li>
- *   <li>Re-extracts live text strictly from the bound comment row (or live Compose row band) at
- *       tap time so RecyclerView/Compose recycling can never copy another comment or UI label.</li>
+ *   <li>Scanning only ran inside {@code OnPreDrawListener} with a 120ms throttle and zero idle
+ *       heartbeat — once the comment sheet finished animating open and became idle, missed frames
+ *       never re-scanned until a tap triggered a redraw.</li>
+ *   <li>The overlay {@code layer} lived only on {@code Activity.decor} with elevation {@code 0}
+ *       and never called {@code bringToFront()}, so bottom-sheet dialogs/windows or elevated rows
+ *       covered it or hid comments in a separate window root.</li>
+ *   <li>Buttons started as {@code INVISIBLE} instead of being inserted inline into the comment
+ *       interaction row or positioned immediately on creation.</li>
  * </ul>
+ *
+ * <p>Fix: inserts directly into classic horizontal {@code LinearLayout} comment rows beside the
+ * heart button (zero overlap, native scroll &amp; z-order, visible by default), and for
+ * {@code ConstraintLayout} / Litho / Jetpack Compose rows attaches an elevated, window-matched
+ * overlay layer directly to the active comment window driven by both {@code OnPreDrawListener}
+ * and a lightweight idle-safe heartbeat.</p>
  */
 public final class CommentTools {
     private static final String TAG_LAYER = "ifl_comment_tools_layer";
     private static final String TAG_CHIP = "ifl_comment_chip";
-    private static final long SCAN_MS = 120L;
-    private static final long COMPOSE_SCAN_MS = 260L;
+    private static final long SCAN_MS = 140L;
+    private static final long HEARTBEAT_MS = 180L;
+    private static final long COMPOSE_SCAN_MS = 240L;
     private static final int MIN_IMAGE_DP = 48;
     private static final int BTN_DP = 26;
     private static final int ICON_DP = 14;
@@ -89,7 +101,7 @@ public final class CommentTools {
             "^(نسخ التعليق|نسخ|تم النسخ|تم نسخ التعليق|حفظ الصورة|حفظ الصور(\\s*\\(\\d+\\))?|حفظ|copy|copied|comment copied|save(\\s*\\(\\d+\\))?|safsata)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern LIKE_DESC_PAT = Pattern.compile(
-            ".*(like\\s+comment|unlike\\s+comment|^like$|^unlike$|إعجاب\\s+بالتعليق|إلغاء\\s+الإعجاب|أعجبني\\s+التعليق|^إعجاب$|^أعجبني$).*",
+            ".*(like\\s+comment|unlike\\s+comment|double\\s+tap\\s+to\\s+like|^like$|^unlike$|^heart$|إعجاب\\s+بالتعليق|إلغاء\\s+الإعجاب|أعجبني\\s+التعليق|انقر\\s+مرتين\\s+للإعجاب|^إعجاب$|^أعجبني$).*",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern HANDLE_PAT = Pattern.compile("^@?[A-Za-z0-9._]{2,32}$");
     private static final Pattern PURE_COUNT_PAT = Pattern.compile("^\\d[\\d.,kKmM]*$");
@@ -177,6 +189,21 @@ public final class CommentTools {
         boolean isEmpty() { return !hasText() && !hasImage(); }
     }
 
+    /** Descriptor for a safe inline insertion slot inside a classic horizontal LinearLayout row. */
+    private static final class InlineSlot {
+        final LinearLayout parent;
+        final int index;
+        final boolean isVerticalLikeColumn;
+        final int heartTopOffsetPx;
+
+        InlineSlot(LinearLayout parent, int index, boolean isVerticalLikeColumn, int heartTopOffsetPx) {
+            this.parent = parent;
+            this.index = index;
+            this.isVerticalLikeColumn = isVerticalLikeColumn;
+            this.heartTopOffsetPx = heartTopOffsetPx;
+        }
+    }
+
     /** Icon-only copy/save button group bound strictly to one comment row. */
     private static final class RowBar {
         final View row;
@@ -187,10 +214,12 @@ public final class CommentTools {
         final ImageView copyIcon;
         final ImageView saveIcon;
         WeakReference<View> likeRef;
+        WeakReference<LinearLayout> inlineParentRef;
         String boundText = "";
         int boundImageCount = -1;
         boolean lastDark;
         boolean lastLikeOnRight = true;
+        boolean isInline;
 
         RowBar(Activity a, View row, ViewGroup layer, boolean dark, boolean ar) {
             this.row = row;
@@ -202,6 +231,7 @@ public final class CommentTools {
             container.setOrientation(LinearLayout.HORIZONTAL);
             container.setGravity(Gravity.CENTER_VERTICAL);
             container.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            container.setVisibility(View.VISIBLE);
 
             copyIcon = makeIconView(a);
             copyBtn = makeIconButton(a, copyIcon, ar ? "نسخ" : "Copy");
@@ -259,6 +289,17 @@ public final class CommentTools {
                 saveBtn.setContentDescription(ar ? "حفظ" : "Save");
             }
         }
+
+        void detachFromParent() {
+            ViewParent p = container.getParent();
+            if (p instanceof ViewGroup) {
+                try {
+                    ((ViewGroup) p).removeView(container);
+                } catch (Throwable ignored) { }
+            }
+            inlineParentRef = null;
+            isInline = false;
+        }
     }
 
     /** Icon-only copy button bound to one live Jetpack Compose comment heart node. */
@@ -277,6 +318,7 @@ public final class CommentTools {
 
             copyIcon = makeIconView(a);
             copyBtn = makeIconButton(a, copyIcon, ar ? "نسخ" : "Copy");
+            copyBtn.setVisibility(View.VISIBLE);
             copyBtn.setOnClickListener(v -> copyLiveFromCompose(a, this.host, this.heartId, SafsataStyle.isArabic()));
             applyTheme(a, dark);
         }
@@ -301,6 +343,7 @@ public final class CommentTools {
         btn.setTag(TAG_CHIP);
         btn.setClickable(true);
         btn.setFocusable(true);
+        btn.setVisibility(View.VISIBLE);
         btn.setContentDescription(contentDesc);
         int ic = dp(a, ICON_DP);
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(ic, ic, Gravity.CENTER);
@@ -343,6 +386,8 @@ public final class CommentTools {
         private final Activity activity;
         private final ViewGroup decor;
         private final FrameLayout layer;
+        private ViewGroup targetRoot;
+        private ViewTreeObserver observedVto;
         private final Map<View, RowBar> bars = new HashMap<>();
         private final Map<Integer, ComposeBar> composeBars = new HashMap<>();
         private final int[] origin = new int[2];
@@ -357,38 +402,110 @@ public final class CommentTools {
         private View composeHost;
         private long lastScan;
         private long lastComposeScan;
+        private boolean active;
+
+        private final Runnable heartbeat = new Runnable() {
+            @Override public void run() {
+                if (!active) return;
+                try {
+                    long now = SystemClock.uptimeMillis();
+                    scan(now);
+                    positionOverlayBars();
+                } catch (Throwable t) {
+                    layer.setVisibility(View.GONE);
+                    Diag.note("comment.heartbeat", t.toString());
+                }
+                if (active) MAIN.postDelayed(this, HEARTBEAT_MS);
+            }
+        };
 
         Screen(Activity a) {
             activity = a;
             decor = (ViewGroup) a.getWindow().getDecorView();
+            targetRoot = decor;
             layer = new FrameLayout(a);
             layer.setTag(TAG_LAYER);
             layer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             layer.setClipChildren(true);
             layer.setClickable(false);
+            layer.setFocusable(false);
+            layer.setElevation(dp(a, 16));
         }
 
         void begin() {
-            decor.addView(layer, new FrameLayout.LayoutParams(-1, -1));
-            decor.getViewTreeObserver().addOnPreDrawListener(this);
+            active = true;
+            attachLayerTo(decor);
+            MAIN.post(heartbeat);
         }
 
         void end() {
-            ViewTreeObserver vto = decor.getViewTreeObserver();
-            if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(this);
-            decor.removeView(layer);
-            bars.clear();
-            composeBars.clear();
+            active = false;
+            MAIN.removeCallbacks(heartbeat);
+            detachPreDraw();
+            clearClassicBars();
+            clearComposeBars();
+            ViewParent p = layer.getParent();
+            if (p instanceof ViewGroup) {
+                try {
+                    ((ViewGroup) p).removeView(layer);
+                } catch (Throwable ignored) { }
+            }
+            targetRoot = decor;
+        }
+
+        private void attachLayerTo(ViewGroup root) {
+            if (root == null) root = decor;
+            if (layer.getParent() != root) {
+                ViewParent prev = layer.getParent();
+                if (prev instanceof ViewGroup) {
+                    try {
+                        ((ViewGroup) prev).removeView(layer);
+                    } catch (Throwable ignored) { }
+                }
+                detachPreDraw();
+                try {
+                    root.addView(layer, new FrameLayout.LayoutParams(-1, -1));
+                    layer.setElevation(dp(activity, 16));
+                    layer.bringToFront();
+                    targetRoot = root;
+                } catch (Throwable t) {
+                    Diag.note("comment.attach_layer", t.toString());
+                    targetRoot = decor;
+                }
+                attachPreDraw(targetRoot);
+            } else if (root.getChildCount() > 0 && root.getChildAt(root.getChildCount() - 1) != layer) {
+                layer.bringToFront();
+            }
+        }
+
+        private void attachPreDraw(View root) {
+            try {
+                ViewTreeObserver vto = root.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.addOnPreDrawListener(this);
+                    observedVto = vto;
+                }
+            } catch (Throwable ignored) { }
+        }
+
+        private void detachPreDraw() {
+            if (observedVto != null && observedVto.isAlive()) {
+                try {
+                    observedVto.removeOnPreDrawListener(this);
+                } catch (Throwable ignored) { }
+            }
+            observedVto = null;
         }
 
         @Override public boolean onPreDraw() {
+            if (!active) return true;
             try {
                 long now = SystemClock.uptimeMillis();
                 if (now - lastScan >= SCAN_MS) {
                     lastScan = now;
                     scan(now);
                 }
-                position();
+                positionOverlayBars();
             } catch (Throwable t) {
                 layer.setVisibility(View.GONE);
                 Diag.note("comment.frame", t.toString());
@@ -396,28 +513,65 @@ public final class CommentTools {
             return true;
         }
 
+        private ViewGroup findActiveCommentRoot() {
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    List<View> roots = WindowInspector.getGlobalWindowViews();
+                    if (roots != null) {
+                        for (int i = roots.size() - 1; i >= 0; i--) {
+                            View r = roots.get(i);
+                            if (!(r instanceof ViewGroup) || !r.isShown()) continue;
+                            if (TAG_LAYER.equals(r.getTag()) || TAG_CHIP.equals(r.getTag())) continue;
+                            if (hasCommentAnchor(r)) {
+                                return (ViewGroup) r;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) { }
+            }
+            return decor;
+        }
+
+        private boolean hasCommentAnchor(View root) {
+            for (String n : COMMENT_SCREEN_IDS) {
+                int id = MenuExtras.id(activity, n);
+                if (id == 0) continue;
+                View v = root.findViewById(id);
+                if (v != null && v.isShown() && !isOverlayView(v, layer)) return true;
+            }
+            return false;
+        }
+
         private void scan(long now) {
+            lastScan = now;
+            ViewGroup activeRoot = findActiveCommentRoot();
+            if (activeRoot != targetRoot || (layer.getParent() == activeRoot
+                    && activeRoot.getChildAt(activeRoot.getChildCount() - 1) != layer
+                    && hasOverlayBars())) {
+                attachLayerTo(activeRoot);
+            }
+
             foundRows.clear();
-            commentList = findFirstShown(decor, "comment_list_view", "comments_recycler_view");
+            commentList = findFirstShown(activeRoot, "comment_list_view", "comments_recycler_view");
             if (commentList instanceof ViewGroup) {
                 collectLeafCommentRows((ViewGroup) commentList, foundRows, new HashSet<View>(), 0);
             }
             if (foundRows.isEmpty()) {
                 Set<View> seen = new HashSet<>();
                 List<View> anchors = new ArrayList<>();
-                collectShown(decor, anchors, "comment_row_view_container");
+                collectShown(activeRoot, anchors, "comment_row_view_container");
                 if (!anchors.isEmpty()) {
                     for (View v : anchors) {
                         if (seen.add(v) && isCandidateRow(v) && countCommentAnchors(activity, v, layer) <= 1) {
                             foundRows.add(v);
                         }
                     }
-                } else {
+                } else if (hasCommentAnchor(activeRoot)) {
                     List<View> inner = new ArrayList<>();
-                    collectShown(decor, inner, "row_comment_textview_comment", "comment_textview",
+                    collectShown(activeRoot, inner, "row_comment_textview_comment", "comment_textview",
                             "row_comment_textview_content", "row_comment_imageview");
                     for (View v : inner) {
-                        View row = promoteToSingleCommentRow(v);
+                        View row = promoteToSingleCommentRow(v, activeRoot);
                         if (row != null && seen.add(row) && isCandidateRow(row)) foundRows.add(row);
                     }
                 }
@@ -432,26 +586,24 @@ public final class CommentTools {
                 while (it.hasNext()) {
                     Map.Entry<View, RowBar> e = it.next();
                     if (!foundRows.contains(e.getKey())) {
-                        layer.removeView(e.getValue().container);
+                        e.getValue().detachFromParent();
                         it.remove();
                     }
                 }
 
+                int overlayCount = 0;
                 for (View row : foundRows) {
                     Content content = inspect(activity, row, layer);
                     RowBar bar = bars.get(row);
                     if (content.isEmpty()) {
                         if (bar != null) {
-                            layer.removeView(bar.container);
+                            bar.detachFromParent();
                             bars.remove(row);
                         }
                         continue;
                     }
                     if (bar == null) {
                         bar = new RowBar(activity, row, layer, dark, ar);
-                        bar.container.setVisibility(View.INVISIBLE);
-                        layer.addView(bar.container, new FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                         bars.put(row, bar);
                     }
                     if (!content.text.equals(bar.boundText)
@@ -461,30 +613,184 @@ public final class CommentTools {
                     } else if (content.likeViewRef != null) {
                         bar.likeRef = content.likeViewRef;
                     }
+
+                    View likeView = bar.likeRef == null ? null : bar.likeRef.get();
+                    if (!isValidLikeView(activity, likeView, row, layer)) {
+                        likeView = findLikeButton(activity, row, layer);
+                        bar.likeRef = likeView == null ? null : new WeakReference<>(likeView);
+                    }
+
+                    if (!tryAttachInline(bar, likeView, row)) {
+                        attachToOverlay(bar);
+                        overlayCount++;
+                        positionSingleOverlayBar(bar, hasListClip());
+                    } else {
+                        bar.container.setVisibility(View.VISIBLE);
+                    }
                 }
-                layer.setVisibility(bars.isEmpty() ? View.GONE : View.VISIBLE);
+                if (overlayCount > 0) {
+                    layer.setVisibility(View.VISIBLE);
+                    if (targetRoot.getChildAt(targetRoot.getChildCount() - 1) != layer) {
+                        layer.bringToFront();
+                    }
+                } else {
+                    layer.setVisibility(View.GONE);
+                }
                 return;
             }
 
             // No classic View comment rows found: clear classic bars and check Compose comment sheet.
             clearClassicBars();
-            if (!isCommentScreenOpen()) {
+            if (!hasCommentAnchor(activeRoot)) {
                 clearComposeBars();
                 layer.setVisibility(View.GONE);
                 return;
             }
-            if (now - lastComposeScan < COMPOSE_SCAN_MS) {
-                layer.setVisibility(composeBars.isEmpty() ? View.GONE : View.VISIBLE);
+            if (now - lastComposeScan < COMPOSE_SCAN_MS && !composeBars.isEmpty()) {
+                layer.setVisibility(View.VISIBLE);
                 return;
             }
             lastComposeScan = now;
-            scanComposeComments();
-            layer.setVisibility(composeBars.isEmpty() ? View.GONE : View.VISIBLE);
+            scanComposeComments(activeRoot);
+            if (!composeBars.isEmpty()) {
+                layer.setVisibility(View.VISIBLE);
+                if (targetRoot.getChildAt(targetRoot.getChildCount() - 1) != layer) {
+                    layer.bringToFront();
+                }
+                positionOverlayBars();
+            } else {
+                layer.setVisibility(View.GONE);
+            }
         }
 
-        private void scanComposeComments() {
-            View hostRoot = commentList != null ? commentList : decor;
-            View host = findCommentComposeHost(hostRoot);
+        private boolean hasOverlayBars() {
+            if (!composeBars.isEmpty()) return true;
+            for (RowBar b : bars.values()) {
+                if (!b.isInline) return true;
+            }
+            return false;
+        }
+
+        private boolean hasListClip() {
+            if (commentList != null && commentList.isShown() && commentList.getGlobalVisibleRect(listClip)) {
+                layer.getLocationOnScreen(origin);
+                listClip.offset(-origin[0], -origin[1]);
+                return true;
+            }
+            return false;
+        }
+
+        /**
+         * Places the button directly inside Instagram's own classic horizontal LinearLayout row
+         * beside the Like (heart) button so it is ALWAYS visible immediately with native scroll
+         * and zero z-order risk. Returns false for ConstraintLayout / Litho / Compose rows.
+         */
+        private boolean tryAttachInline(RowBar bar, View likeView, View row) {
+            InlineSlot slot = findInlineSlot(likeView, row);
+            if (slot == null) return false;
+
+            LinearLayout curParent = bar.inlineParentRef == null ? null : bar.inlineParentRef.get();
+            if (bar.isInline && curParent == slot.parent && bar.container.getParent() == slot.parent) {
+                return true;
+            }
+
+            // Cleanly move bar.container into the exact interaction row right beside the heart.
+            bar.detachFromParent();
+            bar.container.setTranslationX(0f);
+            bar.container.setTranslationY(0f);
+
+            int h = dp(activity, BTN_DP);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, h);
+            lp.gravity = slot.isVerticalLikeColumn ? Gravity.TOP : Gravity.CENTER_VERTICAL;
+            if (slot.isVerticalLikeColumn && slot.heartTopOffsetPx > 0) {
+                lp.topMargin = slot.heartTopOffsetPx;
+            }
+            int sideGap = dp(activity, 2);
+            lp.setMarginEnd(sideGap);
+            lp.setMarginStart(sideGap);
+
+            boolean likeOnRight = isLikeOnRightSide(likeView, row);
+            bar.setSide(likeOnRight);
+
+            int insertIdx = Math.max(0, Math.min(slot.index, slot.parent.getChildCount()));
+            try {
+                slot.parent.addView(bar.container, insertIdx, lp);
+                bar.inlineParentRef = new WeakReference<>(slot.parent);
+                bar.isInline = true;
+                bar.container.setVisibility(View.VISIBLE);
+                return true;
+            } catch (Throwable t) {
+                Diag.note("comment.inline_err", t.toString());
+                bar.inlineParentRef = null;
+                bar.isInline = false;
+                return false;
+            }
+        }
+
+        private void attachToOverlay(RowBar bar) {
+            if (!bar.isInline && bar.container.getParent() == layer) return;
+            bar.detachFromParent();
+            layer.addView(bar.container, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            bar.isInline = false;
+        }
+
+        private InlineSlot findInlineSlot(View likeView, View row) {
+            if (likeView == null || row == null) return null;
+            ViewParent p1 = likeView.getParent();
+            if (!(p1 instanceof ViewGroup)) return null;
+            ViewGroup g1 = (ViewGroup) p1;
+            if (isUnsafeInlineParent(g1) || !isInsideRow(g1, row)) return null;
+
+            if (g1 instanceof LinearLayout && ((LinearLayout) g1).getOrientation() == LinearLayout.HORIZONTAL) {
+                int idx = g1.indexOfChild(likeView);
+                if (idx >= 0) return new InlineSlot((LinearLayout) g1, idx, false, 0);
+            }
+
+            // Common Instagram layout: vertical LinearLayout [heart icon, like count] inside a horizontal LinearLayout row.
+            if (g1 instanceof LinearLayout && ((LinearLayout) g1).getOrientation() == LinearLayout.VERTICAL) {
+                ViewParent p2 = g1.getParent();
+                if (p2 instanceof LinearLayout && !isUnsafeInlineParent((ViewGroup) p2) && isInsideRow((View) p2, row)) {
+                    LinearLayout rowLinear = (LinearLayout) p2;
+                    if (rowLinear.getOrientation() == LinearLayout.HORIZONTAL) {
+                        int colIdx = rowLinear.indexOfChild(g1);
+                        if (colIdx >= 0) {
+                            int topOff = Math.max(0, likeView.getTop() + (likeView.getHeight() - dp(activity, BTN_DP)) / 2);
+                            return new InlineSlot(rowLinear, colIdx, true, topOff);
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+
+        private boolean isUnsafeInlineParent(ViewGroup g) {
+            String cn = g.getClass().getName();
+            return cn.contains("Litho") || cn.contains("ComponentHost") || cn.contains("Compose");
+        }
+
+        private boolean isInsideRow(View v, View row) {
+            Object cur = v;
+            while (cur instanceof View) {
+                if (cur == row) return true;
+                cur = ((View) cur).getParent();
+            }
+            return false;
+        }
+
+        private boolean isLikeOnRightSide(View likeView, View row) {
+            likeView.getLocationOnScreen(likePos);
+            row.getLocationOnScreen(rowPos);
+            float likeCenter = likePos[0] + likeView.getWidth() / 2f;
+            float rowCenter = rowPos[0] + row.getWidth() / 2f;
+            return likeCenter >= rowCenter;
+        }
+
+        private void scanComposeComments(ViewGroup activeRoot) {
+            View sheetRoot = findFirstShown(activeRoot, "layout_container_bottom_sheet");
+            View searchRoot = commentList != null ? commentList : (sheetRoot != null ? sheetRoot : activeRoot);
+            View host = findCommentComposeHost(searchRoot);
             if (host == null || !host.isShown()) {
                 clearComposeBars();
                 return;
@@ -507,7 +813,6 @@ public final class CommentTools {
                 ComposeBar bar = composeBars.get(heart.id);
                 if (bar == null) {
                     bar = new ComposeBar(activity, host, heart.id, dark, ar);
-                    bar.copyBtn.setVisibility(View.INVISIBLE);
                     int size = dp(activity, BTN_DP);
                     layer.addView(bar.copyBtn, new FrameLayout.LayoutParams(size, size));
                     composeBars.put(heart.id, bar);
@@ -527,89 +832,17 @@ public final class CommentTools {
             }
         }
 
-        private void position() {
-            if (bars.isEmpty() && composeBars.isEmpty()) return;
+        private void positionOverlayBars() {
+            if (!hasOverlayBars()) return;
             layer.getLocationOnScreen(origin);
-            boolean hasListClip = commentList != null && commentList.isShown() && commentList.getGlobalVisibleRect(listClip);
-            if (hasListClip) {
+            boolean hasClip = commentList != null && commentList.isShown() && commentList.getGlobalVisibleRect(listClip);
+            if (hasClip) {
                 listClip.offset(-origin[0], -origin[1]);
             }
 
-            if (!bars.isEmpty()) {
-                int h = dp(activity, BTN_DP);
-                int gap = dp(activity, 2);
-                for (RowBar bar : bars.values()) {
-                    View row = bar.row;
-                    if (!row.isAttachedToWindow() || !row.isShown() || !row.getGlobalVisibleRect(rowVis)) {
-                        bar.container.setVisibility(View.INVISIBLE);
-                        continue;
-                    }
-                    row.getLocationOnScreen(rowPos);
-                    int rx = rowPos[0] - origin[0];
-                    int ry = rowPos[1] - origin[1];
-                    int rw = row.getWidth();
-                    int rh = row.getHeight();
-                    if (rw < dp(activity, 120) || rh < dp(activity, 36)) {
-                        bar.container.setVisibility(View.INVISIBLE);
-                        continue;
-                    }
-
-                    if (bar.container.getMeasuredWidth() <= 0 || bar.container.isLayoutRequested()) {
-                        bar.container.measure(
-                                View.MeasureSpec.makeMeasureSpec(Math.max(rw, dp(activity, 64)), View.MeasureSpec.AT_MOST),
-                                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
-                    }
-                    int bw = bar.container.getMeasuredWidth();
-                    int bh = Math.max(h, bar.container.getMeasuredHeight());
-
-                    View likeView = bar.likeRef == null ? null : bar.likeRef.get();
-                    if (!isValidLikeView(activity, likeView, row, layer)) {
-                        likeView = findLikeButton(activity, row, layer);
-                        bar.likeRef = likeView == null ? null : new WeakReference<>(likeView);
-                    }
-
-                    int x;
-                    int y;
-                    if (likeView != null) {
-                        likeView.getLocationOnScreen(likePos);
-                        int lx = likePos[0] - origin[0];
-                        int ly = likePos[1] - origin[1];
-                        int lw = likeView.getWidth();
-                        int lh = likeView.getHeight();
-                        boolean likeOnRight = (lx + lw / 2f) >= (rx + rw / 2f);
-                        bar.setSide(likeOnRight);
-                        x = likeOnRight ? (lx - gap - bw) : (lx + lw + gap);
-                        y = ly + (lh - bh) / 2;
-                    } else {
-                        boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
-                                || SafsataStyle.isRtl(activity);
-                        bar.setSide(!rtl);
-                        int heartReserve = dp(activity, 42);
-                        x = rtl ? (rx + heartReserve) : (rx + rw - heartReserve - bw);
-                        y = ry + Math.min(dp(activity, 18), Math.max(dp(activity, 2), (rh - bh) / 2));
-                    }
-
-                    int minX = rx + dp(activity, 2);
-                    int maxX = rx + rw - bw - dp(activity, 2);
-                    if (maxX >= minX) {
-                        x = Math.max(minX, Math.min(maxX, x));
-                    }
-
-                    int visTop = rowVis.top - origin[1];
-                    int visBot = rowVis.bottom - origin[1];
-                    if (hasListClip) {
-                        visTop = Math.max(visTop, listClip.top);
-                        visBot = Math.min(visBot, listClip.bottom);
-                    }
-                    if (y < visTop - dp(activity, 2) || y + bh > visBot + dp(activity, 2)) {
-                        bar.container.setVisibility(View.INVISIBLE);
-                        continue;
-                    }
-
-                    bar.container.setTranslationX(x);
-                    bar.container.setTranslationY(y);
-                    bar.container.setVisibility(View.VISIBLE);
-                }
+            for (RowBar bar : bars.values()) {
+                if (bar.isInline) continue;
+                positionSingleOverlayBar(bar, hasClip);
             }
 
             if (!composeBars.isEmpty()) {
@@ -627,6 +860,8 @@ public final class CommentTools {
                     if (ComposeNodes.boundsOf(bar.host, bar.heartId, composeRect)) {
                         bar.lastHeartBounds.set(composeRect);
                     } else {
+                        // Force an immediate re-scan on the next heartbeat tick instead of staying hidden.
+                        lastComposeScan = 0L;
                         bar.copyBtn.setVisibility(View.INVISIBLE);
                         continue;
                     }
@@ -640,7 +875,7 @@ public final class CommentTools {
                     int x = likeOnRight ? (lx - gap - size) : (lx + lw + gap);
                     int y = ly + (lh - size) / 2;
 
-                    if (hasHostClip && (y < hostRect.top || y + size > hostRect.bottom)) {
+                    if (hasHostClip && (y < hostRect.top - dp(activity, 2) || y + size > hostRect.bottom + dp(activity, 2))) {
                         bar.copyBtn.setVisibility(View.INVISIBLE);
                         continue;
                     }
@@ -651,8 +886,84 @@ public final class CommentTools {
             }
         }
 
+        private void positionSingleOverlayBar(RowBar bar, boolean hasClip) {
+            View row = bar.row;
+            if (!row.isAttachedToWindow() || !row.isShown() || !row.getGlobalVisibleRect(rowVis)) {
+                bar.container.setVisibility(View.INVISIBLE);
+                return;
+            }
+            layer.getLocationOnScreen(origin);
+            row.getLocationOnScreen(rowPos);
+            int rx = rowPos[0] - origin[0];
+            int ry = rowPos[1] - origin[1];
+            int rw = row.getWidth();
+            int rh = row.getHeight();
+            if (rw < dp(activity, 120) || rh < dp(activity, 36)) {
+                bar.container.setVisibility(View.INVISIBLE);
+                return;
+            }
+
+            int h = dp(activity, BTN_DP);
+            int gap = dp(activity, 2);
+            if (bar.container.getMeasuredWidth() <= 0 || bar.container.isLayoutRequested()) {
+                bar.container.measure(
+                        View.MeasureSpec.makeMeasureSpec(Math.max(rw, dp(activity, 64)), View.MeasureSpec.AT_MOST),
+                        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            }
+            int bw = bar.container.getMeasuredWidth();
+            int bh = Math.max(h, bar.container.getMeasuredHeight());
+
+            View likeView = bar.likeRef == null ? null : bar.likeRef.get();
+            if (!isValidLikeView(activity, likeView, row, layer)) {
+                likeView = findLikeButton(activity, row, layer);
+                bar.likeRef = likeView == null ? null : new WeakReference<>(likeView);
+            }
+
+            int x;
+            int y;
+            if (likeView != null) {
+                likeView.getLocationOnScreen(likePos);
+                int lx = likePos[0] - origin[0];
+                int ly = likePos[1] - origin[1];
+                int lw = likeView.getWidth();
+                int lh = likeView.getHeight();
+                boolean likeOnRight = (lx + lw / 2f) >= (rx + rw / 2f);
+                bar.setSide(likeOnRight);
+                x = likeOnRight ? (lx - gap - bw) : (lx + lw + gap);
+                y = ly + (lh - bh) / 2;
+            } else {
+                boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        || SafsataStyle.isRtl(activity);
+                bar.setSide(!rtl);
+                int heartReserve = dp(activity, 42);
+                x = rtl ? (rx + heartReserve) : (rx + rw - heartReserve - bw);
+                y = ry + Math.min(dp(activity, 18), Math.max(dp(activity, 2), (rh - bh) / 2));
+            }
+
+            int minX = rx + dp(activity, 2);
+            int maxX = rx + rw - bw - dp(activity, 2);
+            if (maxX >= minX) {
+                x = Math.max(minX, Math.min(maxX, x));
+            }
+
+            int visTop = rowVis.top - origin[1];
+            int visBot = rowVis.bottom - origin[1];
+            if (hasClip) {
+                visTop = Math.max(visTop, listClip.top);
+                visBot = Math.min(visBot, listClip.bottom);
+            }
+            if (y < visTop - dp(activity, 2) || y + bh > visBot + dp(activity, 2)) {
+                bar.container.setVisibility(View.INVISIBLE);
+                return;
+            }
+
+            bar.container.setTranslationX(x);
+            bar.container.setTranslationY(y);
+            bar.container.setVisibility(View.VISIBLE);
+        }
+
         private void clearClassicBars() {
-            for (RowBar b : bars.values()) layer.removeView(b.container);
+            for (RowBar b : bars.values()) b.detachFromParent();
             bars.clear();
         }
 
@@ -660,16 +971,6 @@ public final class CommentTools {
             for (ComposeBar b : composeBars.values()) layer.removeView(b.copyBtn);
             composeBars.clear();
             composeHost = null;
-        }
-
-        private boolean isCommentScreenOpen() {
-            for (String n : COMMENT_SCREEN_IDS) {
-                int id = MenuExtras.id(activity, n);
-                if (id == 0) continue;
-                View v = decor.findViewById(id);
-                if (v != null && v.isShown() && !isOverlayView(v, layer)) return true;
-            }
-            return false;
         }
 
         private View findCommentComposeHost(View root) {
@@ -736,11 +1037,7 @@ public final class CommentTools {
             return w >= dp(activity, 120) && h >= dp(activity, 36) && h <= dp(activity, 760);
         }
 
-        /**
-         * Walks up ONLY while the parent still represents a SINGLE comment row.
-         * Stops immediately before any list container or any parent containing >= 2 comment bodies.
-         */
-        private View promoteToSingleCommentRow(View inner) {
+        private View promoteToSingleCommentRow(View inner, ViewGroup root) {
             View best = inner;
             Object cur = inner.getParent();
             int depth = 0;
@@ -756,7 +1053,7 @@ public final class CommentTools {
                 if (name.contains("comment_row") || name.contains("row_comment_container")) {
                     return v;
                 }
-                if (v.getWidth() >= decor.getWidth() * 0.72f && v.getHeight() <= dp(activity, 420)) {
+                if (v.getWidth() >= root.getWidth() * 0.72f && v.getHeight() <= dp(activity, 420)) {
                     best = v;
                 }
                 cur = v.getParent();
@@ -910,7 +1207,6 @@ public final class CommentTools {
     private static String extractCommentText(Activity a, View row, ViewGroup layer) {
         if (row == null || isOverlayView(row, layer)) return "";
 
-        // 1. Prefer Instagram's dedicated comment body View IDs, reading ONLY direct written text.
         for (String name : COMMENT_BODY_IDS) {
             int id = MenuExtras.id(a, name);
             if (id == 0) continue;
@@ -921,19 +1217,15 @@ public final class CommentTools {
             }
         }
 
-        // 2. Direct TextView row.
         if (row instanceof TextView) {
             return cleanCommentText(readDirectText(row));
         }
 
-        // 3. Fallback strictly scoped to THIS single comment row.
         List<TextCandidate> candidates = new ArrayList<>();
         collectTextCandidates(row, row, layer, candidates);
         if (candidates.isEmpty()) return "";
         if (candidates.size() == 1) return candidates.get(0).text;
 
-        // Avoid picking a short @handle/username line perched above the real comment body
-        // (e.g. "ahmed_99" above "حلو" or "تمام").
         int[] loc = new int[2];
         int minTop = Integer.MAX_VALUE;
         for (TextCandidate c : candidates) {
@@ -972,7 +1264,6 @@ public final class CommentTools {
         }
     }
 
-    /** Reads exact text drawn by a single view (supports Arabic, English, emoji, and custom Layout views). */
     private static String readDirectText(View v) {
         if (v == null || v.getVisibility() != View.VISIBLE) return "";
         if (v instanceof TextView) {
@@ -1044,7 +1335,6 @@ public final class CommentTools {
             if (label == null || label.trim().isEmpty()) continue;
             String t = label.trim();
             if (PURE_COUNT_PAT.matcher(t).matches() || !LIKE_DESC_PAT.matcher(t).matches()) continue;
-            // Hearts sit on either the far right (LTR) or far left (RTL) edge of the comment row.
             boolean nearRight = hostBounds.right - n.bounds.right <= edgeZone;
             boolean nearLeft = n.bounds.left - hostBounds.left <= edgeZone;
             if (nearRight || nearLeft) {
@@ -1175,7 +1465,6 @@ public final class CommentTools {
         }
     }
 
-    /** Strictly distinguishes real comment photos/stickers from avatars, hearts, and small icons. */
     private static boolean isCommentContentImage(ImageView iv, int minPx) {
         if (iv.getDrawable() == null) return false;
         int w = iv.getWidth();
@@ -1199,7 +1488,6 @@ public final class CommentTools {
         return true;
     }
 
-    /** Always pulls the live text from this exact comment row at the moment the user taps Copy. */
     private static void copyLiveFromRow(Activity a, View row, ViewGroup layer, boolean ar) {
         if (row == null || !row.isAttachedToWindow() || !row.isShown()) {
             toast(a, ar ? "تعذر تحديد التعليق، أعد المحاولة" : "Could not locate comment");
@@ -1228,7 +1516,6 @@ public final class CommentTools {
         }
     }
 
-    /** Always pulls the live comment images/stickers from this exact row at tap time. */
     private static void saveLiveFromRow(Activity a, View row, ViewGroup layer, boolean ar) {
         if (row == null || !row.isAttachedToWindow() || !row.isShown()) {
             toast(a, ar ? "تعذر تحديد الصورة" : "Could not locate image");
@@ -1300,7 +1587,6 @@ public final class CommentTools {
         }
     }
 
-    /** Renders ONLY the ImageView's own drawable (never the surrounding comment card or text). */
     private static Bitmap renderDrawable(ImageView iv) {
         try {
             Drawable d = iv.getDrawable();
