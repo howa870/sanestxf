@@ -27,7 +27,7 @@ import venista.app.ota.IflEnvironment;
  */
 public final class CrashExporter {
 
-    private static final String FOLDER = "SAFSATA";
+    private static final String FOLDER = "INSTAVION";
 
     private CrashExporter() {}
 
@@ -60,11 +60,11 @@ public final class CrashExporter {
 
     private static String build(Context context, Thread thread, Throwable error) {
         StringBuilder sb = new StringBuilder();
-        sb.append("SAFSATA crash report\n");
+        sb.append("INSTAVION crash report\n");
         sb.append("Time: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date())).append('\n');
         sb.append("Thread: ").append(thread == null ? "?" : thread.getName()).append('\n');
         sb.append("Package: ").append(context.getPackageName()).append('\n');
-        appendSafe(sb, "SAFSATA version", () -> String.valueOf(IflEnvironment.getIflVersion(context)));
+        appendSafe(sb, "INSTAVION version", () -> String.valueOf(IflEnvironment.getIflVersion(context)));
         appendSafe(sb, "Instagram version", () -> String.valueOf(IflEnvironment.getIgVersion(context)));
         appendSafe(sb, "Instagram version code", () -> String.valueOf(IflEnvironment.getIgVerCode(context)));
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");

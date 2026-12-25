@@ -59,7 +59,7 @@ public class ifl_a_update extends Activity {
         card.addView(text(sTitle != null ? sTitle : getS("ifl_update_title", "تحديث مطلوب"),
                 24, Color.WHITE, true, Gravity.CENTER));
         TextView msg = text(sMsg != null ? sMsg : getS("ifl_update_body",
-                "نسختك من SAFSATA قديمة. حدّث التطبيق عبر قناة التلجرام للاستمرار."),
+                "نسختك من INSTAVION قديمة. حدّث التطبيق عبر قناة التلجرام للاستمرار."),
                 15, 0xEEFFFFFF, false, Gravity.CENTER);
         msg.setPadding(0, dp(10), 0, dp(22));
         card.addView(msg);

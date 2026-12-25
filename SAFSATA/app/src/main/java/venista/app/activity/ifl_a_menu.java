@@ -51,6 +51,7 @@ public class ifl_a_menu extends AppCompatActivity {
     private MenuView.Row modeRow;
     private MenuView menu;
     private boolean builtDark;
+    private String boundSelfId;
 
     // In-page back: inside a category, go to the settings list first; otherwise leave.
     private boolean handleBack() {
@@ -68,6 +69,11 @@ public class ifl_a_menu extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         updateIflUi(this);
         super.onCreate(savedInstanceState);
+        if (!venista.app.features.FollowGate.allowMenuOrRedirect(this)) {
+            finish();
+            return;
+        }
+        boundSelfId = venista.app.features.FollowGate.currentSelfId();
         // On Android 13+ with predictive back, onBackPressed() is never called, which used to pop
         // straight out of settings. androidx's own dispatcher is stripped from the host app by R8,
         // so drive navigation through the platform OnBackInvokedDispatcher (framework, no androidx).
@@ -406,7 +412,7 @@ public class ifl_a_menu extends AppCompatActivity {
                     venista.app.ui.SafsataStyle.setMode(this, next);
                     d.dismiss();
                     Toast.makeText(this,
-                            ar ? "تم تطبيق المظهر على Instagram و SAFSATA" : "Applied across Instagram & SAFSATA",
+                            ar ? "تم تطبيق المظهر على Instagram و INSTAVION" : "Applied across Instagram & INSTAVION",
                             Toast.LENGTH_SHORT).show();
                     recreate();
                 })
@@ -416,7 +422,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void chooseSaveFolder() {
         boolean ar = isArabic();
-        final String[] presets = {"SAFSATA", "SAFSATA/Posts", "SAFSATA/Reels", "Instagram Downloads"};
+        final String[] presets = {"INSTAVION", "INSTAVION/Posts", "INSTAVION/Reels", "Instagram Downloads"};
         String[] labels = new String[presets.length + 1];
         System.arraycopy(presets, 0, labels, 0, presets.length);
         labels[presets.length] = ar ? "مجلد مخصص…" : "Custom folder…";
@@ -568,6 +574,12 @@ public class ifl_a_menu extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
+        if (!venista.app.features.FollowGate.isBoundAccountStillActive(boundSelfId)) {
+            venista.app.features.FollowGate.redirectToGate(this);
+            finish();
+            return;
+        }
         PreferenceManager preferenceManager = new PreferenceManager(this);
         boolean prefData = preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_ui_recreate, false);
         boolean nowDark = venista.app.ui.SafsataStyle.isDark(this);

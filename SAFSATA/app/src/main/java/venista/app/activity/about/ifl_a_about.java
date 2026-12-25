@@ -136,7 +136,7 @@ public class ifl_a_about extends Activity {
         llp.bottomMargin = dp(14);
         card.addView(logo, llp);
 
-        TextView name = SafsataStyle.text(this, "SAFSATA", 24f, p.text, true);
+        TextView name = SafsataStyle.text(this, "INSTAVION", 24f, p.text, true);
         name.setTypeface(SafsataStyle.typeface(true), Typeface.BOLD);
         name.setLetterSpacing(0.06f);
         name.setGravity(Gravity.CENTER);

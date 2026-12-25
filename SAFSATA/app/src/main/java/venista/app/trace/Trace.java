@@ -599,10 +599,10 @@ public final class Trace {
     static String report(Context context) {
         StringBuilder sb = new StringBuilder();
         try { if (lastActivity != null) Screens.snapshot(lastActivity, true); } catch (Throwable ignored) { }
-        sb.append("SAFSATA activity report\n");
+        sb.append("INSTAVION activity report\n");
         sb.append("Recorder build: ").append(BUILD).append('\n');
         sb.append("Time: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date())).append('\n');
-        try { sb.append("SAFSATA version: ").append(IflEnvironment.getIflVersion(context)).append('\n'); } catch (Throwable ignored) { }
+        try { sb.append("INSTAVION version: ").append(IflEnvironment.getIflVersion(context)).append('\n'); } catch (Throwable ignored) { }
         try { sb.append("Instagram version: ").append(IflEnvironment.getIgVersion(context)).append('\n'); } catch (Throwable ignored) { }
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("Device: ").append(Build.BRAND).append(' ').append(Build.MODEL).append('\n');
@@ -623,13 +623,13 @@ public final class Trace {
             sb.append("switches: ").append(switches).append('\n');
         } catch (Throwable ignored) { }
 
-        sb.append("\n== ALL SAFSATA FEATURES ==\n").append(featuresSnapshot(context));
+        sb.append("\n== ALL INSTAVION FEATURES ==\n").append(featuresSnapshot(context));
 
         sb.append("\n== DIAGNOSTICS ==\n");
         for (Map.Entry<String, Long> e : Diag.counters().entrySet()) sb.append(e.getKey()).append(" = ").append(e.getValue()).append('\n');
         for (Map.Entry<String, String> e : Diag.notes().entrySet()) sb.append(e.getKey()).append(": ").append(e.getValue()).append('\n');
 
-        try { sb.append("\n== SAFSATA STATE ==\n").append(state(context)); } catch (Throwable t) { sb.append("(state failed: ").append(t).append(")\n"); }
+        try { sb.append("\n== INSTAVION STATE ==\n").append(state(context)); } catch (Throwable t) { sb.append("(state failed: ").append(t).append(")\n"); }
         try { sb.append("\n== STORAGE ==\n").append(storage(context)); } catch (Throwable t) { sb.append("(storage failed: ").append(t).append(")\n"); }
         try { sb.append("\n== EVENT COUNTS ==\n").append(counts()); } catch (Throwable ignored) { }
         sb.append("\n== PREVIOUS RUN (tail) ==\n").append(Journal.previous(context));

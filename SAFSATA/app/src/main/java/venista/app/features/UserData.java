@@ -34,6 +34,22 @@ public final class UserData {
             tree = r == null ? null : r.get();
         }
         if (tree == null) return null;
+        String out = serializeTree(tree);
+        if (out != null) {
+            try {
+                android.app.Application app = (android.app.Application) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+                if (app != null) venista.app.archive.Archive.get(app).savePerson(username.toLowerCase(java.util.Locale.ROOT), out);
+            } catch (Throwable ignored) { }
+        }
+        return out;
+    }
+
+    /**
+     * Serializes a live Instagram Pando tree to JSON strictly in memory without saving anything to
+     * {@link venista.app.archive.Archive} or disk. Returns null when unavailable.
+     */
+    public static String serializeTree(Object tree) {
+        if (tree == null) return null;
         try {
             Method m;
             synchronized (JSON) {
@@ -57,14 +73,7 @@ public final class UserData {
             Object[] args = new Object[m.getParameterCount()];
             for (int i = 0; i < args.length; i++) args[i] = Boolean.FALSE;
             Object out = m.invoke(tree, args);
-            if (out instanceof String) {
-                try {
-                    android.app.Application app = (android.app.Application) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
-                    if (app != null) venista.app.archive.Archive.get(app).savePerson(username.toLowerCase(java.util.Locale.ROOT), (String) out);
-                } catch (Throwable ignored) { }
-                return (String) out;
-            }
-            return null;
+            return out instanceof String ? (String) out : null;
         } catch (Throwable t) {
             Trace.step("userdata", "JSON failed: " + t);
             return null;

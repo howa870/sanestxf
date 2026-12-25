@@ -1,4 +1,4 @@
-name: Build SAFSATA Patcher Payload
+name: Build INSTAVION Patcher Payload
 
 on:
   push:

@@ -99,7 +99,7 @@ public class ifl_a_reel_story extends Activity {
         root.addView(SafsataStyle.header(
                 this,
                 ar ? "مشاركة الريل إلى الستوري" : "Share Reel to Story",
-                ar ? "معاينة SAFSATA (منفصلة عن محرر Instagram الخارجي)" : "SAFSATA preview (separate from Instagram editor)",
+                ar ? "معاينة INSTAVION (منفصلة عن محرر Instagram الخارجي)" : "INSTAVION preview (separate from Instagram editor)",
                 dark));
 
         // 2. Centered iPhone 17 Pro Max–inspired 9:19.5 frameless preview canvas
@@ -168,7 +168,7 @@ public class ifl_a_reel_story extends Activity {
         topOverlay.setGravity(Gravity.CENTER_VERTICAL);
         topOverlay.setPadding(dp(12), dp(12), dp(12), dp(8));
 
-        TextView tag = SafsataStyle.text(this, ar ? "معاينة SAFSATA" : "SAFSATA PREVIEW", 10f, Color.WHITE, true);
+        TextView tag = SafsataStyle.text(this, ar ? "معاينة INSTAVION" : "INSTAVION PREVIEW", 10f, Color.WHITE, true);
         tag.setPadding(dp(9), dp(4), dp(9), dp(4));
         tag.setBackground(SafsataStyle.roundedBg(0x66000000, dpF(10), 0x33FFFFFF, SafsataStyle.hairlinePx(this)));
         topOverlay.addView(tag);

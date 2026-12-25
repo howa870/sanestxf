@@ -1,4 +1,4 @@
-name: Run SAFSATA Patcher (csrc)
+name: Run INSTAVION Patcher (csrc)
 
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ permissions:
   contents: write
   actions: read
 
-run-name: "SAFSATA Patcher [${{ inputs.source_mode }}] ${{ inputs.job_id || github.run_number }}"
+run-name: "INSTAVION Patcher [${{ inputs.source_mode }}] ${{ inputs.job_id || github.run_number }}"
 
 jobs:
   patcher-csrc:

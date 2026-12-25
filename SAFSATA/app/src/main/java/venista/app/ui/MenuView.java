@@ -152,7 +152,7 @@ public final class MenuView extends ScrollView {
         tblp.setMarginEnd(dp(8));
         titleBox.setLayoutParams(tblp);
 
-        TextView title = text("SAFSATA", 19, textColor, true);
+        TextView title = text("INSTAVION", 19, textColor, true);
         title.setTypeface(tfMedium, Typeface.BOLD);
         title.setLetterSpacing(0.04f);
         title.setOnClickListener(v -> openTelegram());

@@ -27,7 +27,7 @@ on:
         default: "main"
         type: string
       refresh_ifl_sources:
-        description: "Build SAFSATA APK and regenerate ifl_sources.zip automatically before patching (full_patch only)"
+        description: "Build INSTAVION APK and regenerate ifl_sources.zip automatically before patching (full_patch only)"
         required: false
         default: true
         type: boolean
@@ -35,7 +35,7 @@ on:
 permissions:
   contents: read
 
-run-name: "SAFSATA Instagram ARM64 [${{ inputs.mode }}] #${{ github.run_number }}"
+run-name: "INSTAVION Instagram ARM64 [${{ inputs.mode }}] #${{ github.run_number }}"
 
 jobs:
   build-and-patch:

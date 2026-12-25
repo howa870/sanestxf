@@ -114,7 +114,7 @@ public final class CommentTools {
                     + "|التعليقات|comments|ما\\s+رأيك\\s+في\\s+هذا[؟?]?|إضافة\\s+تعليق.*|add\\s+a\\s+comment.*)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern UI_LABEL_PAT = Pattern.compile(
-            "^(نسخ التعليق|نسخ|تم النسخ|تم نسخ التعليق|حفظ الصورة|حفظ الصور(\\s*\\(" + D + "+\\))?|حفظ|copy|copied|comment copied|save(\\s*\\(" + D + "+\\))?|safsata)$",
+            "^(نسخ التعليق|نسخ|تم النسخ|تم نسخ التعليق|حفظ الصورة|حفظ الصور(\\s*\\(" + D + "+\\))?|حفظ|copy|copied|comment copied|save(\\s*\\(" + D + "+\\))?|safsata|instavion|انستا فيون)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern LIKE_DESC_PAT = Pattern.compile(
             ".*(like\\s+comment|unlike\\s+comment|double\\s+tap\\s+to\\s+like|\\blike\\b|\\bunlike\\b|\\bheart\\b|إعجاب|الإعجاب|اعجاب|أعجبني|اعجبني|لايك|إزالة\\s+الإعجاب|تسجيل\\s+الإعجاب).*",

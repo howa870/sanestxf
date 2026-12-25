@@ -35,6 +35,10 @@
             </intent-filter>
         </activity>
         <activity
+            android:name="venista.app.activity.ifl_a_follow_gate"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <activity
             android:name="venista.app.activity.ifl_a_voice_picker"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

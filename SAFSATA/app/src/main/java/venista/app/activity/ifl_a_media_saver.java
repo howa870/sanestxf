@@ -244,7 +244,7 @@ public class ifl_a_media_saver extends Activity {
         int dialogTheme = dark
                 ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
-        final String[] presets = {"SAFSATA", "SAFSATA/Posts", "SAFSATA/Reels", "Instagram Downloads"};
+        final String[] presets = {"INSTAVION", "INSTAVION/Posts", "INSTAVION/Reels", "Instagram Downloads"};
         String[] labels = new String[presets.length + 1];
         System.arraycopy(presets, 0, labels, 0, presets.length);
         labels[presets.length] = ar ? "مجلد مخصص…" : "Custom folder…";

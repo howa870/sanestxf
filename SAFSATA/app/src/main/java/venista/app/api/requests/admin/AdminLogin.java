@@ -19,7 +19,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 import venista.app.activity.admin.ifl_a_admin_dashboard;
-import venista.app.activity.ifl_a_menu;
+import venista.app.features.FollowGate;
 import venista.app.api.models.AppResponse;
 import venista.app.managers.PreferenceManager;
 import venista.app.utils.GeneralFn;
@@ -93,7 +93,7 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
                             preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_show_admin_dash_as_tile, true);
 
                             activity.finish();
-                            GeneralFn.startIntent(activity, ifl_a_menu.class);
+                            FollowGate.openSettings(activity);
                         },
                         view -> {
                             activity.finish();

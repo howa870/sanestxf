@@ -120,11 +120,19 @@ public final class LocalBadge {
 
     private LocalBadge() {}
 
+    /** Currently known logged-in Instagram account ID, or null if not yet observed. */
+    public static String currentSelfId() {
+        return selfId;
+    }
+
     /** Called by the patch when Instagram reads the logged-in account. Never throws. */
     public static void self(String id) {
-        if (id != null && !id.isEmpty() && !id.equals(selfId)) {
-            selfId = id;
-            Diag.note("badge.self", "own account id known");
+        if (id != null && !id.isEmpty()) {
+            FollowGate.onSelfAccount(id);
+            if (!id.equals(selfId)) {
+                selfId = id;
+                Diag.note("badge.self", "own account id known");
+            }
         }
     }
 
@@ -193,6 +201,7 @@ public final class LocalBadge {
     private static final int IS_VERIFIED = "is_verified".hashCode(); // 1565553213
     private static final int SHOW_BLUE = "show_blue_badge_on_main_profile".hashCode();
     private static final int USERNAME_KEY = "username".hashCode();
+    private static final int FOLLOWING_KEY = "following".hashCode();
 
     /**
      * Called by the patch at the end of every GraphQL tree's boolean lookup (TreeJNI / LiveTreeJNI).
@@ -200,7 +209,12 @@ public final class LocalBadge {
      */
     public static Boolean tree(Object tree, int hash, Boolean value) {
         MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
+        if (hash == FOLLOWING_KEY) {
+            FollowGate.observeTree(tree);
+            return value;
+        }
         if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
+        FollowGate.observeTree(tree);
         Diag.hit("badge.tree_asks");
         Boolean out = pandoAnswer(tree, value);
         try {
@@ -226,6 +240,10 @@ public final class LocalBadge {
     /** Primitive version for the trees' non-optional boolean lookups. */
     public static boolean treeZ(Object tree, int hash, boolean value) {
         MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
+        if (hash == FOLLOWING_KEY) {
+            FollowGate.observeTree(tree);
+            return value;
+        }
         if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
         Boolean b = tree(tree, hash, value);
         return b != null && b;

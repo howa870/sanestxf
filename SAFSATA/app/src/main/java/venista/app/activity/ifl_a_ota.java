@@ -199,7 +199,7 @@ public class ifl_a_ota extends AppCompatActivity {
                 AppDialog venistaDialog = AppDialog.createSimpleDialog(
                         this,
                         "Permission Denied",
-                        "SAFSATA's notification permission was denied. If this problem persists, do not forget to turn on notifications from the application settings.",
+                        "INSTAVION's notification permission was denied. If this problem persists, do not forget to turn on notifications from the application settings.",
                         "Okay",
                         null,
                         null,

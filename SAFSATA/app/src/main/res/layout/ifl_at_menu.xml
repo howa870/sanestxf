@@ -37,7 +37,7 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/ifl_titleSpace1"
-                android:text="SAFSATA"/>
+                android:text="INSTAVION"/>
 
         <LinearLayout
                 android:id="@+id/ifl_about_title"

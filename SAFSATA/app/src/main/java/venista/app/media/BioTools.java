@@ -45,7 +45,7 @@ public final class BioTools extends Overlay {
                     : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
             String[] items = {Txt.s(R.string.ifl_bio_text), Txt.s(R.string.ifl_account_info)};
             new android.app.AlertDialog.Builder(a, dlgTheme)
-                    .setTitle("SAFSATA")
+                    .setTitle("INSTAVION")
                     .setItems(items, (d, which) -> {
                         if (which == 0) TextActions.show(a, bio(screen, name));
                         else accountInfo(a, screen, name);

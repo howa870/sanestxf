@@ -32,7 +32,7 @@ import java.util.UUID;
 /** Downloads one catalog entry and files it in the gallery, music or movies folder. Call off the main thread. */
 public final class UrlDownloader {
 
-    public static final String DEFAULT_FOLDER = "SAFSATA";
+    public static final String DEFAULT_FOLDER = "INSTAVION";
     private static final String PREFS = "ifl_features";
     private static final String KEY_SAVE_FOLDER = "save_folder";
     private static final long MAX_BYTES = 600L * 1024 * 1024;
@@ -108,7 +108,7 @@ public final class UrlDownloader {
             fetch(entry.url, main);
             switch (entry.kind) {
                 case IMAGE:
-                    return publish(app, main, "SAFSATA_" + stamp + "." + entry.ext, mime(entry.ext, "image"), "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                    return publish(app, main, "INSTAVION_" + stamp + "." + entry.ext, mime(entry.ext, "image"), "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
                 case AUDIO:
                     return publishAudio(app, main, stamp, entry.ext);
                 default:
@@ -128,7 +128,7 @@ public final class UrlDownloader {
                         float lvl = hasTrack(whole, "audio/") ? loudness(whole) : 0f;
                         grab("ready-made file: " + describe(whole) + ", sound level " + lvl);
                         if (lvl != 0f) {
-                            return publish(app, whole, "SAFSATA_" + stamp + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
+                            return publish(app, whole, "INSTAVION_" + stamp + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
                         }
                     } catch (IOException e) {
                         grab("ready-made file failed: " + e);
@@ -217,7 +217,7 @@ public final class UrlDownloader {
                 }
             }
             grab("saving " + (out == main ? "picture only" : "with sound") + ": " + describe(out));
-            return publish(app, out, "SAFSATA_" + stamp + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
+            return publish(app, out, "INSTAVION_" + stamp + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
         } finally {
             main.delete();
             if (audio != null) audio.delete();
@@ -240,7 +240,7 @@ public final class UrlDownloader {
             try (FileOutputStream out = new FileOutputStream(f)) {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 96, out);
             }
-            String saved = publish(app, f, "SAFSATA_" + stamp + ".jpg", "image/jpeg", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            String saved = publish(app, f, "INSTAVION_" + stamp + ".jpg", "image/jpeg", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
             DownloadProgress.end(job, true, null);
             return saved;
         } catch (IOException | RuntimeException e) {
@@ -265,7 +265,7 @@ public final class UrlDownloader {
             try (FileOutputStream out = new FileOutputStream(f)) {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
             }
-            String saved = publish(app, f, "SAFSATA_" + stamp + ".png", "image/png", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            String saved = publish(app, f, "INSTAVION_" + stamp + ".png", "image/png", "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
             DownloadProgress.end(job, true, null);
             return saved;
         } catch (IOException | RuntimeException e) {
@@ -285,7 +285,7 @@ public final class UrlDownloader {
                 toAacLc(file, plain);
                 grab("sound saved as plain AAC-LC: " + describe(plain));
                 try {
-                    return publish(app, plain, "SAFSATA_" + stamp + ".m4a", "audio/mp4", "Music", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI);
+                    return publish(app, plain, "INSTAVION_" + stamp + ".m4a", "audio/mp4", "Music", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI);
                 } finally {
                     plain.delete();
                 }
@@ -294,7 +294,7 @@ public final class UrlDownloader {
                 grab("sound kept as it was: " + t);
             }
         }
-        return publish(app, file, "SAFSATA_" + stamp + "." + e, e.equals("ogg") || e.equals("opus") ? "audio/ogg" : "audio/mp4", "Music",
+        return publish(app, file, "INSTAVION_" + stamp + "." + e, e.equals("ogg") || e.equals("opus") ? "audio/ogg" : "audio/mp4", "Music",
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI);
     }
 

@@ -125,7 +125,7 @@ public class ifl_a_crash_viewer extends AppCompatActivity {
 
     public String createStringLog(Crashlog crashlog) {
         String _stringContent = "";
-        _stringContent = _stringContent + "SAFSATA Crashlog\n";
+        _stringContent = _stringContent + "INSTAVION Crashlog\n";
         _stringContent = _stringContent + crashlog.getDate().toString() + "\n";
         _stringContent = _stringContent + "\n";
         _stringContent = _stringContent + "# APP\n";

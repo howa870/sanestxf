@@ -167,14 +167,14 @@ public class ifl_a_metaconfig extends Activity {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/SAFSATA");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/INSTAVION");
             Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             try (OutputStream o = getContentResolver().openOutputStream(uri); InputStream in = new FileInputStream(file())) {
                 byte[] buf = new byte[65536];
                 int n;
                 while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
             }
-            Toast.makeText(this, Txt.s(R.string.ifl_archive_exported, "Download/SAFSATA/" + name), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Txt.s(R.string.ifl_archive_exported, "Download/INSTAVION/" + name), Toast.LENGTH_LONG).show();
         } catch (Throwable t) {
             Toast.makeText(this, String.valueOf(t), Toast.LENGTH_LONG).show();
         }

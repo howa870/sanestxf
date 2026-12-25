@@ -8,19 +8,19 @@
   -->
 
 <resources>
-    <string name="app_name" translatable="false">SAFSATA</string>
+    <string name="app_name" translatable="false">INSTAVION</string>
 
     <!-- sa -->
     <string name="ifl_a5_10">Permission Denied</string>
-    <string name="ifl_a5_11">"SAFSATA's notification permission was denied. If this problem persists, do not forget to turn on notifications from the application settings."</string>
+    <string name="ifl_a5_11">"INSTAVION's notification permission was denied. If this problem persists, do not forget to turn on notifications from the application settings."</string>
     <string name="ifl_a0_08">Miscellaneous</string>
-    <string name="ifl_a0_10">Enable amoled theme for SAFSATA activities, dialogs and other parts.</string>
+    <string name="ifl_a0_10">Enable amoled theme for INSTAVION activities, dialogs and other parts.</string>
     <string name="ifl_a0_11">Remove Ads</string>
     <string name="ifl_a0_12">Removes ads displayed in the feed, reels, or other places.</string>
     <string name="ifl_a0_13">Restart app for apply changes.</string>
     <string name="ifl_a0_14">Enabled by default, cannot be changed.</string>
-    <string name="ifl_a0_15">SAFSATA Updater</string>
-    <string name="ifl_a0_16">Use SAFSATA Updater for automatic updates with Root and Shizuku</string>
+    <string name="ifl_a0_15">INSTAVION Updater</string>
+    <string name="ifl_a0_16">Use INSTAVION Updater for automatic updates with Root and Shizuku</string>
 
     <!-- me.mamiiblt.venista.ifl_a_menu -->
     <string name="ifl_a0_02">Update Settings</string>
@@ -31,8 +31,8 @@
     <string name="ifl_a0_07">Crash Reports</string>
 
     <!-- me.mamiiblt.venista.ifl_a_about_ifl -->
-    <string name="ifl_a1_01">About SAFSATA</string>
-    <string name="ifl_a1_02">SAFSATA Version</string>
+    <string name="ifl_a1_01">About INSTAVION</string>
+    <string name="ifl_a1_02">INSTAVION Version</string>
     <string name="ifl_a1_03">Installation Type</string>
     <string name="ifl_a1_04">Project</string>
     <string name="ifl_a1_07">Clone</string>
@@ -239,7 +239,7 @@
 
     <!-- OTA FOUND DIALOG -->
     <string name="ifl_d1_01">New Update</string>
-    <string name="ifl_d1_02">SAFSATA will be upgraded to version v%1$d (Instagram v%2$s)</string>
+    <string name="ifl_d1_02">INSTAVION will be upgraded to version v%1$d (Instagram v%2$s)</string>
     <string name="ifl_d1_03">Cancel</string>
     <string name="ifl_d1_04">Install</string>
     <string name="ifl_d1_05">Hide</string>
@@ -247,13 +247,13 @@
 
     <!-- OTA UP-TO-DATE DIALOG -->
 
-    <string name="ifl_d2_02">SAFSATA is up-to-date.</string>
+    <string name="ifl_d2_02">INSTAVION is up-to-date.</string>
     <string name="ifl_d2_01">Up-to-date</string>
     <string name="ifl_d2_03">Okay</string>
 
     <!-- AUTOUPDATE TEXTS -->
     <string name="ifl_t1_01">An error occurred while opening the apk-installer.</string>
-    <string name="ifl_t1_03">SAFSATA update failed.</string>
+    <string name="ifl_t1_03">INSTAVION update failed.</string>
 
     <!-- GENERAL_FN CLASS -->
     <string name="ifl_c1_01">A web browser was not found on your device</string>
@@ -264,14 +264,14 @@
 
     <!-- WELCOME_DIALOG -->
     <string name="ifl_d4_01">Welcome</string>
-    <string name="ifl_d4_02">SAFSATA is a set of patches that adds more features to the latest Instagram alpha builds\\n\\nThe menu can be accessed by pressing and holding the home tab.</string>
+    <string name="ifl_d4_02">INSTAVION is a set of patches that adds more features to the latest Instagram alpha builds\\n\\nThe menu can be accessed by pressing and holding the home tab.</string>
 
     <!-- HOME SHEETS -->
-    <string name="ifl_d5_01">SAFSATA Quick-menu</string>
+    <string name="ifl_d5_01">INSTAVION Quick-menu</string>
     <string name="ifl_d5_02">IFL Version v%1$s (Base: v%2$s)</string>
-    <string name="ifl_d5_03">Open SAFSATA Menu</string>
+    <string name="ifl_d5_03">Open INSTAVION Menu</string>
     <string name="ifl_d5_04">Open IG Experiment Options</string>
-    <string name="ifl_d5_05">Join SAFSATA Community</string>
+    <string name="ifl_d5_05">Join INSTAVION Community</string>
     <string name="ifl_d5_06">Restart Instagram</string>
 
     <!-- VOICE FROM FILE -->
@@ -301,7 +301,7 @@
     <!-- CALL RECORDING -->
     <string name="ifl_call_tile_on">Call recording: ON (both sides)</string>
     <string name="ifl_call_tile_off">Call recording: OFF (tap to record calls)</string>
-    <string name="ifl_call_started">SAFSATA is recording this call. Let the other person know.</string>
+    <string name="ifl_call_started">INSTAVION is recording this call. Let the other person know.</string>
     <string name="ifl_call_saved">Call recording saved to %1$s</string>
     <string name="ifl_call_save_failed">Could not save the call recording: %1$s</string>
     <!-- FONT AND EMOJI -->
@@ -371,9 +371,9 @@
     <string name="ifl_section_tools">TOOLS</string>
     <string name="ifl_media_downloading">Downloading…</string>
     <!-- CRASH TOAST -->
-    <string name="ifl_crash_toast">SAFSATA crashed, visit Crash Reports for more details.</string>
+    <string name="ifl_crash_toast">INSTAVION crashed, visit Crash Reports for more details.</string>
     <!-- NEW SETTINGS SCREEN -->
-    <string name="ifl_home_button">SAFSATA settings</string>
+    <string name="ifl_home_button">INSTAVION settings</string>
     <string name="ifl_ui_search">Search settings…</string>
     <string name="ifl_ui_no_results">Nothing matches</string>
     <string name="ifl_ui_general">GENERAL</string>
@@ -407,7 +407,7 @@
     <string name="ifl_ui_dmscan">Scan message storage</string>
     <string name="ifl_ui_crashes">Crash reports</string>
     <string name="ifl_ui_admin">Admin dashboard</string>
-    <string name="ifl_ui_credit">SAFSATA by mamiiblt</string>
+    <string name="ifl_ui_credit">INSTAVION by mamiiblt</string>
     <string name="ifl_ui_chat">Community chat</string>
     <string name="ifl_ui_guide">Guide</string>
     <string name="ifl_ui_source">Source code</string>
@@ -547,7 +547,7 @@
     <string name="ifl_reel_link_video">Video link</string>
     <string name="ifl_reel_link_audio">Sound link</string>
     <string name="ifl_ui_trace_deep">Deep trace</string>
-    <string name="ifl_ui_trace_deep_d">Reports include the words on screens, every SAFSATA step, crashes and the full app log of this run</string>
+    <string name="ifl_ui_trace_deep_d">Reports include the words on screens, every INSTAVION step, crashes and the full app log of this run</string>
     <string name="ifl_msg_info">Message info</string>
     <string name="ifl_msg_info_pick">Which message?</string>
     <string name="ifl_msg_info_type">Type</string>
@@ -586,7 +586,7 @@
     <string name="ifl_post_media">Content</string>
     <string name="ifl_post_place">Place / label</string>
     <string name="ifl_post_author">Author</string>
-    <string name="ifl_archive_title">SAFSATA archive</string>
+    <string name="ifl_archive_title">INSTAVION archive</string>
     <string name="ifl_archive_d">Downloads log, deleted and edited messages, accounts data; export as a page</string>
     <string name="ifl_archive_downloads">Downloads</string>
     <string name="ifl_archive_messages">Deleted &amp; edited</string>
@@ -619,7 +619,7 @@
     <string name="ifl_ui_visits">Visits and searches log</string>
     <string name="ifl_ui_visits_d">Keeps the profiles you open and what you type in search, with all details, in the archive</string>
     <string name="ifl_look_title">Themes</string>
-    <string name="ifl_look_d">24 SAFSATA UI themes &amp; Instagram night mode</string>
+    <string name="ifl_look_d">24 INSTAVION UI themes &amp; Instagram night mode</string>
     <string name="ifl_look_chosen">Chosen for Instagram</string>
     <string name="ifl_look_now">In use now</string>
     <string name="ifl_look_phone">Phone theme</string>
@@ -674,7 +674,7 @@
     <string name="ifl_ui_h264">Convert videos to H.264</string>
     <string name="ifl_ui_h264_d">Saved reels and stories in AV1/VP9 are converted so every gallery, player and WhatsApp plays them</string>
     <string name="ifl_ui_dm_media">Keep media of deleted messages</string>
-    <string name="ifl_ui_dm_media_d">Keeps a copy of recent chat pictures, videos and voice notes; when one is unsent or vanishes it goes to the gallery (SAFSATA/Deleted)</string>
+    <string name="ifl_ui_dm_media_d">Keeps a copy of recent chat pictures, videos and voice notes; when one is unsent or vanishes it goes to the gallery (INSTAVION/Deleted)</string>
     <string name="ifl_ui_sugg_posts">Hide suggested posts</string>
     <string name="ifl_ui_sugg_posts_d">Only posts of accounts you follow in the home feed</string>
     <string name="ifl_ui_counts">Hide numbers</string>
@@ -707,7 +707,7 @@
     <string name="ifl_lock_done_off">Chat lock removed</string>
     <string name="ifl_msg_copy_part">Copy part of the text</string>
     <string name="ifl_msg_translate">Translate</string>
-    <string name="ifl_trash_media_saved">media kept (gallery: SAFSATA/Deleted)</string>
+    <string name="ifl_trash_media_saved">media kept (gallery: INSTAVION/Deleted)</string>
     <string name="ifl_rec_note_send">Save and send</string>
     <string name="ifl_fonts_repo_title">Fonts &amp; emoji store</string>
     <string name="ifl_fonts_repo_short">Browse fonts and emoji sets with a preview, download and apply</string>
@@ -764,17 +764,17 @@
     <string name="ifl_section_messages">MESSAGES</string>
     <string name="ifl_section_hiding">HIDE ELEMENTS</string>
     <string name="ifl_section_reels">REELS &amp; STORIES</string>
-    <string name="ifl_clone_name">سافساتا</string>
+    <string name="ifl_clone_name">انستا فيون</string>
     <string name="ifl_back">Back</string>
-    <string name="ifl_about_title">About SAFSATA</string>
+    <string name="ifl_about_title">About INSTAVION</string>
     <string name="ifl_about_find">Find us</string>
     <string name="ifl_about_what">About the app</string>
-    <string name="ifl_about_body">SAFSATA is a refined Instagram experience: privacy controls, media saving, deep customization, and a clean interface — crafted with care.</string>
+    <string name="ifl_about_body">INSTAVION is a refined Instagram experience: privacy controls, media saving, deep customization, and a clean interface — crafted with care.</string>
     <string name="ifl_about_credit">Credits</string>
     <string name="ifl_about_built">Designed and built with love.</string>
     <string name="ifl_about_tagline">Something tidy, from creativity.</string>
     <string name="ifl_update_title">Update required</string>
-    <string name="ifl_update_body">Your version of SAFSATA is out of date. Update via the Telegram channel to continue.</string>
+    <string name="ifl_update_body">Your version of INSTAVION is out of date. Update via the Telegram channel to continue.</string>
     <string name="ifl_update_btn">Update via Telegram</string>
     <string name="ifl_ui_on">On</string>
     <string name="ifl_ui_off">Off</string>

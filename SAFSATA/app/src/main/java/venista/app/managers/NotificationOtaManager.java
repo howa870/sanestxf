@@ -28,8 +28,8 @@ public class NotificationOtaManager {
     public void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                String channelName = "SAFSATA Update Notification";
-                String description = "This channel is required for SAFSATA's OTA notification feature.";
+                String channelName = "INSTAVION Update Notification";
+                String description = "This channel is required for INSTAVION's OTA notification feature.";
                 NotificationChannel notificationChannel = new NotificationChannel(
                         notification_channel_id,
                         channelName,

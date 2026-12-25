@@ -9,15 +9,15 @@
 <resources>
     <!-- sa -->
     <string name="ifl_a5_10">تم رفض الإذن</string>
-    <string name="ifl_a5_11">"تم رفض إذن الإشعارات لتطبيق SAFSATA. إذا استمرت المشكلة، لا تنسَ تفعيل الإشعارات من إعدادات التطبيق."</string>
+    <string name="ifl_a5_11">"تم رفض إذن الإشعارات لتطبيق INSTAVION. إذا استمرت المشكلة، لا تنسَ تفعيل الإشعارات من إعدادات التطبيق."</string>
     <string name="ifl_a0_08">أخرى</string>
-    <string name="ifl_a0_10">فعّل المظهر AMOLED في SAFSATA لكل الأنشطة، وباقي أجزاء التطبيق.</string>
+    <string name="ifl_a0_10">فعّل المظهر AMOLED في INSTAVION لكل الأنشطة، وباقي أجزاء التطبيق.</string>
     <string name="ifl_a0_11">إزالة الإعلانات</string>
     <string name="ifl_a0_12">تفعيل إزالة الإعلانات في الخلاصة، وبقية أجزاء التطبيق.</string>
     <string name="ifl_a0_13">أعد تشغيل التطبيق لتطبيق التغييرات.</string>
     <string name="ifl_a0_14">مفعل افتراضيًا، ولا يمكن تغييره.</string>
-    <string name="ifl_a0_15">تحديث SAFSATA</string>
-    <string name="ifl_a0_16">استخدم محدث SAFSATA للتحديثات التلقائية مع صلاحيات روت و {Shizuku}</string>
+    <string name="ifl_a0_15">تحديث INSTAVION</string>
+    <string name="ifl_a0_16">استخدم محدث INSTAVION للتحديثات التلقائية مع صلاحيات روت و {Shizuku}</string>
     <!-- me.mamiiblt.venista.ifl_a_menu -->
     <string name="ifl_a0_02">تحديث الإعدادات</string>
     <string name="ifl_a0_03">اللغة</string>
@@ -26,8 +26,8 @@
     <string name="ifl_a0_06">لم تتم إضافة هذه الخاصية بعد</string>
     <string name="ifl_a0_07"></string>
     <!-- me.mamiiblt.venista.ifl_a_about_ifl -->
-    <string name="ifl_a1_01">عن SAFSATA</string>
-    <string name="ifl_a1_02">إصدار SAFSATA</string>
+    <string name="ifl_a1_01">عن INSTAVION</string>
+    <string name="ifl_a1_02">إصدار INSTAVION</string>
     <string name="ifl_a1_03">نوع التثبيت</string>
     <string name="ifl_a1_04">المشروع</string>
     <string name="ifl_a1_07">استنساخ التطبيق</string>
@@ -218,18 +218,18 @@
     <!-- me.mamiiblt.venista.ifl_a_admin_login -->
     <!-- OTA FOUND DIALOG -->
     <string name="ifl_d1_01">تحديث جديد</string>
-    <string name="ifl_d1_02">سيتم تحديث SAFSATA إلى الإصدار %1$d (Instagram v%2$s)</string>
+    <string name="ifl_d1_02">سيتم تحديث INSTAVION إلى الإصدار %1$d (Instagram v%2$s)</string>
     <string name="ifl_d1_03">إلغاء الأمر</string>
     <string name="ifl_d1_04">تثبيت</string>
     <string name="ifl_d1_05">إخفاء</string>
     <string name="ifl_d1_06">الاتصال بخادم التحديث</string>
     <!-- OTA UP-TO-DATE DIALOG -->
-    <string name="ifl_d2_02">SAFSATA محدث.</string>
+    <string name="ifl_d2_02">INSTAVION محدث.</string>
     <string name="ifl_d2_01">محدث</string>
     <string name="ifl_d2_03">حسنًا</string>
     <!-- AUTOUPDATE TEXTS -->
     <string name="ifl_t1_01">حدث خطأ أثناء فتح برنامج تثبيت Apk.</string>
-    <string name="ifl_t1_03">فشل تحديث SAFSATA.</string>
+    <string name="ifl_t1_03">فشل تحديث INSTAVION.</string>
     <!-- GENERAL_FN CLASS -->
     <string name="ifl_c1_01">لم يتم العثور على متصفح ويب على جهازك</string>
     <!--- DIALOG SET FREQ -->
@@ -237,15 +237,15 @@
     <string name="ifl_d3_02">حسنًا</string>
     <!-- WELCOME_DIALOG -->
     <string name="ifl_d4_01">أهلًا وسهلًا</string>
-    <string name="ifl_d4_02">مرحبًا بك في SAFSATA، تم تطوير هذا التعديل ليقدم للجميع أحدث الميزات في نسخ انستغرام ألفا
+    <string name="ifl_d4_02">مرحبًا بك في INSTAVION، تم تطوير هذا التعديل ليقدم للجميع أحدث الميزات في نسخ انستغرام ألفا
 
 يمكنك الوصول إلى القائمة بالضغط المستمر على زر القائمة في تبويب الملف الشخصي.</string>
     <!-- HOME SHEETS -->
-    <string name="ifl_d5_01">SAFSATA Quick-menu</string>
+    <string name="ifl_d5_01">INSTAVION Quick-menu</string>
     <string name="ifl_d5_02">IFL Version v%1$s (Base: v%2$s)</string>
-    <string name="ifl_d5_03">Open SAFSATA Menu</string>
+    <string name="ifl_d5_03">Open INSTAVION Menu</string>
     <string name="ifl_d5_04">Open IG Experiment Options</string>
-    <string name="ifl_d5_05">Join SAFSATA Community</string>
+    <string name="ifl_d5_05">Join INSTAVION Community</string>
     <string name="ifl_d5_06">Restart Instagram</string>
     <!-- VOICE FROM FILE -->
     <string name="ifl_voice_tile_title">إرسال ملف صوتي كبصمة</string>
@@ -274,7 +274,7 @@
     <!-- CALL RECORDING -->
     <string name="ifl_call_tile_on">تسجيل المكالمات: مفعّل (الطرفان)</string>
     <string name="ifl_call_tile_off">تسجيل المكالمات: متوقف (اضغط لتسجيل المكالمات)</string>
-    <string name="ifl_call_started">SAFSATA يسجّل هذه المكالمة. أخبر الطرف الآخر بذلك.</string>
+    <string name="ifl_call_started">INSTAVION يسجّل هذه المكالمة. أخبر الطرف الآخر بذلك.</string>
     <string name="ifl_call_saved">تم حفظ تسجيل المكالمة في %1$s</string>
     <string name="ifl_call_save_failed">تعذّر حفظ تسجيل المكالمة: %1$s</string>
     <!-- FONT AND EMOJI -->
@@ -345,7 +345,7 @@
     <string name="ifl_media_downloading">جارٍ التحميل…</string>
     <!-- CRASH TOAST -->
     <!-- NEW SETTINGS SCREEN -->
-    <string name="ifl_home_button">إعدادات SAFSATA</string>
+    <string name="ifl_home_button">إعدادات INSTAVION</string>
     <string name="ifl_ui_search">ابحث في الإعدادات…</string>
     <string name="ifl_ui_no_results">لا توجد نتائج</string>
     <string name="ifl_ui_general">عام</string>
@@ -379,7 +379,7 @@
     <string name="ifl_ui_dmscan">فحص تخزين الرسائل</string>
     <string name="ifl_ui_crashes">تقارير الأعطال</string>
     <string name="ifl_ui_admin">لوحة المشرف</string>
-    <string name="ifl_ui_credit">SAFSATA من تطوير mamiiblt</string>
+    <string name="ifl_ui_credit">INSTAVION من تطوير mamiiblt</string>
     <string name="ifl_ui_chat">مجموعة المجتمع</string>
     <string name="ifl_ui_guide">الدليل</string>
     <string name="ifl_ui_source">الكود المصدري</string>
@@ -519,7 +519,7 @@
     <string name="ifl_reel_link_video">رابط الفيديو</string>
     <string name="ifl_reel_link_audio">رابط الصوت</string>
     <string name="ifl_ui_trace_deep">التتبع العميق</string>
-    <string name="ifl_ui_trace_deep_d">التقرير يشمل نصوص الشاشات وكل خطوة من خطوات SAFSATA والانهيارات وسجل التطبيق الكامل لهذا التشغيل</string>
+    <string name="ifl_ui_trace_deep_d">التقرير يشمل نصوص الشاشات وكل خطوة من خطوات INSTAVION والانهيارات وسجل التطبيق الكامل لهذا التشغيل</string>
     <string name="ifl_msg_info">معلومات الرسالة</string>
     <string name="ifl_msg_info_pick">أي رسالة؟</string>
     <string name="ifl_msg_info_type">النوع</string>
@@ -558,7 +558,7 @@
     <string name="ifl_post_media">المحتوى</string>
     <string name="ifl_post_place">المكان / التصنيف</string>
     <string name="ifl_post_author">الناشر</string>
-    <string name="ifl_archive_title">أرشيف SAFSATA</string>
+    <string name="ifl_archive_title">أرشيف INSTAVION</string>
     <string name="ifl_archive_d">سجل التحميلات، الرسائل المحذوفة والمعدلة، بيانات الحسابات؛ مع التصدير كصفحة</string>
     <string name="ifl_archive_downloads">التحميلات</string>
     <string name="ifl_archive_messages">المحذوف والمعدّل</string>
@@ -591,7 +591,7 @@
     <string name="ifl_ui_visits">سجل الزيارات والبحث</string>
     <string name="ifl_ui_visits_d">يحفظ الحسابات التي تفتحها وما تكتبه في البحث بكل التفاصيل داخل الأرشيف</string>
     <string name="ifl_look_title">السمات</string>
-    <string name="ifl_look_d">24 سمة احترافية لواجهة SAFSATA ووضع إنستغرام</string>
+    <string name="ifl_look_d">24 سمة احترافية لواجهة INSTAVION ووضع إنستغرام</string>
     <string name="ifl_look_chosen">المختارة لإنستجرام</string>
     <string name="ifl_look_now">المستخدمة الآن</string>
     <string name="ifl_look_phone">سمة الهاتف</string>
@@ -646,7 +646,7 @@
     <string name="ifl_ui_h264">تحويل الفيديو إلى H.264</string>
     <string name="ifl_ui_h264_d">تحويل الريلز والستوريات المحفوظة بصيغة AV1/VP9 حتى تشتغل بكل معرض ومشغل وواتساب</string>
     <string name="ifl_ui_dm_media">حفظ وسائط الرسائل المحذوفة</string>
-    <string name="ifl_ui_dm_media_d">يحفظ نسخة من صور وفيديوهات وبصمات الرسائل الحديثة، وإذا انحذفت أو اختفت تنحفظ بالمعرض (SAFSATA/Deleted)</string>
+    <string name="ifl_ui_dm_media_d">يحفظ نسخة من صور وفيديوهات وبصمات الرسائل الحديثة، وإذا انحذفت أو اختفت تنحفظ بالمعرض (INSTAVION/Deleted)</string>
     <string name="ifl_ui_sugg_posts">إخفاء المنشورات المقترحة</string>
     <string name="ifl_ui_sugg_posts_d">فقط منشورات الحسابات التي تتابعها في الصفحة الرئيسية</string>
     <string name="ifl_ui_counts">إخفاء الأرقام</string>
@@ -679,7 +679,7 @@
     <string name="ifl_lock_done_off">تمت إزالة القفل</string>
     <string name="ifl_msg_copy_part">نسخ جزء من النص</string>
     <string name="ifl_msg_translate">ترجمة</string>
-    <string name="ifl_trash_media_saved">الوسائط محفوظة (المعرض: SAFSATA/Deleted)</string>
+    <string name="ifl_trash_media_saved">الوسائط محفوظة (المعرض: INSTAVION/Deleted)</string>
     <string name="ifl_rec_note_send">حفظ وإرسال</string>
     <string name="ifl_fonts_repo_title">متجر الخطوط والإيموجي</string>
     <string name="ifl_fonts_repo_short">تصفح الخطوط ومجموعات الإيموجي مع معاينة وحمّلها وطبّقها</string>
@@ -736,17 +736,17 @@
     <string name="ifl_section_messages">الرسائل</string>
     <string name="ifl_section_hiding">إخفاء العناصر</string>
     <string name="ifl_section_reels">الريلز والستوري</string>
-    <string name="ifl_clone_name">سافساتا</string>
+    <string name="ifl_clone_name">انستا فيون</string>
     <string name="ifl_back">رجوع</string>
-    <string name="ifl_about_title">حول SAFSATA</string>
+    <string name="ifl_about_title">حول INSTAVION</string>
     <string name="ifl_about_find">تابعنا</string>
     <string name="ifl_about_what">عن التطبيق</string>
-    <string name="ifl_about_body">SAFSATA تجربة انستغرام محسّنة: تحكم بالخصوصية، حفظ الوسائط، تخصيص عميق، وواجهة أنيقة — مصنوعة بعناية.</string>
+    <string name="ifl_about_body">INSTAVION تجربة انستغرام محسّنة: تحكم بالخصوصية، حفظ الوسائط، تخصيص عميق، وواجهة أنيقة — مصنوعة بعناية.</string>
     <string name="ifl_about_credit">صنع بواسطة</string>
     <string name="ifl_about_built">صُمّم وبُني بكل حب.</string>
     <string name="ifl_about_tagline">شيء مرتب، من الإبداع.</string>
     <string name="ifl_update_title">تحديث مطلوب</string>
-    <string name="ifl_update_body">نسختك من SAFSATA قديمة. حدّث التطبيق عبر قناة التلجرام للاستمرار.</string>
+    <string name="ifl_update_body">نسختك من INSTAVION قديمة. حدّث التطبيق عبر قناة التلجرام للاستمرار.</string>
     <string name="ifl_update_btn">التحديث عبر تلجرام</string>
     <string name="ifl_ui_on">مفعّل</string>
     <string name="ifl_ui_off">متوقف</string>

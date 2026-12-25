@@ -45,7 +45,7 @@ class CloneGeneral: InstafelPatch() {
         slurp(CloneGeneral::class.java.getResourceAsStream("/blacklisted_perms.json"))
     )
     val NEW_PACKAGE_NAME = "com.safsata.app"
-    val NEW_APP_NAME = "SAFSATA"
+    val NEW_APP_NAME = "INSTAVION"
     val TN_ANDROID_AUTHORITIES = "android:authorities"
     val TN_ANDROID_NAME = "android:name"
     val TN_ANDROID_LABEL = "android:label"

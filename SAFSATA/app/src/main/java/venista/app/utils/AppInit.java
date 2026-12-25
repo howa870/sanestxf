@@ -15,7 +15,6 @@ import android.content.Intent;
 import android.util.Log;
 import android.widget.Toast;
 
-import venista.app.activity.ifl_a_menu;
 import venista.app.AppEnv;
 import venista.app.managers.OverridesManager;
 import venista.app.ota.CheckUpdates;
@@ -93,8 +92,6 @@ public class AppInit {
     }
 
     public static void startVenista() {
-        Intent intent = new Intent(ctx, ifl_a_menu.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        ctx.startActivity(intent);
+        venista.app.features.FollowGate.openSettings(ctx);
     }
 }

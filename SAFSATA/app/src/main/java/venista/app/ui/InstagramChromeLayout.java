@@ -81,6 +81,24 @@ public final class InstagramChromeLayout {
         refreshVersion++;
     }
 
+    /** Public factory returning the SAFSATA geometric S logo badge matched to Light/Dark mode. */
+    public static Drawable makeLogoBadge(Context c, boolean dark) {
+        float density = c == null ? 2.75f : c.getResources().getDisplayMetrics().density;
+        SafsataStyle.Palette sp = SafsataStyle.palette(dark);
+        Palette p = new Palette(
+                SafsataStyle.getMode(c),
+                SafsataStyle.generation(),
+                sp.card,
+                !dark,
+                sp.surface,
+                sp.stroke,
+                sp.text,
+                sp.accent,
+                sp.ripple
+        );
+        return new SBadgeDrawable(density, p);
+    }
+
     private static void attach(Activity a) {
         if (!isMainActivity(a) || WATCHERS.containsKey(a)) return;
         Window w = a.getWindow();
@@ -154,7 +172,7 @@ public final class InstagramChromeLayout {
             int textColor = palette.sColor;
             int accentColor = palette.sArcColor;
 
-            // 1. Replace Instagram logo with calm SAFSATA wordmark drawable / text.
+            // 1. Replace Instagram logo with calm INSTAVION wordmark drawable / text.
             if (logo instanceof ImageView) {
                 ImageView iv = (ImageView) logo;
                 Drawable cur = iv.getDrawable();
@@ -168,27 +186,27 @@ public final class InstagramChromeLayout {
                     iv.clearColorFilter();
                     iv.setImageTintList(null);
                     iv.setScaleType(ImageView.ScaleType.FIT_START);
-                    iv.setContentDescription("SAFSATA");
+                    iv.setContentDescription("INSTAVION");
                     lastColor = textColor;
                 }
                 neutralizeHeaderClick(iv);
             } else if (logo instanceof TextView) {
                 TextView tv = (TextView) logo;
-                if (!"SAFSATA".contentEquals(tv.getText())) {
-                    tv.setText("SAFSATA");
+                if (!"INSTAVION".contentEquals(tv.getText())) {
+                    tv.setText("INSTAVION");
                     tv.setTypeface(SafsataStyle.typeface(true), Typeface.BOLD);
-                    tv.setLetterSpacing(0.08f);
+                    tv.setLetterSpacing(0.06f);
                 }
                 tv.setTextColor(textColor);
                 tv.setCompoundDrawablesRelative(null, null, null, null);
-                tv.setContentDescription("SAFSATA");
+                tv.setContentDescription("INSTAVION");
                 neutralizeHeaderClick(tv);
             }
 
             // 2. Hide header dropdown chevron inside title_logo_chevron_container & block brand popup.
             if (container != null) {
                 neutralizeHeaderClick(container);
-                container.setContentDescription("SAFSATA");
+                container.setContentDescription("INSTAVION");
                 if (container instanceof ViewGroup) {
                     ViewGroup cg = (ViewGroup) container;
                     for (int i = 0; i < cg.getChildCount(); i++) {
@@ -395,9 +413,9 @@ public final class InstagramChromeLayout {
         }
     }
 
-    /** Crisp minimal SAFSATA wordmark drawable with subtle accent dot matching Light/Dark mode. */
+    /** Crisp minimal INSTAVION wordmark drawable with subtle accent dot matching Light/Dark mode. */
     private static final class SafsataWordmarkDrawable extends Drawable {
-        private static final String WORD = "SAFSATA";
+        private static final String WORD = "INSTAVION";
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
@@ -407,11 +425,11 @@ public final class InstagramChromeLayout {
 
         SafsataWordmarkDrawable(float density, int viewHeight, int textColor, int accentColor) {
             this.density = density > 0f ? density : 2.75f;
-            float textPx = Math.max(17f * this.density, Math.min(22f * this.density, viewHeight * 0.64f));
+            float textPx = Math.max(16f * this.density, Math.min(20.5f * this.density, viewHeight * 0.60f));
             textPaint.setColor(textColor);
             textPaint.setTextSize(textPx);
             textPaint.setTypeface(Typeface.create(SafsataStyle.typeface(true), Typeface.BOLD));
-            textPaint.setLetterSpacing(0.09f);
+            textPaint.setLetterSpacing(0.06f);
             textPaint.setSubpixelText(true);
 
             dotPaint.setColor(accentColor);
