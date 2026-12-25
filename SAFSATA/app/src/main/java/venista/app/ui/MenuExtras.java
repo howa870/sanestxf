@@ -126,11 +126,6 @@ public final class MenuExtras {
             Diag.note("sheet.error", android.util.Log.getStackTraceString(t));
         }
         View comment = find(roots, "comment_row_view_container");
-        boolean commentsOpen = comment != null || find(roots, "layout_comment_thread_edittext") != null
-                || find(roots, "comment_composer_text_view") != null;
-        if (commentsOpen && commentsSince == 0) commentsSince = System.currentTimeMillis();
-        else if (!commentsOpen && commentsSince != 0 && System.currentTimeMillis() - lastCommentsSeen > 60_000) commentsSince = 0;
-        if (commentsOpen) lastCommentsSeen = System.currentTimeMillis();
         View options = find(roots, "context_menu_options_list");
         View picture = find(roots, "expanded_profile_pic");
         View reactions = find(roots, "emoji_reaction_row");
@@ -165,18 +160,6 @@ public final class MenuExtras {
         else dismiss();
     }
 
-    /** When the comments were opened (first seen); pictures loaded since then are theirs. */
-    private static long commentsSince, lastCommentsSeen;
-
-    /** The pictures and animated stickers of the open comments, to save one. */
-    static void openCommentMedia(Activity a) {
-        long since = commentsSince > 0 ? commentsSince : System.currentTimeMillis() - 10 * 60_000L;
-        android.content.Intent i = new android.content.Intent();
-        i.setClassName(a.getPackageName(), "venista.app.activity.ifl_a_media_saver");
-        i.putExtra("comments_since", since - 2000);
-        a.startActivity(i);
-    }
-
     private static int dp(int v) {
         return Math.round(v * activity.getResources().getDisplayMetrics().density);
     }
@@ -208,24 +191,6 @@ public final class MenuExtras {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(options.getWidth(), dp(160)), dp(42));
         lp.setMargins(dp(8), dp(4), dp(8), dp(4));
         menu.addView(row, 0, lp);
-    }
-
-    /** Copies the exact comment text preserving Arabic, emoji, and newlines directly to clipboard. */
-    private static void copyCommentDirect(Activity a, String raw) {
-        if (a == null) return;
-        if (raw == null || raw.trim().isEmpty()) {
-            android.widget.Toast.makeText(a, Txt.s(R.string.ifl_comment_no_text), android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
-        try {
-            android.content.ClipboardManager cm =
-                    (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("comment", raw));
-                String ok = SafsataStyle.isArabic() ? "تم نسخ التعليق" : Txt.s(R.string.ifl_comment_copied);
-                android.widget.Toast.makeText(a, ok, android.widget.Toast.LENGTH_SHORT).show();
-            }
-        } catch (Throwable ignored) { }
     }
 
     private static void popup(View anchor, int label, View.OnClickListener click) {
@@ -267,24 +232,6 @@ public final class MenuExtras {
                 p.dismiss();
             } catch (Throwable ignored) { }
         }
-    }
-
-    /** The comment's own words: its text view when it has one, else the longest text in the row. */
-    private static String commentText(View row) {
-        for (String name : new String[]{"row_comment_textview_comment", "comment_textview"}) {
-            int id = id(activity, name);
-            View v = id == 0 ? null : row.findViewById(id);
-            if (v != null) {
-                String t = ViewText.of(v);
-                if (!t.isEmpty()) return t;
-            }
-        }
-        return TextActions.longestText(row);
-    }
-
-    /** The comment exactly as Instagram shows it: picture, name, time and text. */
-    private static void saveComment(View row) {
-        MediaGrab.saveCard(activity, row, dp(12));
     }
 
     /**

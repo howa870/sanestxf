@@ -45,25 +45,6 @@ public final class TextActions {
         d.show();
     }
 
-    /** Comment-specific dialog preserving exact Arabic, emoji, and newline formatting. */
-    public static void showComment(Activity activity, String rawText) {
-        if (rawText == null || rawText.trim().isEmpty()) {
-            Toast.makeText(activity, Txt.s(R.string.ifl_comment_no_text), Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String copyLabel = SafsataStyle.isArabic() ? "نسخ التعليق" : "Copy comment";
-        AlertDialog d = dialog(activity)
-                .setTitle(copyLabel)
-                .setView(selectable(activity, rawText))
-                .setPositiveButton(copyLabel, (dd, w) -> copy(activity, rawText))
-                .setNeutralButton(Txt.s(R.string.ifl_text_translate, Translator.NAMES[Translator.selected(activity)]),
-                        (dd, w) -> translate(activity, rawText))
-                .setNegativeButton(Txt.s(android.R.string.cancel), null)
-                .create();
-        track(d);
-        d.show();
-    }
-
     /** Keep {@link #showing} true for as long as any of our text dialogs is on screen. */
     private static void track(AlertDialog d) {
         showing = true;

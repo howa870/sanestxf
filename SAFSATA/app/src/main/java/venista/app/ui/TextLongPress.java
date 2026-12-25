@@ -12,10 +12,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Makes copy / translate / save work by long-pressing any text in Instagram, including the
- * Jetpack-Compose comment list and bios that 460 moved off classic Views. It is driven from the
- * window touch pipeline: on a long press it finds the text under the finger — a classic TextView,
- * or the smallest Compose node that has words — and opens Venista's text actions on it.
+ * Makes copy / translate / save work by long-pressing non-comment text in Instagram (such as bios
+ * and captions). Comments are intentionally excluded here — comment copying uses ONLY the visible
+ * inline copy icon button beside each comment's heart button (CommentTools).
  *
  * It only acts when real text is under the finger (so taps on buttons or images fall through to
  * Instagram), and it never consumes the gesture.
@@ -44,6 +43,10 @@ public final class TextLongPress {
             if (TextActions.isShowing()) return; // don't stack a second dialog over our own
             long now = System.currentTimeMillis();
             if (now - lastShownAt < 700) return; // debounce repeats
+            if (isCommentScreen(activity)) {
+                venista.app.trace.Trace.step("longpress.skip_comment", "comments use inline copy icon button only");
+                return;
+            }
             View hit = deepest(roots(activity), (int) x, (int) y);
             if (hit == null) { venista.app.trace.Trace.step("longpress.none", "no view at " + (int) x + "," + (int) y); return; }
 
@@ -59,11 +62,7 @@ public final class TextLongPress {
             lastShownAt = now;
             venista.app.trace.Trace.step("longpress.show", "via " + how + " on " + hit.getClass().getSimpleName()
                     + " text=\"" + venista.app.trace.Trace.cut(text) + "\"");
-            if (isCommentScreen(activity)) {
-                TextActions.showComment(activity, text);
-            } else {
-                TextActions.show(activity, text.trim());
-            }
+            TextActions.show(activity, text.trim());
         } catch (Throwable t) {
             venista.app.trace.Trace.step("longpress.err", t.getClass().getSimpleName() + ": " + t.getMessage());
         }
@@ -75,8 +74,14 @@ public final class TextLongPress {
             for (String idName : new String[]{
                     "comment_row_view_container",
                     "layout_comment_thread_edittext",
+                    "layout_comment_thread_edittext_multiline",
                     "comment_composer_text_view",
-                    "comment_list_view"
+                    "comment_composer_edit_text",
+                    "comment_list_view",
+                    "comments_recycler_view",
+                    "row_comment_textview_comment",
+                    "comment_textview",
+                    "row_comment_textview_content"
             }) {
                 int vid = MenuExtras.id(a, idName);
                 if (vid == 0) continue;
@@ -111,7 +116,9 @@ public final class TextLongPress {
 
     private static View deepest(View v, int x, int y, int level) {
         if (v == null || v.getVisibility() != View.VISIBLE || level > 120) return null;
-        if ("ifl_layer".equals(v.getTag()) || "ifl_rec".equals(v.getTag())) return null; // our own overlay
+        Object tag = v.getTag();
+        if ("ifl_layer".equals(tag) || "ifl_rec".equals(tag)
+                || "ifl_comment_tools_layer".equals(tag) || "ifl_comment_chip".equals(tag)) return null; // our own overlay
         int[] loc = new int[2];
         v.getLocationOnScreen(loc);
         Rect r = new Rect(loc[0], loc[1], loc[0] + v.getWidth(), loc[1] + v.getHeight());
