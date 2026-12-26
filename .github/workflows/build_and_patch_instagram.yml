@@ -209,6 +209,11 @@ jobs:
               abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
               if "arm64-v8a" not in abis:
                   raise SystemExit(f"instagram.apk missing lib/arm64-v8a/ (found ABIs: {abis})")
+              if "resources.arsc" not in names:
+                  raise SystemExit("instagram.apk is missing resources.arsc")
+              arsc_info = z.getinfo("resources.arsc")
+              if arsc_info.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit(f"Base instagram.apk resources.arsc is not STORED (compress_type={arsc_info.compress_type})")
           report = {
               "apkSizeBytes": os.path.getsize(apk_path),
               "apkSha256": h.hexdigest(),
@@ -259,8 +264,8 @@ jobs:
           print(f"Verified initial built JARs: CLI={cli_jars[0]} CORE={core_jars[0]}")
           PY
 
-      - name: Set up Android SDK (refresh ifl_sources)
-        if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
+      - name: Set up Android SDK (build-tools & optional refresh_ifl_sources)
+        if: inputs.mode == 'full_patch'
         uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
@@ -480,6 +485,20 @@ jobs:
           patch_tokens = patches_raw.split()
           clone_requested = "clone" in patch_tokens
 
+          # 0. Guard testkey.keystore integrity (preserve update compatibility)
+          ks_path = os.path.join(
+              os.environ.get("GITHUB_WORKSPACE", ""),
+              "safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore",
+          )
+          expected_ks_sha256 = "4c2bcc1b02433e944c78fe0ccaf9c7c7ada238379b46946a582acaae0d75b014"
+          if not os.path.isfile(ks_path):
+              raise SystemExit(f"Missing expected signing keystore: {ks_path}")
+          actual_ks_sha256 = hashlib.sha256(open(ks_path, "rb").read()).hexdigest()
+          if actual_ks_sha256 != expected_ks_sha256:
+              raise SystemExit(
+                  f"Keystore SHA-256 mismatch (expected {expected_ks_sha256}, got {actual_ks_sha256})!"
+              )
+
           # 1. Fail loudly on fatal markers in patcher logs (defense in depth)
           fatal_patterns = (
               "An error occurred while reflecting",
@@ -489,6 +508,7 @@ jobs:
               "BuildProject failed",
               "FAILURE:",
               "Error while signing APKs",
+              "could not verify",
           )
           for lp in log_paths:
               if not os.path.isfile(lp):
@@ -602,9 +622,55 @@ jobs:
               return None
 
           apksigner_bin = find_sdk_tool("apksigner")
+          aapt2_bin = find_sdk_tool("aapt2")
+          zipalign_bin = find_sdk_tool("zipalign")
+          missing_tools = [n for n, p in (("apksigner", apksigner_bin), ("aapt2", aapt2_bin), ("zipalign", zipalign_bin)) if not p]
+          if missing_tools:
+              raise SystemExit(
+                  f"Required Android SDK build-tools missing: {missing_tools}. "
+                  "Refusing to skip APK installability verification."
+              )
+
+          def get_zip_data_offset(apk_file, entry_name):
+              with zipfile.ZipFile(apk_file, "r") as zf:
+                  zi = zf.getinfo(entry_name)
+                  header_off = zi.header_offset
+              with open(apk_file, "rb") as f:
+                  f.seek(header_off)
+                  lfh = f.read(30)
+                  if len(lfh) != 30 or lfh[:4] != b"PK\x03\x04":
+                      raise SystemExit(f"Invalid local file header for {entry_name} in {apk_file}")
+                  name_len, extra_len = struct.unpack_from("<HH", lfh, 26)
+              return header_off + 30 + name_len + extra_len
+
+          def check_dex_bytes(name, data):
+              if len(data) < 112:
+                  raise SystemExit(f"DEX entry too small ({len(data)} B): {name}")
+              if not re.match(rb"^dex\n\d{3}\x00$", data[:8]):
+                  raise SystemExit(f"Invalid DEX magic header in {name}: {data[:8]!r}")
+              declared_size = struct.unpack_from("<I", data, 32)[0]
+              if declared_size != len(data):
+                  raise SystemExit(
+                      f"DEX size mismatch in {name}: header={declared_size}, actual={len(data)}"
+                  )
+
+          def check_arm64_elf(name, data):
+              if len(data) < 52 or data[:4] != b"\x7fELF":
+                  raise SystemExit(f"Invalid ELF header in native library: {name}")
+              ei_class = data[4]
+              e_machine = struct.unpack_from("<H", data, 18)[0]
+              if ei_class != 2 or e_machine != 183:
+                  raise SystemExit(
+                      f"Native lib under arm64-v8a is not ELF64 AArch64: {name} "
+                      f"(ei_class={ei_class}, e_machine={e_machine})"
+                  )
+
           targets = [("unclone", unclone_info, "com.instagram.android")]
           if clone_info:
               targets.append(("clone", clone_info, "com.safsata.app"))
+
+          report = {"keystoreSha256": actual_ks_sha256, "apks": {}}
+          cert_fingerprints = {}
 
           for label, info, expected_pkg in targets:
               apk_path = os.path.join(build_dir, info["fileName"])
@@ -613,6 +679,7 @@ jobs:
               actual_md5 = md5_file(apk_path)
               if actual_md5.lower() != info["fileHash"].lower():
                   raise SystemExit(f"{label} APK MD5 mismatch: expected {info['fileHash']}, got {actual_md5}")
+
               with zipfile.ZipFile(apk_path, "r") as z:
                   bad = z.testzip()
                   if bad is not None:
@@ -620,12 +687,29 @@ jobs:
                   names = set(z.namelist())
                   if "AndroidManifest.xml" not in names:
                       raise SystemExit(f"{label} APK missing AndroidManifest.xml")
-                  dex_count = sum(1 for n in names if n.endswith(".dex"))
-                  if dex_count == 0:
-                      raise SystemExit(f"{label} APK has no .dex files")
+                  if "resources.arsc" not in names:
+                      raise SystemExit(f"{label} APK missing resources.arsc")
+                  arsc_info = z.getinfo("resources.arsc")
+                  if arsc_info.compress_type != zipfile.ZIP_STORED:
+                      raise SystemExit(
+                          f"{label} APK resources.arsc MUST be uncompressed (ZIP_STORED), "
+                          f"got compress_type={arsc_info.compress_type}"
+                      )
+                  dex_names = sorted(n for n in names if n.endswith(".dex") and "/" not in n)
+                  if not dex_names:
+                      raise SystemExit(f"{label} APK has no root .dex files")
+                  for dn in dex_names:
+                      check_dex_bytes(dn, z.read(dn))
+
                   abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
                   if "arm64-v8a" not in abis:
                       raise SystemExit(f"{label} APK missing lib/arm64-v8a/ (found ABIs: {abis})")
+                  arm64_sos = sorted(n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so"))
+                  if not arm64_sos:
+                      raise SystemExit(f"{label} APK has no .so files in lib/arm64-v8a/")
+                  for so_name in arm64_sos:
+                      check_arm64_elf(so_name, z.read(so_name))
+
                   has_v1_sig = (
                       any(n.startswith("META-INF/") and n.upper().endswith(".SF") for n in names)
                       and any(n.startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC")) for n in names)
@@ -633,16 +717,147 @@ jobs:
                   pkg = extract_package_from_axml(z.read("AndroidManifest.xml"))
                   if pkg != expected_pkg:
                       raise SystemExit(f"{label} APK package mismatch: expected {expected_pkg!r}, got {pkg!r}")
+
+              arsc_data_off = get_zip_data_offset(apk_path, "resources.arsc")
+              if arsc_data_off % 4 != 0:
+                  raise SystemExit(
+                      f"{label} APK resources.arsc is not 4-byte aligned (data offset={arsc_data_off})"
+                  )
+
               has_v2_sig = has_apk_sig_block(apk_path)
               if not (has_v1_sig or has_v2_sig):
                   raise SystemExit(f"{label} APK appears unsigned (no v1 META-INF signature and no APK Sig Block).")
-              if apksigner_bin:
-                  subprocess.run([apksigner_bin, "verify", "--verbose", "--print-certs", apk_path], check=True)
-              print(
-                  f"VERIFIED [{label}]: file={info['fileName']} pkg={pkg} size={os.path.getsize(apk_path)} "
-                  f"dex={dex_count} abis={abis} v1_sig={has_v1_sig} v2_sig={has_v2_sig} "
-                  f"md5={actual_md5} sha256={sha256_file(apk_path)}"
+
+              # Mandatory zipalign check (-c -p 4)
+              za_res = subprocess.run([zipalign_bin, "-c", "-p", "4", apk_path], capture_output=True, text=True)
+              if za_res.returncode != 0:
+                  raise SystemExit(
+                      f"{label} APK failed zipalign -c -p 4 (rc={za_res.returncode}):\n"
+                      f"{za_res.stdout}\n{za_res.stderr}"
+                  )
+              # Informational 16 KB page alignment check (Android 15+ devices with 16 KB kernel pages)
+              za16_res = subprocess.run([zipalign_bin, "-c", "-P", "16", "4", apk_path], capture_output=True, text=True)
+              page_16k_aligned = (za16_res.returncode == 0)
+              if not page_16k_aligned:
+                  print(f"WARN [{label}]: APK is 4KB-aligned (passed -p 4) but not 16KB-aligned (-P 16 4).")
+
+              # Mandatory aapt2 dump badging (validates compiled AndroidManifest.xml + resources.arsc)
+              badg_res = subprocess.run([aapt2_bin, "dump", "badging", apk_path], capture_output=True, text=True)
+              if badg_res.returncode != 0:
+                  raise SystemExit(
+                      f"{label} APK failed aapt2 dump badging (rc={badg_res.returncode}):\n"
+                      f"{badg_res.stdout}\n{badg_res.stderr}"
+                  )
+              badg_txt = badg_res.stdout
+              pkg_m = re.search(r"package:\s+name='([^']+)'\s+versionCode='([^']*)'\s+versionName='([^']*)'", badg_txt)
+              if not pkg_m or pkg_m.group(1) != expected_pkg:
+                  raise SystemExit(f"{label} aapt2 package mismatch: {pkg_m.group(0) if pkg_m else 'MISSING'}")
+              min_sdk_m = re.search(r"sdkVersion:'(\d+)'", badg_txt)
+              target_sdk_m = re.search(r"targetSdkVersion:'(\d+)'", badg_txt)
+              label_m = re.search(r"application-label:'([^']*)'", badg_txt)
+              native_m = re.search(r"native-code:\s*(.+)", badg_txt)
+              min_sdk = int(min_sdk_m.group(1)) if min_sdk_m else None
+              target_sdk = int(target_sdk_m.group(1)) if target_sdk_m else None
+              if min_sdk is None or target_sdk is None or min_sdk > target_sdk:
+                  raise SystemExit(f"{label} invalid SDK levels: minSdk={min_sdk}, targetSdk={target_sdk}")
+              if not native_m or "'arm64-v8a'" not in native_m.group(1):
+                  raise SystemExit(f"{label} aapt2 native-code missing 'arm64-v8a': {native_m.group(1) if native_m else 'NONE'}")
+
+              # Mandatory aapt2 dump xmltree check for clone manifest integrity & provider isolation
+              if label == "clone":
+                  xml_res = subprocess.run(
+                      [aapt2_bin, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
+                      capture_output=True, text=True
+                  )
+                  if xml_res.returncode != 0:
+                      raise SystemExit(
+                          f"clone APK failed aapt2 dump xmltree (rc={xml_res.returncode}):\n"
+                          f"{xml_res.stdout}\n{xml_res.stderr}"
+                      )
+                  xml_txt = xml_res.stdout
+                  for req_act in ("venista.app.activity.ifl_a_menu", "venista.app.activity.ifl_a_follow_gate"):
+                      if req_act not in xml_txt:
+                          raise SystemExit(f"clone APK AndroidManifest.xml missing required activity: {req_act}")
+                  # Ensure no provider authority collides with com.instagram.android
+                  in_provider = False
+                  prov_indent = 0
+                  for ln in xml_txt.splitlines():
+                      stripped = ln.lstrip()
+                      indent = len(ln) - len(stripped)
+                      if stripped.startswith("E: provider "):
+                          in_provider = True
+                          prov_indent = indent
+                          continue
+                      if in_provider and stripped.startswith("E: ") and indent <= prov_indent:
+                          in_provider = False
+                      if in_provider and "A: http://schemas.android.com/apk/res/android:authorities(" in stripped:
+                          if "com.instagram.android" in stripped:
+                              raise SystemExit(f"clone APK has conflicting Instagram provider authority: {stripped}")
+
+              # Mandatory apksigner verify --verbose --print-certs
+              sig_res = subprocess.run(
+                  [apksigner_bin, "verify", "--verbose", "--print-certs", apk_path],
+                  capture_output=True, text=True
               )
+              print(sig_res.stdout)
+              if sig_res.returncode != 0:
+                  raise SystemExit(
+                      f"{label} APK failed apksigner verify (rc={sig_res.returncode}):\n{sig_res.stderr}"
+                  )
+              cert_m = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", sig_res.stdout)
+              if not cert_m:
+                  raise SystemExit(f"{label} APK apksigner output missing Signer #1 certificate SHA-256 digest.")
+              cert_sha = cert_m.group(1).lower()
+              cert_fingerprints[label] = cert_sha
+              v1_ok = "Verified using v1 scheme (JAR signing): true" in sig_res.stdout
+              v2_ok = "Verified using v2 scheme (APK Signature Scheme v2): true" in sig_res.stdout
+              v3_ok = "Verified using v3 scheme (APK Signature Scheme v3): true" in sig_res.stdout
+              if not (v2_ok or v3_ok):
+                  raise SystemExit(
+                      f"{label} APK is missing APK Signature Scheme v2/v3 (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."
+                  )
+
+              apk_sha256 = sha256_file(apk_path)
+              apk_size = os.path.getsize(apk_path)
+              entry_report = {
+                  "file": info["fileName"],
+                  "package": pkg,
+                  "versionCode": pkg_m.group(2),
+                  "versionName": pkg_m.group(3),
+                  "appLabel": label_m.group(1) if label_m else "",
+                  "minSdkVersion": min_sdk,
+                  "targetSdkVersion": target_sdk,
+                  "sizeBytes": apk_size,
+                  "dexCount": len(dex_names),
+                  "abis": abis,
+                  "arm64LibCount": len(arm64_sos),
+                  "resourcesArscStored": True,
+                  "resourcesArscOffset": arsc_data_off,
+                  "zipalign4k": True,
+                  "zipalign16k": page_16k_aligned,
+                  "v1Sig": v1_ok,
+                  "v2Sig": v2_ok,
+                  "v3Sig": v3_ok,
+                  "certSha256": cert_sha,
+                  "md5": actual_md5,
+                  "sha256": apk_sha256,
+              }
+              report["apks"][label] = entry_report
+              print(
+                  f"VERIFIED [{label}]: file={info['fileName']} pkg={pkg} ver={pkg_m.group(3)}({pkg_m.group(2)}) "
+                  f"minSdk={min_sdk} targetSdk={target_sdk} label={entry_report['appLabel']!r} "
+                  f"size={apk_size} dex={len(dex_names)} abis={abis} arm64_so={len(arm64_sos)} "
+                  f"arsc_stored=True arsc_off={arsc_data_off} zipalign4k=True zipalign16k={page_16k_aligned} "
+                  f"v1={v1_ok} v2={v2_ok} v3={v3_ok} cert={cert_sha} md5={actual_md5} sha256={apk_sha256}"
+              )
+
+          if len(set(cert_fingerprints.values())) > 1:
+              raise SystemExit(f"Signing certificate mismatch across APKs: {cert_fingerprints}")
+
+          report_out = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "work/out/apk_verification_report.json")
+          with open(report_out, "w", encoding="utf-8") as rf:
+              json.dump(report, rf, indent=2, ensure_ascii=False)
+          print(f"Wrote verification report: {report_out}")
           PY
 
       - name: Upload patched Instagram APK & logs (full_patch mode only)
@@ -653,6 +868,7 @@ jobs:
           path: |
             work/patch/instagram/build/*.apk
             work/patch/instagram/build/build_info.json
+            work/out/apk_verification_report.json
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
@@ -661,13 +877,12 @@ jobs:
           retention-days: 14
 
       - name: Upload clone.apk directly without ZIP wrapper (Android phone friendly)
-        if: inputs.mode == 'full_patch'
+        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
         uses: actions/upload-artifact@v7
         with:
-          name: clone.apk
           path: work/patch/instagram/build/clone.apk
           archive: false
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
       - name: Upload refreshed ifl_sources.zip & csrc logs
@@ -697,6 +912,7 @@ jobs:
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
+            work/out/apk_verification_report.json
             work/patch/instagram/build/build_info.json
           if-no-files-found: warn
           retention-days: 14

@@ -29,6 +29,10 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlin.system.exitProcess
 
 object BuildProject: CLIJob {
@@ -73,6 +77,10 @@ object BuildProject: CLIJob {
             setOutputAPKFiles()
             updateAppEnv(coreCommit, projectTag, projectVersion)
             generateAPKs()
+            ensureResourcesArscStored(APK_UC, "Unclone")
+            if (isCloneGenerated) {
+                ensureResourcesArscStored(APK_C, "Clone")
+            }
             signOutputs()
             generateBuildInfo(coreCommit, projectTag, projectVersion)
             Log.info("Project successfully built into /build folder of project")
@@ -104,6 +112,73 @@ object BuildProject: CLIJob {
         }
     }
 
+    /**
+     * Android 11+ (API 30+) strictly rejects APKs whose resources.arsc entry is compressed
+     * (DEFLATED) or not 4-byte aligned. uber-apk-signer's zipalign pass aligns uncompressed
+     * entries but does NOT decompress a DEFLATED resources.arsc, so convert it to ZIP_STORED
+     * before signing if apktool ever compressed it.
+     */
+    private fun ensureResourcesArscStored(apkFile: File, label: String) {
+        val needsRewrite = ZipFile(apkFile).use { zip ->
+            val arsc = zip.getEntry("resources.arsc")
+            if (arsc == null) {
+                Log.severe("$label APK is missing resources.arsc: ${apkFile.absolutePath}")
+                exitProcess(1)
+            }
+            if (arsc.method == ZipEntry.STORED) {
+                Log.info("$label APK resources.arsc is already STORED (${arsc.size} bytes).")
+                false
+            } else {
+                Log.info("$label APK resources.arsc was compressed (method=${arsc.method}); rewriting as STORED for Android 11+ compatibility...")
+                true
+            }
+        }
+        if (!needsRewrite) return
+
+        val tempFile = File(apkFile.parentFile, "${apkFile.name}.arsc_stored_tmp")
+        if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
+        ZipFile(apkFile).use { zip ->
+            ZipOutputStream(tempFile.outputStream().buffered()).use { zos ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
+                        val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                        val crc = CRC32().apply { update(bytes) }
+                        val outEntry = ZipEntry(entry.name).apply {
+                            method = ZipEntry.STORED
+                            size = bytes.size.toLong()
+                            compressedSize = bytes.size.toLong()
+                            this.crc = crc.value
+                            if (entry.time >= 0L) time = entry.time
+                        }
+                        zos.putNextEntry(outEntry)
+                        zos.write(bytes)
+                        zos.closeEntry()
+                    } else {
+                        val outEntry = ZipEntry(entry.name).apply {
+                            method = ZipEntry.DEFLATED
+                            if (entry.time >= 0L) time = entry.time
+                        }
+                        zos.putNextEntry(outEntry)
+                        zip.getInputStream(entry).use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+            }
+        }
+
+        if (!tempFile.isFile || tempFile.length() <= 0L) {
+            Log.severe("Failed to rewrite $label APK with uncompressed resources.arsc: ${tempFile.absolutePath}")
+            exitProcess(1)
+        }
+        FileUtils.deleteQuietly(apkFile)
+        if (!tempFile.renameTo(apkFile)) {
+            FileUtils.moveFile(tempFile, apkFile)
+        }
+        Log.info("$label APK rewritten with resources.arsc stored uncompressed (${apkFile.length()} bytes).")
+    }
+
     fun signOutputs() {
         requireValidApk(APK_UC, "Unclone")
         if (isCloneGenerated) {
@@ -130,6 +205,11 @@ object BuildProject: CLIJob {
     fun signAPKs(vararg APKs: File) {
         Log.info("Signing APKs")
 
+        if (!TESTKEY_KS.isFile || TESTKEY_KS.length() <= 0L) {
+            Log.severe("Keystore file is missing or empty: ${TESTKEY_KS.absolutePath}")
+            exitProcess(1)
+        }
+
         val params = mutableListOf("-a").apply {
             addAll(APKs.map { it.absolutePath })
             Log.info("Using default keystore for signing APKs")
@@ -139,11 +219,11 @@ object BuildProject: CLIJob {
                     "--ks", TESTKEY_KS.absolutePath,
                     "--ksAlias", "testkey",
                     "--ksPass", "android",
-                    "--ksKeyPass", "android"
+                    "--ksKeyPass", "android",
+                    "--overwrite",
+                    "--verbose"
                 )
             )
-
-            add("--overwrite")
         }
 
         Log.info("Signing apks...")
