@@ -338,7 +338,7 @@ jobs:
                   raise SystemExit(f"Corrupt entry in generated ifl_sources.zip: {bad}")
               names = set(z.namelist())
               joined = "\n".join(names)
-              for m in ("AppInit", "ifl_a_menu", "ifl_a_follow_gate", "FollowGate", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
+              for m in ("AppInit", "ifl_a_menu", "ifl_a_follow_gate", "FollowGate", "LocalBadge", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
                   if m not in joined:
                       raise SystemExit(f"Missing expected entry/marker {m!r} in generated ifl_sources.zip")
               for req in (
@@ -346,6 +346,7 @@ jobs:
                   "app/ui/HomeButton.smali",
                   "app/utils/AppInit.smali",
                   "app/features/FollowGate.smali",
+                  "app/features/LocalBadge.smali",
                   "app/activity/ifl_a_follow_gate.smali",
               ):
                   if req not in names:
@@ -410,6 +411,7 @@ jobs:
                   "app/ui/HomeButton.smali",
                   "app/utils/AppInit.smali",
                   "app/features/FollowGate.smali",
+                  "app/features/LocalBadge.smali",
                   "app/activity/ifl_a_follow_gate.smali",
               ):
                   if req_smali not in snames:

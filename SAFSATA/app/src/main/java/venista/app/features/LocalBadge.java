@@ -23,6 +23,8 @@ public final class LocalBadge {
     static String USERS = "__IFL_BADGE_USERS__";
     /** Instagram's user class (dotted name), written by the patch. */
     static String USER_CLASS = "__IFL_BADGE_USER_CLASS__";
+    /** UserSession backing String field name for the numeric logged-in user ID, written by FollowGateHooks. */
+    static String SESSION_USER_ID_FIELD = "__IFL_SESSION_USER_ID_FIELD__";
     private static Field nameOnly;
 
     /** True for Instagram's user objects. */
@@ -130,7 +132,11 @@ public final class LocalBadge {
         if (id != null && !id.isEmpty()) {
             FollowGate.onSelfAccount(id);
             if (!id.equals(selfId)) {
+                boolean switched = selfId != null;
                 selfId = id;
+                if (switched) {
+                    selfName = null;
+                }
                 Diag.note("badge.self", "own account id known");
             }
         }

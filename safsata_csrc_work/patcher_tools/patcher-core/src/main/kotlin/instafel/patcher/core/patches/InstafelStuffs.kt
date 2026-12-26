@@ -12,6 +12,7 @@ import instafel.patcher.core.patches.general.AddAppTrigger
 import instafel.patcher.core.patches.general.ChangeHomeLongClick
 import instafel.patcher.core.patches.general.AddInitInstafel
 import instafel.patcher.core.patches.general.CopyInstafelSources
+import instafel.patcher.core.patches.general.FollowGateHooks
 import instafel.patcher.core.patches.general.GetGenerationInfo
 import instafel.patcher.core.utils.patch.InstafelPatch
 import instafel.patcher.core.utils.patch.InstafelPatchGroup
@@ -29,6 +30,7 @@ class InstafelStuffs: InstafelPatchGroup() {
         CopyInstafelSources::class,
         AddInitInstafel::class,
         ChangeHomeLongClick::class,
+        FollowGateHooks::class,
         AddAppTrigger::class
     )
 }

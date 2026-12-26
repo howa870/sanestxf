@@ -12,6 +12,7 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Locale;
@@ -123,7 +124,39 @@ public final class FollowGate {
         if (id != null && !id.trim().isEmpty()) {
             return id.trim();
         }
+        String fallback = readSessionUserId();
+        if (fallback != null) {
+            onSelfAccount(fallback);
+            return fallback;
+        }
         return lastObservedSelfId;
+    }
+
+    /**
+     * Read-only fallback that inspects ONLY the numeric userId String field on the active
+     * UserSession held by DevHolder (never reads cookies, auth headers, or session tokens).
+     */
+    private static String readSessionUserId() {
+        try {
+            Class<?> holder = Class.forName("venista.app.utils.DevHolder");
+            Object session = holder.getMethod("getSession").invoke(null);
+            if (session == null) return null;
+            String fieldName = LocalBadge.SESSION_USER_ID_FIELD;
+            if (fieldName == null || fieldName.isEmpty() || fieldName.startsWith("__IFL")) {
+                fieldName = "userId";
+            }
+            Field f = session.getClass().getDeclaredField(fieldName);
+            f.setAccessible(true);
+            Object val = f.get(session);
+            if (val instanceof String) {
+                String clean = ((String) val).trim();
+                if (clean.matches("\\d{1,24}")) {
+                    Diag.note("followgate.self_source", "session userId fallback");
+                    return clean;
+                }
+            }
+        } catch (Throwable ignored) { }
+        return null;
     }
 
     /**
@@ -146,7 +179,10 @@ public final class FollowGate {
             if (!TARGET_USERNAME.equalsIgnoreCase(cleanUsername((String) rawName))) return;
 
             String selfId = currentSelfId();
-            if (selfId == null || selfId.isEmpty()) return;
+            if (selfId == null || selfId.isEmpty()) {
+                Diag.note("followgate.observe_skip", "target seen before selfId was known");
+                return;
+            }
 
             long now = SystemClock.elapsedRealtime();
             int identity = System.identityHashCode(tree);
@@ -188,6 +224,7 @@ public final class FollowGate {
     public static CheckResult evaluate() {
         String selfId = currentSelfId();
         if (selfId == null || selfId.isEmpty()) {
+            Diag.note("followgate.eval", "NO_SELF_ACCOUNT (selfId unavailable from UserSession/LocalUser)");
             return new CheckResult(Status.NO_SELF_ACCOUNT, null, -1L);
         }
 
@@ -200,16 +237,19 @@ public final class FollowGate {
                 lastParsedElapsedMs = 0L;
                 lastTreeIdentity = 0;
                 snap = null;
+                Diag.note("followgate.switch", "cleared mismatched snapshot in evaluate");
             }
         }
 
         if (snap == null) {
+            Diag.note("followgate.eval", "NO_DATA (selfId present, awaiting @_eufx friendship_status.following)");
             return new CheckResult(Status.NO_DATA, selfId, -1L);
         }
 
         long now = SystemClock.elapsedRealtime();
         long ageMs = now - snap.capturedElapsedMs;
         if (ageMs < 0L || ageMs > MAX_FRESH_MS) {
+            Diag.note("followgate.eval", "STALE_DATA (ageMs=" + ageMs + ")");
             return new CheckResult(Status.STALE_DATA, selfId, ageMs);
         }
 
@@ -238,6 +278,7 @@ public final class FollowGate {
             } catch (Throwable ignored) { }
         }
 
+        Diag.note("followgate.eval", (followingNow ? "FOLLOWING" : "NOT_FOLLOWING") + " (ageMs=" + ageMs + ")");
         return new CheckResult(
                 followingNow ? Status.FOLLOWING : Status.NOT_FOLLOWING,
                 selfId,
