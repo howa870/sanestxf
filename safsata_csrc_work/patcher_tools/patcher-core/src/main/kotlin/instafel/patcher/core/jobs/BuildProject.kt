@@ -205,21 +205,48 @@ object BuildProject: CLIJob {
     fun signAPKs(vararg APKs: File) {
         Log.info("Signing APKs")
 
-        if (!TESTKEY_KS.isFile || TESTKEY_KS.length() <= 0L) {
-            Log.severe("Keystore file is missing or empty: ${TESTKEY_KS.absolutePath}")
-            exitProcess(1)
+        val extPath = System.getenv("INSTAVION_KEYSTORE_PATH")?.trim().orEmpty()
+        val extPass = System.getenv("INSTAVION_KEYSTORE_PASSWORD").orEmpty()
+        val extAlias = System.getenv("INSTAVION_KEY_ALIAS")?.trim().orEmpty()
+        val extKeyPass = System.getenv("INSTAVION_KEY_PASSWORD").orEmpty()
+        val hasExternalKs = extPath.isNotEmpty() && extPass.isNotEmpty() && extAlias.isNotEmpty() && extKeyPass.isNotEmpty()
+
+        val signingKs: File
+        val ksAlias: String
+        val ksPass: String
+        val ksKeyPass: String
+
+        if (hasExternalKs) {
+            val candidate = File(extPath)
+            if (!candidate.isFile || candidate.length() <= 0L) {
+                Log.severe("External keystore file is missing or empty.")
+                exitProcess(1)
+            }
+            signingKs = candidate
+            ksAlias = extAlias
+            ksPass = extPass
+            ksKeyPass = extKeyPass
+            Log.info("Using external environment keystore for signing APKs (alias=$ksAlias)")
+        } else {
+            if (!TESTKEY_KS.isFile || TESTKEY_KS.length() <= 0L) {
+                Log.severe("Keystore file is missing or empty: ${TESTKEY_KS.absolutePath}")
+                exitProcess(1)
+            }
+            signingKs = TESTKEY_KS
+            ksAlias = "testkey"
+            ksPass = "android"
+            ksKeyPass = "android"
+            Log.info("Using default keystore for signing APKs")
         }
 
         val params = mutableListOf("-a").apply {
             addAll(APKs.map { it.absolutePath })
-            Log.info("Using default keystore for signing APKs")
-
             addAll(
                 listOf(
-                    "--ks", TESTKEY_KS.absolutePath,
-                    "--ksAlias", "testkey",
-                    "--ksPass", "android",
-                    "--ksKeyPass", "android",
+                    "--ks", signingKs.absolutePath,
+                    "--ksAlias", ksAlias,
+                    "--ksPass", ksPass,
+                    "--ksKeyPass", ksKeyPass,
                     "--overwrite",
                     "--verbose"
                 )

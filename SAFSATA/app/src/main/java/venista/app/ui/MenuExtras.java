@@ -41,7 +41,7 @@ import venista.app.trace.Trace;
  */
 public final class MenuExtras {
     private static final String ROW = "ifl_menu_row";
-    private static final int TINT = 0xFF7B5CFA;
+    private static final int TINT = 0xFFD4AF37;
     static final Pattern EMOJI = Pattern.compile(
             "[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}][\\x{FE0F}\\x{200D}\\x{1F3FB}-\\x{1F3FF}\\x{2600}-\\x{27BF}\\x{1F000}-\\x{1FAFF}]*");
     private static final Pattern LENGTH = Pattern.compile("\\d{1,2}:\\d{2}");

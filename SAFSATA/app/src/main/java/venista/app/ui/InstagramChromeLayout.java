@@ -8,11 +8,15 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -42,11 +46,6 @@ import java.util.WeakHashMap;
  * headers (never touches {@code action_bar_title} outside the home logo container).</p>
  */
 public final class InstagramChromeLayout {
-    private static final String S_GLYPH_PATH =
-            "M15.8 8.2C14.8 6.9 13.4 6.2 11.7 6.2C9.1 6.2 7.5 7.5 7.5 9.3C7.5 11.3 9.4 11.9 12.1 12.5"
-                    + "C14.9 13.1 16.8 13.9 16.8 16C16.8 18 14.9 19.3 12 19.3C9.9 19.3 8.2 18.4 7.2 16.9";
-    private static final String S_ARC_PATH = "M5.5 12.7A6.5 6.5 0 0 1 12 6.2";
-
     private static final String[] LOGO_IDS = {"title_logo"};
     private static final String[] LOGO_CONTAINER_IDS = {"title_logo_chevron_container"};
     private static final String[] CHEVRON_IDS = {"title_logo_chevron", "chevron", "title_chevron"};
@@ -467,52 +466,148 @@ public final class InstagramChromeLayout {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** Refined soft-square geometric S badge (hairline border, calm fill, subtle accent arc). */
+    /**
+     * Sculpted metallic-gold "V" emblem badge matching the approved INSTAVION black-and-gold
+     * identity. Class name SBadgeDrawable is preserved for patcher/CI compatibility.
+     */
     static final class SBadgeDrawable extends Drawable {
         private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint sPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path sPath;
-        private final Path arcPath;
+        private final Paint innerRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vRight = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vHighlight = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path leftLeg = new Path();
+        private final Path rightLeg = new Path();
+        private final Path bevelLine = new Path();
+        private final Matrix matrix = new Matrix();
+        private final Path drawPath = new Path();
         private final RectF cardRect = new RectF();
         private final RectF borderRect = new RectF();
         private final float density;
         private Palette palette;
+        private float lastW = -1f;
+        private boolean lastShaderLight;
 
         SBadgeDrawable(float density, Palette initial) {
             this.density = density > 0f ? density : 2.75f;
             border.setStyle(Paint.Style.STROKE);
+            innerRim.setStyle(Paint.Style.STROKE);
+            vHighlight.setStyle(Paint.Style.STROKE);
+            vHighlight.setStrokeCap(Paint.Cap.ROUND);
+            vHighlight.setStrokeWidth(0.45f);
 
-            sPaint.setStyle(Paint.Style.STROKE);
-            sPaint.setStrokeWidth(2.4f);
-            sPaint.setStrokeCap(Paint.Cap.ROUND);
-            sPaint.setStrokeJoin(Paint.Join.ROUND);
+            // Precision luxury serif "V" centered at (12, 12) on a 24x24 canvas.
+            leftLeg.moveTo(4.6f, 5.6f);
+            leftLeg.lineTo(9.85f, 5.6f);
+            leftLeg.lineTo(9.85f, 6.4f);
+            leftLeg.lineTo(8.65f, 6.55f);
+            leftLeg.lineTo(12.2f, 15.1f);
+            leftLeg.lineTo(12.2f, 18.4f);
+            leftLeg.lineTo(11.45f, 18.4f);
+            leftLeg.lineTo(5.95f, 6.55f);
+            leftLeg.lineTo(4.6f, 6.4f);
+            leftLeg.close();
 
-            arcPaint.setStyle(Paint.Style.STROKE);
-            arcPaint.setStrokeWidth(2.0f);
-            arcPaint.setStrokeCap(Paint.Cap.ROUND);
+            rightLeg.moveTo(14.7f, 5.6f);
+            rightLeg.lineTo(19.4f, 5.6f);
+            rightLeg.lineTo(19.4f, 6.4f);
+            rightLeg.lineTo(18.05f, 6.55f);
+            rightLeg.lineTo(12.55f, 18.4f);
+            rightLeg.lineTo(11.9f, 18.4f);
+            rightLeg.lineTo(11.9f, 15.1f);
+            rightLeg.lineTo(16.35f, 6.55f);
+            rightLeg.lineTo(14.7f, 6.4f);
+            rightLeg.close();
 
-            Path p1 = SvgPath.parse(S_GLYPH_PATH);
-            sPath = p1 != null ? p1 : new Path();
-            Path p2 = SvgPath.parse(S_ARC_PATH);
-            arcPath = p2 != null ? p2 : new Path();
+            bevelLine.moveTo(6.75f, 6.45f);
+            bevelLine.lineTo(11.75f, 17.35f);
 
+            lastShaderLight = initial == null || !initial.light;
             setPalette(initial);
         }
 
         void setPalette(Palette p) {
             if (p == null || p.matches(this.palette)) return;
             this.palette = p;
-            bg.setColor(p.badgeBg);
-            border.setColor(p.badgeBorder);
-            sPaint.setColor(p.sColor);
-            arcPaint.setColor(p.sArcColor);
+            lastW = -1f;
             invalidateSelf();
         }
 
         Palette getPalette() {
             return palette;
+        }
+
+        private void ensureShaders(RectF r) {
+            float w = r.width();
+            boolean light = palette != null && palette.light;
+            if (w == lastW && lastShaderLight == light) return;
+            lastW = w;
+            lastShaderLight = light;
+
+            if (!light) {
+                bg.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFF1A150D, 0xFF0B0907, 0xFF050403},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP));
+                sheen.setShader(new RadialGradient(
+                        r.left + w * 0.34f, r.top + w * 0.24f,
+                        Math.max(w * 0.72f, 1f),
+                        new int[]{0x38F3D37A, 0x10D4AF37, 0x00000000},
+                        new float[]{0f, 0.48f, 1f},
+                        Shader.TileMode.CLAMP));
+                border.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFFFEBAA, 0xFFD4AF37, 0xFF7D5A14, 0xFFEAC764},
+                        new float[]{0f, 0.38f, 0.72f, 1f},
+                        Shader.TileMode.CLAMP));
+                innerRim.setColor(0x28FFF2C2);
+                vShadow.setColor(0x88000000);
+                vLeft.setShader(new LinearGradient(
+                        4.6f, 5.6f, 12.2f, 18.4f,
+                        new int[]{0xFFFFF2C2, 0xFFEAC458, 0xFFB8861E},
+                        new float[]{0f, 0.46f, 1f},
+                        Shader.TileMode.CLAMP));
+                vRight.setShader(new LinearGradient(
+                        11.9f, 18.4f, 19.4f, 5.6f,
+                        new int[]{0xFFA57718, 0xFFDCBA52, 0xFFFFF0B8},
+                        new float[]{0f, 0.52f, 1f},
+                        Shader.TileMode.CLAMP));
+                vHighlight.setColor(0x88FFF6D4);
+            } else {
+                bg.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFFFFDF8, 0xFFF7EFE0, 0xFFEBDEC3},
+                        new float[]{0f, 0.58f, 1f},
+                        Shader.TileMode.CLAMP));
+                sheen.setShader(new RadialGradient(
+                        r.left + w * 0.34f, r.top + w * 0.24f,
+                        Math.max(w * 0.72f, 1f),
+                        new int[]{0x99FFFFFF, 0x22D4AF37, 0x00FFFFFF},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP));
+                border.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFD6AC46, 0xFF9C7218, 0xFFB88B28, 0xFFD8B04E},
+                        new float[]{0f, 0.4f, 0.72f, 1f},
+                        Shader.TileMode.CLAMP));
+                innerRim.setColor(0x70FFFFFF);
+                vShadow.setColor(0x287A5610);
+                vLeft.setShader(new LinearGradient(
+                        4.6f, 5.6f, 12.2f, 18.4f,
+                        new int[]{0xFFD9AE44, 0xFFA37618, 0xFF6F4D09},
+                        new float[]{0f, 0.48f, 1f},
+                        Shader.TileMode.CLAMP));
+                vRight.setShader(new LinearGradient(
+                        11.9f, 18.4f, 19.4f, 5.6f,
+                        new int[]{0xFF6B4A09, 0xFF9F7218, 0xFFD2A43A},
+                        new float[]{0f, 0.52f, 1f},
+                        Shader.TileMode.CLAMP));
+                vHighlight.setColor(0x66FFF1C4);
+            }
         }
 
         @Override public void draw(Canvas canvas) {
@@ -527,39 +622,62 @@ public final class InstagramChromeLayout {
             float ch = cardRect.height();
             if (cw <= 0f || ch <= 0f) return;
 
-            float radius = Math.min(11f * density, Math.min(cw, ch) * 0.305f);
-            canvas.drawRoundRect(cardRect, radius, radius, bg);
+            ensureShaders(cardRect);
 
-            float sw = Math.max(1f, density * 0.75f);
+            float radius = Math.min(11f * density, Math.min(cw, ch) * 0.28f);
+            canvas.drawRoundRect(cardRect, radius, radius, bg);
+            canvas.drawRoundRect(cardRect, radius, radius, sheen);
+
+            float sw = Math.max(1.2f, Math.min(cw, ch) * 0.036f);
             border.setStrokeWidth(sw);
             float half = sw * 0.5f;
             borderRect.set(cardRect.left + half, cardRect.top + half,
                     cardRect.right - half, cardRect.bottom - half);
             canvas.drawRoundRect(borderRect, Math.max(0f, radius - half), Math.max(0f, radius - half), border);
 
+            float innerInset = sw + Math.max(0.7f, Math.min(cw, ch) * 0.028f);
+            innerRim.setStrokeWidth(Math.max(0.75f, Math.min(cw, ch) * 0.015f));
+            borderRect.set(cardRect.left + innerInset, cardRect.top + innerInset,
+                    cardRect.right - innerInset, cardRect.bottom - innerInset);
+            canvas.drawRoundRect(borderRect, Math.max(0f, radius - innerInset), Math.max(0f, radius - innerInset), innerRim);
+
+            float size = Math.min(cw, ch);
+            float scale = (size * 0.80f) / 24f;
+            float offsetX = cardRect.centerX() - 12f * scale;
+            float offsetY = cardRect.centerY() - 12f * scale;
+
             canvas.save();
-            float inset = Math.min(cw, ch) * 0.19f;
-            float inner = Math.min(cw, ch) - 2f * inset;
-            float scale = inner / 24f;
-            float offsetX = cardRect.centerX() - inner * 0.5f;
-            float offsetY = cardRect.centerY() - inner * 0.5f;
             canvas.translate(offsetX, offsetY);
             canvas.scale(scale, scale);
-            canvas.drawPath(arcPath, arcPaint);
-            canvas.drawPath(sPath, sPaint);
+
+            matrix.setTranslate(0f, 0.6f);
+            leftLeg.transform(matrix, drawPath);
+            canvas.drawPath(drawPath, vShadow);
+            rightLeg.transform(matrix, drawPath);
+            canvas.drawPath(drawPath, vShadow);
+
+            canvas.drawPath(leftLeg, vLeft);
+            canvas.drawPath(rightLeg, vRight);
+            canvas.drawPath(bevelLine, vHighlight);
+
             canvas.restore();
         }
 
         @Override public void setAlpha(int alpha) {
             bg.setAlpha(alpha);
+            sheen.setAlpha(alpha);
             border.setAlpha(alpha);
-            arcPaint.setAlpha(alpha);
-            sPaint.setAlpha(alpha);
+            innerRim.setAlpha(alpha);
+            vShadow.setAlpha(alpha);
+            vLeft.setAlpha(alpha);
+            vRight.setAlpha(alpha);
+            vHighlight.setAlpha(alpha);
         }
 
         @Override public void setColorFilter(ColorFilter cf) {
-            sPaint.setColorFilter(cf);
-            arcPaint.setColorFilter(cf);
+            bg.setColorFilter(cf);
+            vLeft.setColorFilter(cf);
+            vRight.setColorFilter(cf);
         }
 
         @Override public int getOpacity() {

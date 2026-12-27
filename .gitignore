@@ -6,3 +6,11 @@ coverage/
 *.log
 .env*
 !.env.example
+# Keystores & local signing credentials (do not commit new secrets)
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pk8
+*.pem
+keystore.properties

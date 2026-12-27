@@ -31,6 +31,7 @@ public class AppInit {
         AppEnv.IFL_LANG = iflLocale;
         venista.app.trace.Trace.install(application);
         venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
+        venista.app.utils.IntegrityGuard.check(application); // checks package identity, core guards & APK hygiene
         // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
         start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));

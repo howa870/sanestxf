@@ -124,11 +124,12 @@ public class ifl_a_menu extends AppCompatActivity {
     private void addQuickControls(MenuView menu) {
         String on = ui(R.string.ifl_ui_on, "On", "مفعّل");
         String off = ui(R.string.ifl_ui_off, "Off", "متوقف");
+        int goldAccent = venista.app.ui.SafsataStyle.palette(builtDark).accent;
         if (AppEnv.isPatchApplied("ghost_stories")) {
             menu.addQuickToggle(
                     Icons.of(this, R.string.ifl_ghost_tile_on),
                     Icons.ofOff(this, R.string.ifl_ghost_tile_on),
-                    0xFF7B5CFA,
+                    goldAccent,
                     Txt.s(R.string.ifl_ui_ghost),
                     on, off,
                     new MenuView.Toggle() {
@@ -140,7 +141,7 @@ public class ifl_a_menu extends AppCompatActivity {
             menu.addQuickToggle(
                     Icons.of(this, R.string.ifl_seen_on),
                     Icons.ofOff(this, R.string.ifl_seen_on),
-                    0xFF5E5CE6,
+                    goldAccent,
                     Txt.s(R.string.ifl_ui_seen),
                     on, off,
                     new MenuView.Toggle() {
@@ -151,7 +152,7 @@ public class ifl_a_menu extends AppCompatActivity {
         menu.addQuickToggle(
                 Icons.of(this, R.string.ifl_postbtn_on),
                 Icons.ofOff(this, R.string.ifl_postbtn_on),
-                0xFF0A84FF,
+                goldAccent,
                 Txt.s(R.string.ifl_ui_postbtn),
                 on, off,
                 new MenuView.Toggle() {
@@ -161,7 +162,7 @@ public class ifl_a_menu extends AppCompatActivity {
         if (AppEnv.isPatchApplied("hidden_chats")) {
             menu.addQuickLink(
                     Icons.of(this, R.string.ifl_hidden_title),
-                    0xFFFF375F,
+                    goldAccent,
                     Txt.s(R.string.ifl_hidden_title),
                     () -> venista.app.features.HiddenChats.MASKED_CODE + " · " + venista.app.features.HiddenChats.names().size(),
                     true,

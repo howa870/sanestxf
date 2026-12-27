@@ -51,34 +51,34 @@ public final class SafsataStyle {
     public static final String MODE_LIGHT = "light";
     public static final String MODE_DARK = "dark";
 
-    // Dual-mode palette tokens (SAFSATA ULTRA LUXURY)
-    public static final int LIGHT_BG = 0xFFF6F6F8;
-    public static final int LIGHT_CARD = 0xFFFFFFFF;
-    public static final int LIGHT_SURFACE = 0xFFEFEFF3;
-    public static final int LIGHT_STROKE = 0x140F172A;
-    public static final int LIGHT_DIVIDER = 0x120F172A;
-    public static final int LIGHT_TEXT = 0xFF111115;
-    public static final int LIGHT_SUB = 0xFF666670;
-    public static final int LIGHT_ACCENT = 0xFF6D4AFF;
-    public static final int LIGHT_ACCENT_SOFT = 0x146D4AFF;
-    public static final int LIGHT_SUCCESS = 0xFF16A34A;
-    public static final int LIGHT_DANGER = 0xFFDC2626;
-    public static final int LIGHT_RIPPLE = 0x160F172A;
-    public static final int LIGHT_SWITCH_OFF = 0xFFD9D9E2;
+    // Dual-mode palette tokens (INSTAVION Luxury Black & Gold / Ivory & Antique Gold)
+    public static final int LIGHT_BG = 0xFFFBF7EE;
+    public static final int LIGHT_CARD = 0xFFFFFDF8;
+    public static final int LIGHT_SURFACE = 0xFFF2EADA;
+    public static final int LIGHT_STROKE = 0x38B88924;
+    public static final int LIGHT_DIVIDER = 0x22A87E24;
+    public static final int LIGHT_TEXT = 0xFF231C11;
+    public static final int LIGHT_SUB = 0xFF6B5D47;
+    public static final int LIGHT_ACCENT = 0xFF9A6F14;
+    public static final int LIGHT_ACCENT_SOFT = 0x1AB88924;
+    public static final int LIGHT_SUCCESS = 0xFF1E7E45;
+    public static final int LIGHT_DANGER = 0xFFB91C1C;
+    public static final int LIGHT_RIPPLE = 0x1AB88924;
+    public static final int LIGHT_SWITCH_OFF = 0xFFD9CFBB;
 
-    public static final int DARK_BG = 0xFF0F0F12;
-    public static final int DARK_CARD = 0xFF18181D;
-    public static final int DARK_SURFACE = 0xFF222228;
-    public static final int DARK_STROKE = 0x1AFFFFFF;
-    public static final int DARK_DIVIDER = 0x14FFFFFF;
-    public static final int DARK_TEXT = 0xFFF4F4F6;
-    public static final int DARK_SUB = 0xFF9A9AA4;
-    public static final int DARK_ACCENT = 0xFF8B6EFF;
-    public static final int DARK_ACCENT_SOFT = 0x228B6EFF;
-    public static final int DARK_SUCCESS = 0xFF30D158;
-    public static final int DARK_DANGER = 0xFFFF453A;
-    public static final int DARK_RIPPLE = 0x22FFFFFF;
-    public static final int DARK_SWITCH_OFF = 0xFF2E2E36;
+    public static final int DARK_BG = 0xFF080706;
+    public static final int DARK_CARD = 0xFF12100C;
+    public static final int DARK_SURFACE = 0xFF1B1711;
+    public static final int DARK_STROKE = 0x42D4AF37;
+    public static final int DARK_DIVIDER = 0x24E4BF5A;
+    public static final int DARK_TEXT = 0xFFF5EFE0;
+    public static final int DARK_SUB = 0xFFB8AF9B;
+    public static final int DARK_ACCENT = 0xFFE8C458;
+    public static final int DARK_ACCENT_SOFT = 0x24D4AF37;
+    public static final int DARK_SUCCESS = 0xFF34C759;
+    public static final int DARK_DANGER = 0xFFFF5A52;
+    public static final int DARK_RIPPLE = 0x26E4BF5A;
+    public static final int DARK_SWITCH_OFF = 0xFF332E24;
 
     // Unified geometry (dp)
     public static final int R_CARD = 18;
@@ -550,7 +550,8 @@ public final class SafsataStyle {
     /** Primary luxury action button (46dp height, 14dp radius). */
     public static TextView primaryButton(Context c, String label, boolean dark, View.OnClickListener onClick) {
         Palette p = palette(dark);
-        TextView btn = text(c, label, 14f, Color.WHITE, true);
+        int fg = dark ? 0xFF1A140B : Color.WHITE;
+        TextView btn = text(c, label, 14f, fg, true);
         btn.setGravity(Gravity.CENTER);
         btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         btn.setSingleLine(true);
@@ -600,7 +601,8 @@ public final class SafsataStyle {
     /** Filter chip (36dp height, 12dp radius). */
     public static TextView chip(Context c, String label, boolean selected, boolean dark, View.OnClickListener onClick) {
         Palette p = palette(dark);
-        TextView tv = text(c, label, 12.5f, selected ? Color.WHITE : p.text, selected);
+        int selFg = dark ? 0xFF1A140B : Color.WHITE;
+        TextView tv = text(c, label, 12.5f, selected ? selFg : p.text, selected);
         tv.setGravity(Gravity.CENTER);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         tv.setSingleLine(true);
@@ -616,9 +618,8 @@ public final class SafsataStyle {
 
     /** Top handle bar for bottom sheets (36x4dp). */
     public static View dialogHandle(Context c, boolean dark) {
-        Palette p = palette(dark);
         View handle = new View(c);
-        handle.setBackground(roundedBg(dark ? 0x38FFFFFF : 0x260F172A, dpF(c, 2), 0, 0));
+        handle.setBackground(roundedBg(dark ? 0x55D4AF37 : 0x44A87E24, dpF(c, 2), 0, 0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4));
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = dp(c, 14);

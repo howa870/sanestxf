@@ -294,6 +294,8 @@ jobs:
               dex_bytes = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
           for marker in (
               b"Lvenista/app/utils/AppInit;",
+              b"Lvenista/app/utils/SignatureGuard;",
+              b"Lvenista/app/utils/IntegrityGuard;",
               b"Lvenista/app/activity/ifl_a_menu;",
               b"Lvenista/app/voice/VoiceBridge;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
@@ -350,6 +352,8 @@ jobs:
                   "app/ui/InstagramChromeLayout.smali",
                   "app/ui/HomeButton.smali",
                   "app/utils/AppInit.smali",
+                  "app/utils/SignatureGuard.smali",
+                  "app/utils/IntegrityGuard.smali",
                   "app/features/FollowGate.smali",
                   "app/features/LocalBadge.smali",
                   "app/activity/ifl_a_follow_gate.smali",
@@ -415,6 +419,8 @@ jobs:
                   "app/ui/InstagramChromeLayout.smali",
                   "app/ui/HomeButton.smali",
                   "app/utils/AppInit.smali",
+                  "app/utils/SignatureGuard.smali",
+                  "app/utils/IntegrityGuard.smali",
                   "app/features/FollowGate.smali",
                   "app/features/LocalBadge.smali",
                   "app/activity/ifl_a_follow_gate.smali",
@@ -447,11 +453,24 @@ jobs:
 
       - name: Patch Instagram APK (full_patch mode only)
         if: inputs.mode == 'full_patch'
+        env:
+          INSTAVION_KEYSTORE_B64: ${{ secrets.INSTAVION_KEYSTORE_B64 }}
+          INSTAVION_KEYSTORE_PASSWORD: ${{ secrets.INSTAVION_KEYSTORE_PASSWORD }}
+          INSTAVION_KEY_ALIAS: ${{ secrets.INSTAVION_KEY_ALIAS }}
+          INSTAVION_KEY_PASSWORD: ${{ secrets.INSTAVION_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p work/patch
           cp safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar work/patch/
           cp work/instagram.apk work/patch/instagram.apk
+
+          # Optional external release keystore via GitHub Secrets (written outside repo, never logged).
+          if [[ -n "$INSTAVION_KEYSTORE_B64" && -n "$INSTAVION_KEYSTORE_PASSWORD" && -n "$INSTAVION_KEY_ALIAS" && -n "$INSTAVION_KEY_PASSWORD" ]]; then
+            export INSTAVION_KEYSTORE_PATH="$RUNNER_TEMP/instavion_release.keystore"
+            printf '%s' "$INSTAVION_KEYSTORE_B64" | base64 -d > "$INSTAVION_KEYSTORE_PATH"
+            chmod 600 "$INSTAVION_KEYSTORE_PATH"
+            echo "External signing keystore loaded from GitHub Secrets into runner temp."
+          fi
 
           cd work/patch
           PATCHER_JAR="$(ls -1 ifl-patcher-*.jar | grep -v 'ifl-patcher-core' | head -n 1)"
@@ -727,6 +746,11 @@ jobs:
                   for so_name in arm64_sos:
                       check_arm64_elf(so_name, z.read(so_name))
 
+                  forbidden_suffixes = (".keystore", ".jks", ".p12", ".pfx", ".pk8", "signer.jar", "uber-apk-signer.jar")
+                  leaked = sorted(n for n in names if n.lower().endswith(forbidden_suffixes))
+                  if leaked:
+                      raise SystemExit(f"{label} APK contains forbidden signing/keystore files: {leaked}")
+
                   has_v1_sig = (
                       any(n.startswith("META-INF/") and n.upper().endswith(".SF") for n in names)
                       and any(n.startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC")) for n in names)
@@ -941,8 +965,21 @@ jobs:
                   f"v1={v1_ok} v2={v2_ok} v3={v3_ok} cert={cert_sha} md5={actual_md5} sha256={apk_sha256}"
               )
 
+          expected_cert_sha = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
           if len(set(cert_fingerprints.values())) > 1:
               raise SystemExit(f"Signing certificate mismatch across APKs: {cert_fingerprints}")
+          for lbl, csha in cert_fingerprints.items():
+              if csha != expected_cert_sha:
+                  raise SystemExit(
+                      f"{lbl} APK signing cert SHA-256 ({csha}) does not match expected SignatureGuard cert ({expected_cert_sha})!"
+                  )
+
+          # Copy final verified clone.apk to named ARM64 release artifact without altering clone.apk
+          if clone_info:
+              clone_src = os.path.join(build_dir, clone_info["fileName"])
+              named_arm64 = os.path.join(build_dir, "INSTAVION-ARM64.apk")
+              shutil.copy2(clone_src, named_arm64)
+              print(f"Prepared named artifact: {named_arm64} ({os.path.getsize(named_arm64)} B)")
 
           report_out = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "work/out/apk_verification_report.json")
           with open(report_out, "w", encoding="utf-8") as rf:
@@ -974,6 +1011,23 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload INSTAVION-ARM64.apk directly without ZIP wrapper
+        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
+        uses: actions/upload-artifact@v7
+        with:
+          path: work/patch/instagram/build/INSTAVION-ARM64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean up temporary external keystore
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/instavion_release.keystore" ]]; then
+            rm -f "$RUNNER_TEMP/instavion_release.keystore"
+            echo "Removed temporary external keystore."
+          fi
 
       - name: Upload refreshed ifl_sources.zip & csrc logs
         if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources

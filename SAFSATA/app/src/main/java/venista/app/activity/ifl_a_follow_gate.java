@@ -142,7 +142,7 @@ public class ifl_a_follow_gate extends Activity {
         }
         card.setPadding(dp(22), dp(28), dp(22), dp(24));
 
-        // SAFSATA geometric logo badge
+        // INSTAVION sculpted golden V logo badge
         ImageView logo = new ImageView(this);
         logo.setImageDrawable(InstagramChromeLayout.makeLogoBadge(this, dark));
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(64), dp(64));

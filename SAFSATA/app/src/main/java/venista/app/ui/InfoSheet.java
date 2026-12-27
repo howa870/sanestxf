@@ -174,7 +174,7 @@ public final class InfoSheet {
 
     private static View sectionRow(Activity a, String title, SafsataStyle.Palette p, boolean dark) {
         TextView tv = SafsataStyle.text(a, title, 11.5f, p.accent, true);
-        tv.setBackgroundColor(dark ? 0x188B6EFF : 0x106D4AFF);
+        tv.setBackgroundColor(p.accentSoft);
         tv.setPadding(dp(a, 14), dp(a, 9), dp(a, 14), dp(a, 7));
         if (android.os.Build.VERSION.SDK_INT >= 21) tv.setLetterSpacing(0.03f);
         return tv;

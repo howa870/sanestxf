@@ -114,7 +114,7 @@ public final class MenuView extends ScrollView {
         rippleColor = pal.ripple;
         switchOnColor = pal.accent;
         switchOffColor = pal.switchOff;
-        inactiveDotColor = dark ? 0xFF3E3E48 : 0xFFC5C5CF;
+        inactiveDotColor = dark ? 0xFF3E372A : 0xFFD2C7B0;
 
         tfRegular = SafsataStyle.typeface(false);
         tfMedium = SafsataStyle.typeface(true);
@@ -340,10 +340,11 @@ public final class MenuView extends ScrollView {
         searchContainer.setGravity(Gravity.CENTER_VERTICAL);
         searchContainer.setPadding(dp(13), 0, dp(13), 0);
         searchContainer.setMinimumHeight(dp(44));
-        searchContainer.setBackground(SafsataStyle.surfaceBg(getContext(), dark, SafsataStyle.R_BTN_SM));
+        searchContainer.setBackground(SafsataStyle.roundedBg(
+                cardColor, dp(SafsataStyle.R_BTN_SM), strokeColor, SafsataStyle.strokePx(getContext())));
 
         ImageView icon = new ImageView(getContext());
-        icon.setImageDrawable(Icons.searchIcon(subColor));
+        icon.setImageDrawable(Icons.searchIcon(accentColor));
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(17), dp(17));
         ilp.setMarginEnd(dp(10));
         searchContainer.addView(icon, ilp);
@@ -520,9 +521,9 @@ public final class MenuView extends ScrollView {
         wlp.topMargin = dp(16);
         wrap.setLayoutParams(wlp);
 
-        TextView label = text(safeUiText(R.string.ifl_ui_quick_controls, "QUICK CONTROLS", "التحكم السريع"), 11, subColor, true);
+        TextView label = text(safeUiText(R.string.ifl_ui_quick_controls, "QUICK CONTROLS", "التحكم السريع"), 11, accentColor, true);
         label.setPadding(dp(6), 0, dp(6), dp(8));
-        label.setLetterSpacing(0.04f);
+        label.setLetterSpacing(0.05f);
         wrap.addView(label);
 
         LinearLayout row = null;
@@ -635,8 +636,8 @@ public final class MenuView extends ScrollView {
                 lastGroup = grp;
                 indexInGroup = 0;
                 if (grp != null && !grp.isEmpty()) {
-                    TextView header = text(grp, 11, subColor, true);
-                    header.setLetterSpacing(0.04f);
+                    TextView header = text(grp, 11, accentColor, true);
+                    header.setLetterSpacing(0.05f);
                     header.setPadding(dp(6), dp(18), dp(6), dp(8));
                     container.addView(header);
                 } else {
@@ -645,7 +646,8 @@ public final class MenuView extends ScrollView {
                 }
                 currentCard = new LinearLayout(getContext());
                 currentCard.setOrientation(LinearLayout.VERTICAL);
-                currentCard.setBackground(cardSurface(20));
+                currentCard.setBackground(cardSurface(SafsataStyle.R_CARD));
+                currentCard.setElevation(dp(dark ? 1 : 2));
                 currentCard.setClipToOutline(true);
                 container.addView(currentCard, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -687,7 +689,7 @@ public final class MenuView extends ScrollView {
         attachPressScale(card);
 
         final ImageView icon = new ImageView(getContext());
-        icon.setImageDrawable(telegramBadgeIcon());
+        icon.setImageDrawable(telegramBadgeIcon(dark));
         card.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         LinearLayout meta = new LinearLayout(getContext());
@@ -708,10 +710,9 @@ public final class MenuView extends ScrollView {
         meta.addView(handle, hlp);
         card.addView(meta);
 
-        TextView btn = text(ar ? "انضمام" : "Join", 12, accentColor, true);
-        btn.setPadding(dp(12), dp(7), dp(12), dp(7));
-        btn.setBackground(SafsataStyle.roundedBg(accentSoftColor, dp(10),
-                SafsataStyle.withAlpha(accentColor, dark ? 0x45 : 0x28), SafsataStyle.hairlinePx(getContext())));
+        TextView btn = text(ar ? "انضمام" : "Join", 12, dark ? 0xFF1A140B : Color.WHITE, true);
+        btn.setPadding(dp(13), dp(7), dp(13), dp(7));
+        btn.setBackground(SafsataStyle.roundedBg(accentColor, dp(10), 0, 0));
         card.addView(btn);
 
         card.setOnClickListener(v -> { Icons.pop(icon); openTelegram(); });
@@ -764,7 +765,7 @@ public final class MenuView extends ScrollView {
         attachPressScale(card);
 
         final ImageView icon = new ImageView(getContext());
-        icon.setImageDrawable(instagramBadgeIcon());
+        icon.setImageDrawable(instagramBadgeIcon(dark));
         card.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
         LinearLayout meta = new LinearLayout(getContext());
@@ -785,9 +786,10 @@ public final class MenuView extends ScrollView {
         meta.addView(handle, hlp);
         card.addView(meta);
 
-        TextView btn = text(ar ? "متابعة" : "Follow", 12, textColor, true);
-        btn.setPadding(dp(12), dp(7), dp(12), dp(7));
-        btn.setBackground(SafsataStyle.surfaceBg(getContext(), dark, 10));
+        TextView btn = text(ar ? "متابعة" : "Follow", 12, accentColor, true);
+        btn.setPadding(dp(13), dp(7), dp(13), dp(7));
+        btn.setBackground(SafsataStyle.roundedBg(accentSoftColor, dp(10),
+                SafsataStyle.withAlpha(accentColor, dark ? 0x55 : 0x35), SafsataStyle.hairlinePx(getContext())));
         card.addView(btn);
 
         card.setOnClickListener(v -> { Icons.pop(icon); openInstagram(); });
@@ -799,44 +801,51 @@ public final class MenuView extends ScrollView {
         return card;
     }
 
-    private static Drawable instagramBadgeIcon() {
+    private static Drawable instagramBadgeIcon(final boolean dark) {
         return new Drawable() {
-            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
             final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
             final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final RectF outer = new RectF();
+            final RectF inner = new RectF();
             {
+                border.setStyle(Paint.Style.STROKE);
                 stroke.setStyle(Paint.Style.STROKE);
-                stroke.setColor(Color.WHITE);
-                dot.setColor(Color.WHITE);
             }
             @Override public void draw(Canvas c) {
                 int w = getBounds().width(), h = getBounds().height();
                 float s = Math.min(w, h);
-                android.graphics.RadialGradient g = new android.graphics.RadialGradient(
-                        w * 0.30f, h * 0.82f, s * 0.95f,
-                        new int[]{0xFFFEDA77, 0xFFF58529, 0xFFDD2A7B, 0xFF8134AF, 0xFF515BD4},
-                        new float[]{0f, 0.25f, 0.50f, 0.75f, 1f},
-                        android.graphics.Shader.TileMode.CLAMP);
-                p.setShader(g);
-                c.drawRoundRect(new RectF(w * 0.04f, h * 0.04f, w * 0.96f, h * 0.96f),
-                        s * 0.28f, s * 0.28f, p);
-                stroke.setStrokeWidth(s * 0.075f);
-                c.drawRoundRect(new RectF(w * 0.25f, h * 0.25f, w * 0.75f, h * 0.75f),
-                        s * 0.16f, s * 0.16f, stroke);
-                c.drawCircle(w / 2f, h / 2f, s * 0.145f, stroke);
-                c.drawCircle(w * 0.70f, h * 0.30f, s * 0.045f, dot);
+                if (s <= 0f) return;
+                bg.setShader(new LinearGradient(0, 0, w, h,
+                        dark ? new int[]{0xFF1F1A11, 0xFF0E0C08} : new int[]{0xFFFFFCF3, 0xFFEDE1C5},
+                        null, Shader.TileMode.CLAMP));
+                border.setColor(dark ? 0x77E8C458 : 0x66B88924);
+                border.setStrokeWidth(Math.max(1f, s * 0.038f));
+                int fg = dark ? 0xFFE8C458 : 0xFF9A6F14;
+                stroke.setColor(fg);
+                dot.setColor(fg);
+                float pad = s * 0.04f;
+                outer.set(pad, pad, w - pad, h - pad);
+                c.drawRoundRect(outer, s * 0.28f, s * 0.28f, bg);
+                c.drawRoundRect(outer, s * 0.28f, s * 0.28f, border);
+                stroke.setStrokeWidth(s * 0.068f);
+                inner.set(w * 0.26f, h * 0.26f, w * 0.74f, h * 0.74f);
+                c.drawRoundRect(inner, s * 0.15f, s * 0.15f, stroke);
+                c.drawCircle(w / 2f, h / 2f, s * 0.135f, stroke);
+                c.drawCircle(w * 0.68f, h * 0.32f, s * 0.042f, dot);
             }
-            @Override public void setAlpha(int a) { }
-            @Override public void setColorFilter(android.graphics.ColorFilter cf) { }
-            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+            @Override public void setAlpha(int a) { bg.setAlpha(a); border.setAlpha(a); stroke.setAlpha(a); dot.setAlpha(a); }
+            @Override public void setColorFilter(ColorFilter cf) { stroke.setColorFilter(cf); }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         };
     }
 
-    /** Crisp circular Telegram paper-plane icon with blue gradient and subtle sheen. */
-    private static Drawable telegramBadgeIcon() {
+    /** Crisp luxury gold-framed Telegram paper-plane icon matching INSTAVION identity. */
+    private static Drawable telegramBadgeIcon(final boolean dark) {
         return new Drawable() {
             private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint fg = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Path plane = new Path();
@@ -844,8 +853,7 @@ public final class MenuView extends ScrollView {
             private float lastSize = -1f;
 
             {
-                fg.setColor(Color.WHITE);
-                shadow.setColor(0x30000000);
+                border.setStyle(Paint.Style.STROKE);
             }
 
             @Override public void draw(Canvas c) {
@@ -854,31 +862,36 @@ public final class MenuView extends ScrollView {
                 if (s <= 0) return;
                 if (s != lastSize) {
                     lastSize = s;
-                    bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF37BBFE, 0xFF0088CC, Shader.TileMode.CLAMP));
-                    sheen.setShader(new LinearGradient(0, 0, 0, h * 0.55f,
-                            new int[]{0x40FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+                    bg.setShader(new LinearGradient(0, 0, w, h,
+                            dark ? new int[]{0xFF231D12, 0xFF0E0C08} : new int[]{0xFFFFFCF3, 0xFFEDE1C5},
+                            null, Shader.TileMode.CLAMP));
+                    border.setColor(dark ? 0x80E8C458 : 0x66B88924);
+                    border.setStrokeWidth(Math.max(1f, s * 0.038f));
+                    fg.setColor(dark ? 0xFFE8C458 : 0xFF9A6F14);
+                    shadow.setColor(dark ? 0x44000000 : 0x227A5810);
                     plane.reset();
-                    float R = s * 0.77f, T = s * 0.30f;
+                    float R = s * 0.75f, T = s * 0.30f;
                     plane.moveTo(R, T);
-                    plane.lineTo(s * 0.21f, s * 0.52f);
-                    plane.lineTo(s * 0.39f, s * 0.59f);
-                    plane.lineTo(s * 0.41f, s * 0.74f);
-                    plane.lineTo(s * 0.50f, s * 0.65f);
-                    plane.lineTo(s * 0.66f, s * 0.76f);
+                    plane.lineTo(s * 0.22f, s * 0.51f);
+                    plane.lineTo(s * 0.39f, s * 0.58f);
+                    plane.lineTo(s * 0.41f, s * 0.73f);
+                    plane.lineTo(s * 0.50f, s * 0.64f);
+                    plane.lineTo(s * 0.65f, s * 0.74f);
                     plane.close();
                     wing.reset();
                     wing.moveTo(R, T);
-                    wing.lineTo(s * 0.39f, s * 0.59f);
-                    wing.lineTo(s * 0.50f, s * 0.65f);
+                    wing.lineTo(s * 0.39f, s * 0.58f);
+                    wing.lineTo(s * 0.50f, s * 0.64f);
                     wing.close();
                 }
-                c.drawCircle(cx, cy, r, bg);
-                c.drawCircle(cx, cy, r, sheen);
+                float rad = r - border.getStrokeWidth() * 0.5f;
+                c.drawCircle(cx, cy, rad, bg);
+                c.drawCircle(cx, cy, rad, border);
                 c.drawPath(plane, fg);
                 c.drawPath(wing, shadow);
             }
 
-            @Override public void setAlpha(int a) { bg.setAlpha(a); sheen.setAlpha(a); fg.setAlpha(a); shadow.setAlpha(a); }
+            @Override public void setAlpha(int a) { bg.setAlpha(a); border.setAlpha(a); fg.setAlpha(a); shadow.setAlpha(a); }
             @Override public void setColorFilter(ColorFilter cf) { fg.setColorFilter(cf); }
             @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         };
@@ -942,9 +955,9 @@ public final class MenuView extends ScrollView {
         dock.setElevation(dp(8));
 
         GradientDrawable bg = SafsataStyle.roundedBg(
-                dark ? 0xF018181D : 0xF5FFFFFF,
+                dark ? 0xF212100C : 0xF5FFFCF4,
                 dp(22),
-                strokeColor,
+                dark ? 0x55D4AF37 : 0x44B88924,
                 SafsataStyle.strokePx(getContext()));
         dock.setBackground(bg);
 
@@ -1073,12 +1086,13 @@ public final class MenuView extends ScrollView {
         private Section(String title, Drawable icon) {
             this.title = title;
             this.icon = icon;
-            label = text(title, 12, subColor, true);
-            label.setLetterSpacing(0.03f);
+            label = text(title, 12, accentColor, true);
+            label.setLetterSpacing(0.04f);
             label.setPadding(dp(8), dp(18), dp(8), dp(8));
             card = new LinearLayout(getContext());
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(cardSurface(20));
+            card.setBackground(cardSurface(SafsataStyle.R_CARD));
+            card.setElevation(dp(dark ? 1 : 2));
             card.setClipToOutline(true);
             column.addView(label);
             column.addView(card);
@@ -1111,7 +1125,7 @@ public final class MenuView extends ScrollView {
             sw.setShowText(false);
             sw.setSwitchMinWidth(dp(48));
             int[][] states = {{android.R.attr.state_checked}, {}};
-            sw.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, Color.WHITE}));
+            sw.setThumbTintList(new ColorStateList(states, new int[]{dark ? 0xFF1A140B : Color.WHITE, dark ? 0xFFD2C8B4 : Color.WHITE}));
             sw.setTrackTintList(new ColorStateList(states, new int[]{switchOnColor, switchOffColor}));
             row.view.addView(sw);
             syncCallbacks.add(() -> sw.setChecked(toggle.get()));

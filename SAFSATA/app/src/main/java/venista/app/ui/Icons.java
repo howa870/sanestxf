@@ -144,12 +144,12 @@ public final class Icons {
         return new Spec(glyph, a, b, strokeW);
     }
 
-    /** Cohesive SAFSATA ULTRA LUXURY icon palette: calm neutral slate + limited royal purple accent. */
+    /** Cohesive INSTAVION luxury icon palette: warm obsidian-bronze + refined metallic gold accent. */
     private static Map<String, Spec> table(Context c) {
         Map<String, Spec> m = new HashMap<>();
-        final String p1 = "#7B5CFF", p2 = "#6D4AFF"; // limited royal purple accent
-        final String s1 = "#555562", s2 = "#3E3E48"; // calm luxury graphite
-        final String t1 = "#4C4C58", t2 = "#363640"; // deep muted slate
+        final String p1 = "#CFA33A", p2 = "#9A6F14"; // metallic antique gold accent
+        final String s1 = "#3E3528", s2 = "#262017"; // warm obsidian bronze
+        final String t1 = "#574D3D", t2 = "#3B3429"; // muted champagne slate
 
         // Privacy / Ghost / Security (accented)
         put(m, c, spec(GHOST, p1, p2), R.string.ifl_ghost_tile_on, R.string.ifl_ghost_tile_off);
@@ -213,7 +213,7 @@ public final class Icons {
 
     private static void put(Map<String, Spec> m, Context c, Spec s, int on, int off) {
         if (on != 0) m.put(c.getString(on), s);
-        if (off != 0) m.put(c.getString(off), new Spec(s.glyph, "#6E6E78", "#5A5A64"));
+        if (off != 0) m.put(c.getString(off), new Spec(s.glyph, "#7D7464", "#5F574A"));
         if (off != 0 && (on == R.string.ifl_font_tile || on == R.string.ifl_emoji_tile)) m.put(c.getString(off), s);
     }
 
@@ -241,11 +241,11 @@ public final class Icons {
         return s == null ? null : new Glyph(s);
     }
 
-    /** Off-state slate squircle version of any registered tile icon (used by Quick Controls). */
+    /** Off-state muted warm-bronze squircle version of any registered tile icon (used by Quick Controls). */
     public static Drawable ofOff(Context c, int titleRes) {
         Spec s = table(c).get(c.getString(titleRes));
-        if (s == null) return new Glyph(spec(TUNE, "#8E8E93", "#636366"));
-        return new Glyph(new Spec(s.glyph, "#8E8E93", "#636366", s.strokeW));
+        if (s == null) return new Glyph(spec(TUNE, "#7D7464", "#5F574A"));
+        return new Glyph(new Spec(s.glyph, "#7D7464", "#5F574A", s.strokeW));
     }
 
     /** Wraps an existing vector drawable inside a cohesive soft-tinted squircle badge. */
@@ -279,39 +279,39 @@ public final class Icons {
         return new StrokeOnlyDrawable(path, color, w);
     }
 
-    /** Layered geometric S emblem mark matching the approved SAFSATA preview header. */
+    /** Layered geometric V emblem mark matching the approved INSTAVION identity. */
     public static Drawable emblem() {
         return new EmblemDrawable();
     }
 
     /** The gear shown at the top of Instagram's home page. */
     public static Drawable settings() {
-        return new Glyph(spec(GEAR, "#8E5CFF", "#0A84FF"));
+        return new Glyph(spec(GEAR, "#CFA33A", "#9A6F14"));
     }
 
     /** The "more" button shown on each comment. */
     public static Drawable more() {
-        return new Glyph(spec(MORE, "#64748B", "#475569", 2.8f));
+        return new Glyph(spec(MORE, "#574D3D", "#3B3429", 2.8f));
     }
 
     /** The "send a sound file" button above the chat box. */
     public static Drawable voiceFile() {
-        return new Glyph(spec(MIC, "#8E5CFF", "#FF2D55"));
+        return new Glyph(spec(MIC, "#CFA33A", "#9A6F14"));
     }
 
     /** Copy / translate a caption or bio. */
     public static Drawable text() {
-        return new Glyph(spec(TRANSLATE, "#2DD4BF", "#0D9488"));
+        return new Glyph(spec(TRANSLATE, "#B88C28", "#8A6510"));
     }
 
     /** A neutral tile icon for rows that have no icon of their own. */
     public static Drawable defaultTile() {
-        return new Glyph(spec(TUNE, "#8E5CFF", "#5E5CE6"));
+        return new Glyph(spec(TUNE, "#CFA33A", "#9A6F14"));
     }
 
     /** The round download glyph used by the buttons drawn over posts. */
     public static Drawable download() {
-        return new Glyph(spec(DOWNLOAD, "#38BDF8", "#0A84FF"));
+        return new Glyph(spec(DOWNLOAD, "#CFA33A", "#9A6F14"));
     }
 
     /** Quick tactile press feedback on a tapped button. */
@@ -484,35 +484,45 @@ public final class Icons {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** Layered translucent glass tile containing the geometric S mark for SAFSATA's hero header. */
+    /** Sculpted metallic-gold V emblem tile for INSTAVION branding spots. */
     private static final class EmblemDrawable extends Drawable {
         private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint markFade = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path sPath;
-        private final Path arcPath;
+        private final Paint vLeft = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vRight = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path leftLeg = new Path();
+        private final Path rightLeg = new Path();
         private final RectF rect = new RectF();
+        private final RectF br = new RectF();
         private float lastW = -1f;
 
         EmblemDrawable() {
-            bg.setColor(0x28FFFFFF);
+            bg.setColor(0x28D4AF37);
             border.setStyle(Paint.Style.STROKE);
-            border.setColor(0x52FFFFFF);
-            mark.setStyle(Paint.Style.STROKE);
-            mark.setStrokeWidth(2.6f);
-            mark.setStrokeCap(Paint.Cap.ROUND);
-            mark.setStrokeJoin(Paint.Join.ROUND);
-            mark.setColor(Color.WHITE);
-            markFade.setStyle(Paint.Style.STROKE);
-            markFade.setStrokeWidth(2.2f);
-            markFade.setStrokeCap(Paint.Cap.ROUND);
-            markFade.setColor(0xA6FFFFFF);
-            Path p1 = SvgPath.parse("M15.8 8.2C14.8 6.9 13.4 6.2 11.7 6.2C9.1 6.2 7.5 7.5 7.5 9.3C7.5 11.3 9.4 11.9 12.1 12.5C14.9 13.1 16.8 13.9 16.8 16C16.8 18 14.9 19.3 12 19.3C9.9 19.3 8.2 18.4 7.2 16.9");
-            sPath = p1 == null ? new Path() : p1;
-            Path p2 = SvgPath.parse("M5.5 12.7A6.5 6.5 0 0 1 12 6.2");
-            arcPath = p2 == null ? new Path() : p2;
+            border.setColor(0x88E8C458);
+
+            leftLeg.moveTo(4.6f, 5.6f);
+            leftLeg.lineTo(9.85f, 5.6f);
+            leftLeg.lineTo(9.85f, 6.4f);
+            leftLeg.lineTo(8.65f, 6.55f);
+            leftLeg.lineTo(12.2f, 15.1f);
+            leftLeg.lineTo(12.2f, 18.4f);
+            leftLeg.lineTo(11.45f, 18.4f);
+            leftLeg.lineTo(5.95f, 6.55f);
+            leftLeg.lineTo(4.6f, 6.4f);
+            leftLeg.close();
+
+            rightLeg.moveTo(14.7f, 5.6f);
+            rightLeg.lineTo(19.4f, 5.6f);
+            rightLeg.lineTo(19.4f, 6.4f);
+            rightLeg.lineTo(18.05f, 6.55f);
+            rightLeg.lineTo(12.55f, 18.4f);
+            rightLeg.lineTo(11.9f, 18.4f);
+            rightLeg.lineTo(11.9f, 15.1f);
+            rightLeg.lineTo(16.35f, 6.55f);
+            rightLeg.lineTo(14.7f, 6.4f);
+            rightLeg.close();
         }
 
         @Override public void draw(Canvas canvas) {
@@ -522,23 +532,29 @@ public final class Icons {
             if (w != lastW) {
                 lastW = w;
                 sheen.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                        0x40FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP));
+                        0x40FFF0B8, 0x05D4AF37, Shader.TileMode.CLAMP));
+                vLeft.setShader(new LinearGradient(4.6f, 5.6f, 12.2f, 18.4f,
+                        new int[]{0xFFFFF2C2, 0xFFE8C458, 0xFFB8861E},
+                        new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+                vRight.setShader(new LinearGradient(11.9f, 18.4f, 19.4f, 5.6f,
+                        new int[]{0xFFA57718, 0xFFDCBA52, 0xFFFFF0B8},
+                        new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
             }
             float rad = w * 0.28f;
             canvas.drawRoundRect(rect, rad, rad, bg);
             canvas.drawRoundRect(rect, rad, rad, sheen);
-            float sw = Math.max(1f, w * 0.028f);
+            float sw = Math.max(1f, w * 0.032f);
             border.setStrokeWidth(sw);
-            RectF br = new RectF(rect.left + sw * 0.5f, rect.top + sw * 0.5f,
+            br.set(rect.left + sw * 0.5f, rect.top + sw * 0.5f,
                     rect.right - sw * 0.5f, rect.bottom - sw * 0.5f);
             canvas.drawRoundRect(br, Math.max(0f, rad - sw * 0.5f), Math.max(0f, rad - sw * 0.5f), border);
             canvas.save();
-            float inset = w * 0.16f;
+            float inset = w * 0.14f;
             float scale = (w - 2f * inset) / 24f;
             canvas.translate(rect.left + inset, rect.top + inset);
             canvas.scale(scale, scale);
-            canvas.drawPath(arcPath, markFade);
-            canvas.drawPath(sPath, mark);
+            canvas.drawPath(leftLeg, vLeft);
+            canvas.drawPath(rightLeg, vRight);
             canvas.restore();
         }
 
@@ -546,12 +562,13 @@ public final class Icons {
             bg.setAlpha(alpha);
             sheen.setAlpha(alpha);
             border.setAlpha(alpha);
-            mark.setAlpha(alpha);
-            markFade.setAlpha(alpha);
+            vLeft.setAlpha(alpha);
+            vRight.setAlpha(alpha);
         }
 
         @Override public void setColorFilter(ColorFilter cf) {
-            mark.setColorFilter(cf);
+            vLeft.setColorFilter(cf);
+            vRight.setColorFilter(cf);
         }
 
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
