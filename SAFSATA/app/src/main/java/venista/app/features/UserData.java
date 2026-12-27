@@ -25,6 +25,16 @@ public final class UserData {
         synchronized (TREES) { TREES.put(username.toLowerCase(java.util.Locale.ROOT), new WeakReference<>(tree)); }
     }
 
+    /** Returns the live in-memory Pando tree for this username without touching Archive or disk. */
+    static Object peekTree(String username) {
+        if (username == null) return null;
+        String key = username.toLowerCase(java.util.Locale.ROOT).replace("@", "").trim();
+        synchronized (TREES) {
+            WeakReference<Object> r = TREES.get(key);
+            return r == null ? null : r.get();
+        }
+    }
+
     /** Everything Instagram has about this account as JSON text, or null when it was not seen. */
     public static String json(String username) {
         if (username == null) return null;

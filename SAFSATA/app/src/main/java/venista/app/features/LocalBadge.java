@@ -208,6 +208,33 @@ public final class LocalBadge {
     private static final int SHOW_BLUE = "show_blue_badge_on_main_profile".hashCode();
     private static final int USERNAME_KEY = "username".hashCode();
     private static final int FOLLOWING_KEY = "following".hashCode();
+    private static final int IS_FOLLOWING_KEY = "is_following".hashCode();
+    private static final int FOLLOWED_BY_KEY = "followed_by".hashCode();
+    private static final int OUTGOING_REQUEST_KEY = "outgoing_request".hashCode();
+    private static final int IS_PRIVATE_KEY = "is_private".hashCode();
+
+    private static java.lang.reflect.Method stringGetterFor(Class<?> c) {
+        synchronized (STRING_GETTER) {
+            if (STRING_GETTER.containsKey(c)) return STRING_GETTER.get(c);
+            java.lang.reflect.Method found = null;
+            for (String name : new String[]{"getOptionalStringValueByHashCode", "getStringValueByHashCode"}) {
+                try {
+                    found = c.getMethod(name, int.class);
+                    break;
+                } catch (NoSuchMethodException ignored) { }
+            }
+            STRING_GETTER.put(c, found);
+            return found;
+        }
+    }
+
+    private static boolean isFollowGateKey(int hash) {
+        return hash == FOLLOWING_KEY
+                || hash == IS_FOLLOWING_KEY
+                || hash == FOLLOWED_BY_KEY
+                || hash == OUTGOING_REQUEST_KEY
+                || hash == IS_PRIVATE_KEY;
+    }
 
     /**
      * Called by the patch at the end of every GraphQL tree's boolean lookup (TreeJNI / LiveTreeJNI).
@@ -215,7 +242,7 @@ public final class LocalBadge {
      */
     public static Boolean tree(Object tree, int hash, Boolean value) {
         MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
-        if (hash == FOLLOWING_KEY) {
+        if (isFollowGateKey(hash)) {
             FollowGate.observeTree(tree);
             return value;
         }
@@ -224,13 +251,13 @@ public final class LocalBadge {
         Diag.hit("badge.tree_asks");
         Boolean out = pandoAnswer(tree, value);
         try {
-            java.lang.reflect.Method g = STRING_GETTER.get(tree.getClass());
+            java.lang.reflect.Method g = stringGetterFor(tree.getClass());
             Object name = g == null ? null : g.invoke(tree, USERNAME_KEY);
             if (name instanceof String) UserData.remember((String) name, tree);
         } catch (Throwable ignored) { }
         if (venista.app.trace.Trace.deepFast()) {
             try {
-                java.lang.reflect.Method m = STRING_GETTER.get(tree.getClass());
+                java.lang.reflect.Method m = stringGetterFor(tree.getClass());
                 Object u = m == null ? null : m.invoke(tree, USERNAME_KEY);
                 String key = u + "=" + out + "/" + hash;
                 // only the accounts that should carry the badge: the rest is noise
@@ -246,7 +273,7 @@ public final class LocalBadge {
     /** Primitive version for the trees' non-optional boolean lookups. */
     public static boolean treeZ(Object tree, int hash, boolean value) {
         MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
-        if (hash == FOLLOWING_KEY) {
+        if (isFollowGateKey(hash)) {
             FollowGate.observeTree(tree);
             return value;
         }
