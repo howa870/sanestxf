@@ -462,6 +462,8 @@ jobs:
             echo "ERROR: Patcher did not load local SAFSATA patcher-core JAR!"
             exit 1
           fi
+          echo "=== Decoded instagram/sources/apktool.yml sdkInfo ==="
+          grep -A 5 '^sdkInfo:' instagram/sources/apktool.yml || echo "(no sdkInfo block found)"
 
           # Non-production local patching config (no tokens or secrets)
           printf '%s\n' '{ "manifestVersion": 1, "productionMode": false, "managerToken": "", "githubPatToken": "", "serverSessionToken": "", "s3AccessKeyId": "", "s3SecretKey": "", "s3ConnectionUrl": "" }' > instagram/config.json
@@ -672,6 +674,21 @@ jobs:
           report = {"keystoreSha256": actual_ks_sha256, "apks": {}}
           cert_fingerprints = {}
 
+          base_apk_path = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "work/instagram.apk")
+          base_min_sdk = None
+          base_target_sdk = None
+          if os.path.isfile(base_apk_path):
+              base_badg = subprocess.run([aapt2_bin, "dump", "badging", base_apk_path], capture_output=True, text=True)
+              if base_badg.returncode == 0:
+                  bm = re.search(r"(?m)^(?:minSdkVersion|sdkVersion):'([^']+)'", base_badg.stdout)
+                  bt = re.search(r"(?m)^targetSdkVersion:'([^']+)'", base_badg.stdout)
+                  base_min_sdk = bm.group(1) if bm else None
+                  base_target_sdk = bt.group(1) if bt else None
+                  print(f"Base instagram.apk SDK info: minSdk={base_min_sdk}, targetSdk={base_target_sdk}")
+                  report["baseInstagram"] = {"minSdkVersion": base_min_sdk, "targetSdkVersion": base_target_sdk}
+              else:
+                  print(f"WARN: Could not run aapt2 dump badging on base instagram.apk (rc={base_badg.returncode})")
+
           for label, info, expected_pkg in targets:
               apk_path = os.path.join(build_dir, info["fileName"])
               if not os.path.isfile(apk_path) or os.path.getsize(apk_path) < 1024 * 1024:
@@ -749,32 +766,90 @@ jobs:
                       f"{badg_res.stdout}\n{badg_res.stderr}"
                   )
               badg_txt = badg_res.stdout
+              print(f"--- aapt2 badging summary [{label}] ---")
+              for bl in badg_txt.splitlines():
+                  if any(bl.startswith(p) for p in (
+                      "package:", "sdkVersion:", "minSdkVersion:", "targetSdkVersion:",
+                      "maxSdkVersion:", "application-label:", "native-code:",
+                  )):
+                      print("  " + bl)
+
               pkg_m = re.search(r"package:\s+name='([^']+)'\s+versionCode='([^']*)'\s+versionName='([^']*)'", badg_txt)
               if not pkg_m or pkg_m.group(1) != expected_pkg:
                   raise SystemExit(f"{label} aapt2 package mismatch: {pkg_m.group(0) if pkg_m else 'MISSING'}")
-              min_sdk_m = re.search(r"sdkVersion:'(\d+)'", badg_txt)
-              target_sdk_m = re.search(r"targetSdkVersion:'(\d+)'", badg_txt)
-              label_m = re.search(r"application-label:'([^']*)'", badg_txt)
-              native_m = re.search(r"native-code:\s*(.+)", badg_txt)
-              min_sdk = int(min_sdk_m.group(1)) if min_sdk_m else None
-              target_sdk = int(target_sdk_m.group(1)) if target_sdk_m else None
-              if min_sdk is None or target_sdk is None or min_sdk > target_sdk:
+              min_sdk_m = re.search(r"(?m)^(?:minSdkVersion|sdkVersion):'([^']+)'", badg_txt)
+              target_sdk_m = re.search(r"(?m)^targetSdkVersion:'([^']+)'", badg_txt)
+              label_m = re.search(r"(?m)^application-label:'([^']*)'", badg_txt)
+              native_m = re.search(r"(?m)^native-code:\s*(.+)", badg_txt)
+              min_sdk_raw = min_sdk_m.group(1) if min_sdk_m else None
+              target_sdk_raw = target_sdk_m.group(1) if target_sdk_m else None
+
+              # Mandatory aapt2 dump xmltree (validates binary AndroidManifest.xml + <uses-sdk> fallback)
+              xml_res = subprocess.run(
+                  [aapt2_bin, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
+                  capture_output=True, text=True
+              )
+              if xml_res.returncode != 0:
+                  raise SystemExit(
+                      f"{label} APK failed aapt2 dump xmltree (rc={xml_res.returncode}):\n"
+                      f"{xml_res.stdout}\n{xml_res.stderr}"
+                  )
+              xml_txt = xml_res.stdout
+
+              in_uses_sdk = False
+              uses_sdk_indent = 0
+              xml_min_sdk = None
+              xml_target_sdk = None
+              for ln in xml_txt.splitlines():
+                  stripped = ln.lstrip()
+                  indent = len(ln) - len(stripped)
+                  if stripped.startswith("E: uses-sdk "):
+                      in_uses_sdk = True
+                      uses_sdk_indent = indent
+                      print(f"  xmltree [{label}] {stripped}")
+                      continue
+                  if in_uses_sdk and stripped.startswith("E: ") and indent <= uses_sdk_indent:
+                      in_uses_sdk = False
+                  if in_uses_sdk:
+                      if "android:minSdkVersion(" in stripped:
+                          print(f"  xmltree [{label}] {stripped}")
+                          m_hex = re.search(r"\(type 0x10\)0x([0-9a-fA-F]+)", stripped)
+                          m_str = re.search(r'="([^"]+)"', stripped)
+                          if m_hex:
+                              xml_min_sdk = str(int(m_hex.group(1), 16))
+                          elif m_str:
+                              xml_min_sdk = m_str.group(1)
+                      elif "android:targetSdkVersion(" in stripped:
+                          print(f"  xmltree [{label}] {stripped}")
+                          m_hex = re.search(r"\(type 0x10\)0x([0-9a-fA-F]+)", stripped)
+                          m_str = re.search(r'="([^"]+)"', stripped)
+                          if m_hex:
+                              xml_target_sdk = str(int(m_hex.group(1), 16))
+                          elif m_str:
+                              xml_target_sdk = m_str.group(1)
+
+              min_sdk_val = min_sdk_raw if min_sdk_raw is not None else xml_min_sdk
+              target_sdk_val = target_sdk_raw if target_sdk_raw is not None else xml_target_sdk
+              min_sdk = int(min_sdk_val) if (min_sdk_val is not None and min_sdk_val.isdigit()) else min_sdk_val
+              target_sdk = int(target_sdk_val) if (target_sdk_val is not None and target_sdk_val.isdigit()) else target_sdk_val
+
+              if target_sdk is None:
+                  raise SystemExit(f"{label} APK is missing targetSdkVersion in both badging and xmltree.")
+              if isinstance(min_sdk, int) and isinstance(target_sdk, int) and min_sdk > target_sdk:
                   raise SystemExit(f"{label} invalid SDK levels: minSdk={min_sdk}, targetSdk={target_sdk}")
+              if min_sdk is None:
+                  if base_min_sdk is not None:
+                      raise SystemExit(
+                          f"{label} APK LOST minSdkVersion during patching/rebuild "
+                          f"(base instagram.apk had minSdk={base_min_sdk}, {label} has None)!"
+                      )
+                  print(f"WARN [{label}]: minSdkVersion is absent in both base instagram.apk and {label} APK.")
+
               if not native_m or "'arm64-v8a'" not in native_m.group(1):
                   raise SystemExit(f"{label} aapt2 native-code missing 'arm64-v8a': {native_m.group(1) if native_m else 'NONE'}")
 
-              # Mandatory aapt2 dump xmltree check for clone manifest integrity & provider isolation
+              # Clone manifest integrity & provider isolation check
               if label == "clone":
-                  xml_res = subprocess.run(
-                      [aapt2_bin, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
-                      capture_output=True, text=True
-                  )
-                  if xml_res.returncode != 0:
-                      raise SystemExit(
-                          f"clone APK failed aapt2 dump xmltree (rc={xml_res.returncode}):\n"
-                          f"{xml_res.stdout}\n{xml_res.stderr}"
-                      )
-                  xml_txt = xml_res.stdout
                   for req_act in ("venista.app.activity.ifl_a_menu", "venista.app.activity.ifl_a_follow_gate"):
                       if req_act not in xml_txt:
                           raise SystemExit(f"clone APK AndroidManifest.xml missing required activity: {req_act}")
