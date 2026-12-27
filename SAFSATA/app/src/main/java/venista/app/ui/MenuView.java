@@ -1449,7 +1449,7 @@ public final class MenuView extends ScrollView {
         return v;
     }
 
-    private TextView text(String value, int sp, int color, boolean medium) {
+    private TextView text(String value, float sp, int color, boolean medium) {
         TextView t = new TextView(getContext());
         t.setText(value);
         t.setTextSize(sp);
