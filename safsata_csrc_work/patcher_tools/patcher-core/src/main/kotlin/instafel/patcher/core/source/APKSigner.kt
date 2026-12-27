@@ -44,11 +44,18 @@ object APKSigner {
                 }
             } ?: throw IOException("uber-apk-signer.zip not found in core resources")
 
-            APKSigner::class.java.getResourceAsStream("/signing/testkey.keystore")?.use { defaultKeystoreStream ->
-                FileOutputStream(keystore).use { outputStream ->
-                    defaultKeystoreStream.copyTo(outputStream)
+            val extKsPath = System.getenv("INSTAVION_KEYSTORE_PATH")?.trim().orEmpty()
+            val hasExternalKs = extKsPath.isNotEmpty() && File(extKsPath).let { it.isFile && it.length() > 0L }
+            val defaultKeystoreStream = APKSigner::class.java.getResourceAsStream("/signing/testkey.keystore")
+            if (defaultKeystoreStream != null) {
+                defaultKeystoreStream.use { stream ->
+                    FileOutputStream(keystore).use { outputStream ->
+                        stream.copyTo(outputStream)
+                    }
                 }
-            } ?: throw IOException("testkey.keystore not found in core resources")
+            } else if (!hasExternalKs) {
+                throw IOException("testkey.keystore not found in core resources")
+            }
         } else {
             FileUtils.deleteQuietly(apkSignerJar)
             FileUtils.deleteQuietly(keystore)

@@ -231,6 +231,8 @@ jobs:
 
       - name: Build patcher & patcher-core JARs
         working-directory: safsata_csrc_work/patcher_tools
+        env:
+          INSTAVION_KEYSTORE_B64: ${{ secrets.INSTAVION_KEYSTORE_B64 }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
@@ -238,7 +240,7 @@ jobs:
           ls -lh .output/
 
           python3 - <<'PY' .output
-          import io, os, sys, zipfile
+          import hashlib, io, os, sys, zipfile
           out_dir = sys.argv[1]
           files = os.listdir(out_dir)
           core_jars = [f for f in files if f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
@@ -246,6 +248,7 @@ jobs:
           if not core_jars or not cli_jars:
               raise SystemExit(f"Expected both CLI and core JARs in .output/, found: {files}")
           core_path = os.path.join(out_dir, core_jars[0])
+          has_ext_ks = bool(os.environ.get("INSTAVION_KEYSTORE_B64", "").strip())
           with zipfile.ZipFile(core_path, "r") as z:
               names = set(z.namelist())
               for req in (
@@ -256,6 +259,17 @@ jobs:
               ):
                   if req not in names:
                       raise SystemExit(f"Built core JAR missing required resource: {req}")
+              if not has_ext_ks:
+                  if "signing/testkey.keystore" not in names:
+                      raise SystemExit(
+                          "Built core JAR missing required resource: signing/testkey.keystore. "
+                          "Ensure safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore "
+                          "is committed on branch main (or configure INSTAVION_KEYSTORE_* secrets)."
+                      )
+                  expected_ks_sha = "4c2bcc1b02433e944c78fe0ccaf9c7c7ada238379b46946a582acaae0d75b014"
+                  actual_ks_sha = hashlib.sha256(z.read("signing/testkey.keystore")).hexdigest()
+                  if actual_ks_sha != expected_ks_sha:
+                      raise SystemExit(f"Embedded testkey.keystore SHA-256 mismatch: {actual_ks_sha}")
               src_bytes = z.read("ifl_sources/ifl_sources.zip")
               with zipfile.ZipFile(io.BytesIO(src_bytes), "r") as sz:
                   bad = sz.testzip()
@@ -507,18 +521,21 @@ jobs:
           clone_requested = "clone" in patch_tokens
 
           # 0. Guard testkey.keystore integrity (preserve update compatibility)
+          ext_ks_active = bool(os.environ.get("INSTAVION_KEYSTORE_PATH", "").strip())
           ks_path = os.path.join(
               os.environ.get("GITHUB_WORKSPACE", ""),
               "safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore",
           )
           expected_ks_sha256 = "4c2bcc1b02433e944c78fe0ccaf9c7c7ada238379b46946a582acaae0d75b014"
-          if not os.path.isfile(ks_path):
+          actual_ks_sha256 = ""
+          if os.path.isfile(ks_path):
+              actual_ks_sha256 = hashlib.sha256(open(ks_path, "rb").read()).hexdigest()
+              if actual_ks_sha256 != expected_ks_sha256:
+                  raise SystemExit(
+                      f"Keystore SHA-256 mismatch (expected {expected_ks_sha256}, got {actual_ks_sha256})!"
+                  )
+          elif not ext_ks_active:
               raise SystemExit(f"Missing expected signing keystore: {ks_path}")
-          actual_ks_sha256 = hashlib.sha256(open(ks_path, "rb").read()).hexdigest()
-          if actual_ks_sha256 != expected_ks_sha256:
-              raise SystemExit(
-                  f"Keystore SHA-256 mismatch (expected {expected_ks_sha256}, got {actual_ks_sha256})!"
-              )
 
           # 1. Fail loudly on fatal markers in patcher logs (defense in depth)
           fatal_patterns = (

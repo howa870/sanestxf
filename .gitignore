@@ -14,3 +14,5 @@ coverage/
 *.pk8
 *.pem
 keystore.properties
+# Required patcher-core signing resource embedded into ifl-patcher-core JAR
+!safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore
