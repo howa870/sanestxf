@@ -51,34 +51,34 @@ public final class SafsataStyle {
     public static final String MODE_LIGHT = "light";
     public static final String MODE_DARK = "dark";
 
-    // Dual-mode palette tokens (INSTAVION Luxury Black & Gold / Ivory & Antique Gold)
-    public static final int LIGHT_BG = 0xFFFBF7EE;
-    public static final int LIGHT_CARD = 0xFFFFFDF8;
-    public static final int LIGHT_SURFACE = 0xFFF2EADA;
-    public static final int LIGHT_STROKE = 0x38B88924;
-    public static final int LIGHT_DIVIDER = 0x22A87E24;
-    public static final int LIGHT_TEXT = 0xFF231C11;
-    public static final int LIGHT_SUB = 0xFF6B5D47;
-    public static final int LIGHT_ACCENT = 0xFF9A6F14;
-    public static final int LIGHT_ACCENT_SOFT = 0x1AB88924;
-    public static final int LIGHT_SUCCESS = 0xFF1E7E45;
-    public static final int LIGHT_DANGER = 0xFFB91C1C;
-    public static final int LIGHT_RIPPLE = 0x1AB88924;
-    public static final int LIGHT_SWITCH_OFF = 0xFFD9CFBB;
+    // Dual-mode palette tokens (INSTAVION Luxury Obsidian Black & Gold / Clean Ivory & Rich Antique Gold)
+    public static final int LIGHT_BG = 0xFFF8F4EA;
+    public static final int LIGHT_CARD = 0xFFFFFFFF;
+    public static final int LIGHT_SURFACE = 0xFFF1EBDD;
+    public static final int LIGHT_STROKE = 0x47C69214;
+    public static final int LIGHT_DIVIDER = 0x26B08010;
+    public static final int LIGHT_TEXT = 0xFF17130E;
+    public static final int LIGHT_SUB = 0xFF5A4E3C;
+    public static final int LIGHT_ACCENT = 0xFFB8860B;
+    public static final int LIGHT_ACCENT_SOFT = 0x1CD4A017;
+    public static final int LIGHT_SUCCESS = 0xFF197A42;
+    public static final int LIGHT_DANGER = 0xFFC62828;
+    public static final int LIGHT_RIPPLE = 0x1FC69214;
+    public static final int LIGHT_SWITCH_OFF = 0xFFCFCAC2;
 
-    public static final int DARK_BG = 0xFF080706;
-    public static final int DARK_CARD = 0xFF12100C;
-    public static final int DARK_SURFACE = 0xFF1B1711;
-    public static final int DARK_STROKE = 0x42D4AF37;
-    public static final int DARK_DIVIDER = 0x24E4BF5A;
-    public static final int DARK_TEXT = 0xFFF5EFE0;
-    public static final int DARK_SUB = 0xFFB8AF9B;
-    public static final int DARK_ACCENT = 0xFFE8C458;
-    public static final int DARK_ACCENT_SOFT = 0x24D4AF37;
+    public static final int DARK_BG = 0xFF070706;
+    public static final int DARK_CARD = 0xFF141311;
+    public static final int DARK_SURFACE = 0xFF1E1C18;
+    public static final int DARK_STROKE = 0x52D9AD36;
+    public static final int DARK_DIVIDER = 0x2AD9AD36;
+    public static final int DARK_TEXT = 0xFFFAF6EC;
+    public static final int DARK_SUB = 0xFFBCB3A2;
+    public static final int DARK_ACCENT = 0xFFF0C649;
+    public static final int DARK_ACCENT_SOFT = 0x26E0B43E;
     public static final int DARK_SUCCESS = 0xFF34C759;
     public static final int DARK_DANGER = 0xFFFF5A52;
-    public static final int DARK_RIPPLE = 0x26E4BF5A;
-    public static final int DARK_SWITCH_OFF = 0xFF332E24;
+    public static final int DARK_RIPPLE = 0x28F0C649;
+    public static final int DARK_SWITCH_OFF = 0xFF3A3834;
 
     // Unified geometry (dp)
     public static final int R_CARD = 18;
@@ -547,10 +547,23 @@ public final class SafsataStyle {
         return tv;
     }
 
-    /** Primary luxury action button (46dp height, 14dp radius). */
+    /** Refined metallic gold gradient drawable for primary luxury actions and active states. */
+    public static GradientDrawable goldGradientBg(Context c, boolean dark, int radiusDp, int strokeColor, int strokePx) {
+        int[] colors = dark
+                ? new int[]{0xFFF8D86B, 0xFFE8BA34, 0xFFC89614}
+                : new int[]{0xFFD9A624, 0xFFB8860B, 0xFF946904};
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dpF(c, radiusDp));
+        if (strokePx > 0 && strokeColor != Color.TRANSPARENT) {
+            d.setStroke(strokePx, strokeColor);
+        }
+        return d;
+    }
+
+    /** Primary luxury action button (46dp height, 14dp radius, refined metallic gold gradient). */
     public static TextView primaryButton(Context c, String label, boolean dark, View.OnClickListener onClick) {
-        Palette p = palette(dark);
-        int fg = dark ? 0xFF1A140B : Color.WHITE;
+        int fg = dark ? 0xFF161108 : Color.WHITE;
         TextView btn = text(c, label, 14f, fg, true);
         btn.setGravity(Gravity.CENTER);
         btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
@@ -558,7 +571,7 @@ public final class SafsataStyle {
         btn.setEllipsize(TextUtils.TruncateAt.END);
         btn.setMinHeight(dp(c, H_BTN_PRIMARY));
         btn.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
-        btn.setBackground(ripple(c, roundedBg(p.accent, dpF(c, R_BTN), 0, 0), R_BTN, dark));
+        btn.setBackground(ripple(c, goldGradientBg(c, dark, R_BTN, 0, 0), R_BTN, dark));
         if (onClick != null) btn.setOnClickListener(onClick);
         applyPressScale(btn);
         return btn;
@@ -583,8 +596,8 @@ public final class SafsataStyle {
     /** Calm danger button (delete/reset destructive actions). */
     public static TextView dangerButton(Context c, String label, boolean dark, View.OnClickListener onClick) {
         Palette p = palette(dark);
-        int soft = dark ? 0x24FF453A : 0x14DC2626;
-        int stroke = dark ? 0x44FF453A : 0x28DC2626;
+        int soft = dark ? 0x26FF453A : 0x16C62828;
+        int stroke = dark ? 0x4AFF453A : 0x33C62828;
         TextView btn = text(c, label, 13f, p.danger, true);
         btn.setGravity(Gravity.CENTER);
         btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
@@ -601,7 +614,7 @@ public final class SafsataStyle {
     /** Filter chip (36dp height, 12dp radius). */
     public static TextView chip(Context c, String label, boolean selected, boolean dark, View.OnClickListener onClick) {
         Palette p = palette(dark);
-        int selFg = dark ? 0xFF1A140B : Color.WHITE;
+        int selFg = dark ? 0xFF161108 : Color.WHITE;
         TextView tv = text(c, label, 12.5f, selected ? selFg : p.text, selected);
         tv.setGravity(Gravity.CENTER);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
@@ -609,7 +622,7 @@ public final class SafsataStyle {
         tv.setMinHeight(dp(c, H_BTN_SECONDARY));
         tv.setPadding(dp(c, 14), dp(c, 7), dp(c, 14), dp(c, 7));
         GradientDrawable bg = selected
-                ? roundedBg(p.accent, dpF(c, R_BTN_SM), 0, 0)
+                ? goldGradientBg(c, dark, R_BTN_SM, 0, 0)
                 : roundedBg(p.surface, dpF(c, R_BTN_SM), p.stroke, hairlinePx(c));
         tv.setBackground(ripple(c, bg, R_BTN_SM, dark));
         if (onClick != null) tv.setOnClickListener(onClick);
@@ -619,12 +632,40 @@ public final class SafsataStyle {
     /** Top handle bar for bottom sheets (36x4dp). */
     public static View dialogHandle(Context c, boolean dark) {
         View handle = new View(c);
-        handle.setBackground(roundedBg(dark ? 0x55D4AF37 : 0x44A87E24, dpF(c, 2), 0, 0));
+        handle.setBackground(roundedBg(dark ? 0x66F0C649 : 0x55B8860B, dpF(c, 2), 0, 0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 4));
         lp.gravity = Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = dp(c, 14);
         handle.setLayoutParams(lp);
         return handle;
+    }
+
+    /** Themed confirmation dialog for sensitive or destructive operations (reset, clear, delete). */
+    public static void confirm(Context c, String title, String message,
+                               String confirmLabel, boolean destructive, final Runnable onConfirm) {
+        if (c == null || onConfirm == null) return;
+        try {
+            if (c instanceof Activity) {
+                Activity a = (Activity) c;
+                if (a.isFinishing() || a.isDestroyed()) return;
+            }
+            boolean ar = isArabic();
+            String okText = (confirmLabel != null && !confirmLabel.isEmpty())
+                    ? confirmLabel
+                    : (ar ? "تأكيد" : "Confirm");
+            android.app.AlertDialog d = new android.app.AlertDialog.Builder(c, dialogTheme(c))
+                    .setTitle(title)
+                    .setMessage(message)
+                    .setPositiveButton(okText, (dialog, which) -> onConfirm.run())
+                    .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                    .create();
+            d.show();
+            Palette p = palette(c);
+            android.widget.Button pos = d.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            if (pos != null) pos.setTextColor(destructive ? p.danger : p.accent);
+            android.widget.Button neg = d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) neg.setTextColor(p.sub);
+        } catch (Throwable ignored) { }
     }
 
     /** Standard unified top header for SAFSATA sub-pages with back chevron, title, and optional subtitle. */

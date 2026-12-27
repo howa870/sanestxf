@@ -78,9 +78,19 @@ public class ifl_a_dm_history extends Activity {
         }
 
         TextView clear = SafsataStyle.dangerButton(this, Txt.s(R.string.ifl_dmh_clear), dark, v -> {
-            DmHistory.clear(getApplicationContext());
-            Toast.makeText(this, Txt.s(R.string.ifl_dmh_cleared), Toast.LENGTH_SHORT).show();
-            reload();
+            boolean ar = SafsataStyle.isArabic();
+            SafsataStyle.confirm(
+                    this,
+                    ar ? "مسح سجل الرسائل المحذوفة؟" : "Clear deleted message log?",
+                    ar ? "سيتم حذف جميع الرسائل المحذوفة والمعدّلة المحفوظة نهائياً ولا يمكن التراجع عن ذلك."
+                            : "All saved deleted and edited messages will be permanently removed. This cannot be undone.",
+                    ar ? "مسح الكل" : "Clear all",
+                    true,
+                    () -> {
+                        DmHistory.clear(getApplicationContext());
+                        Toast.makeText(this, Txt.s(R.string.ifl_dmh_cleared), Toast.LENGTH_SHORT).show();
+                        reload();
+                    });
         });
         clear.setMinHeight(dp(SafsataStyle.H_BTN_SECONDARY));
         clear.setPadding(dp(14), dp(7), dp(14), dp(7));

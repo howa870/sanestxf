@@ -163,7 +163,7 @@ public class ifl_a_about extends Activity {
         // Clean formatted version badge.
         String verText = versionLabel();
         if (!verText.isEmpty()) {
-            TextView ver = SafsataStyle.text(this, verText, 11.5f, dark ? 0xFFC8BFA8 : 0xFF524634, false);
+            TextView ver = SafsataStyle.text(this, verText, 11.5f, p.sub, false);
             ver.setTextDirection(View.TEXT_DIRECTION_LTR);
             ver.setGravity(Gravity.CENTER);
             ver.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
@@ -171,7 +171,7 @@ public class ifl_a_about extends Activity {
             int dotIdx = verText.indexOf('•');
             if (dotIdx >= 0) {
                 SpannableString span = new SpannableString(verText);
-                span.setSpan(new ForegroundColorSpan(dark ? 0xFFD9B450 : 0xFF9E741B),
+                span.setSpan(new ForegroundColorSpan(p.accent),
                         dotIdx, dotIdx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 ver.setText(span);
             }
@@ -180,9 +180,9 @@ public class ifl_a_about extends Activity {
             vlp.topMargin = dp(8);
             ver.setPadding(dp(12), dp(5), dp(12), dp(5));
             ver.setBackground(SafsataStyle.roundedBg(
-                    dark ? 0x1AD4AF37 : 0x14B88924,
+                    p.accentSoft,
                     dp(99),
-                    dark ? 0x40D4AF37 : 0x33A87E24,
+                    dark ? 0x52D9AD36 : 0x47C69214,
                     SafsataStyle.hairlinePx(this)));
             card.addView(ver, vlp);
         }
@@ -199,10 +199,10 @@ public class ifl_a_about extends Activity {
         card.setBackground(SafsataStyle.roundedBg(
                 p.card,
                 dp(SafsataStyle.R_CARD),
-                dark ? 0x48D4AF37 : 0x3EB88924,
+                dark ? 0x52D9AD36 : 0x47C69214,
                 SafsataStyle.strokePx(this)));
         if (Build.VERSION.SDK_INT >= 21) {
-            card.setElevation(dp(dark ? 1 : 2));
+            card.setElevation(dp(dark ? 2 : 3));
         }
 
         card.addView(goldRule(), ruleParams(0, 12));
@@ -238,8 +238,8 @@ public class ifl_a_about extends Activity {
         line.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 dark
-                        ? new int[]{0x00D4AF37, 0x88E8C458, 0x00D4AF37}
-                        : new int[]{0x00B88924, 0x779A6F14, 0x00B88924}));
+                        ? new int[]{0x00D9AD36, 0x99F0C649, 0x00D9AD36}
+                        : new int[]{0x00C69214, 0x88B8860B, 0x00C69214}));
         return line;
     }
 
@@ -258,8 +258,8 @@ public class ifl_a_about extends Activity {
         CharSequence cs = titleView.getText();
         float textW = cs == null ? w : Math.max(1f, titleView.getPaint().measureText(cs, 0, cs.length()));
         int[] colors = dark
-                ? new int[]{0xFFFFF0B8, 0xFFE8C458, 0xFFC29327, 0xFFF2D478}
-                : new int[]{0xFFBA871C, 0xFF835A09, 0xFF9F7113, 0xFFB88820};
+                ? new int[]{0xFFFFF2BC, 0xFFF0C649, 0xFFC99316, 0xFFF8DB73}
+                : new int[]{0xFFD4A017, 0xFF9C6D00, 0xFFB8860B, 0xFFE6B630};
         float[] stops = new float[]{0f, 0.38f, 0.72f, 1f};
         LinearGradient shader = new LinearGradient(0f, 0f, textW, h, colors, stops, Shader.TileMode.CLAMP);
         titleView.getPaint().setShader(shader);
@@ -407,9 +407,9 @@ public class ifl_a_about extends Activity {
                     bg.setShader(new LinearGradient(0, 0, w, h,
                             dark ? new int[]{0xFF231D12, 0xFF0E0C08} : new int[]{0xFFFFFCF3, 0xFFEDE1C5},
                             null, Shader.TileMode.CLAMP));
-                    border.setColor(dark ? 0x80E8C458 : 0x66B88924);
+                    border.setColor(dark ? 0x88F0C649 : 0x77B8860B);
                     border.setStrokeWidth(Math.max(1f, s * 0.038f));
-                    fg.setColor(dark ? 0xFFE8C458 : 0xFF9A6F14);
+                    fg.setColor(dark ? 0xFFF0C649 : 0xFFB8860B);
                     shadow.setColor(dark ? 0x44000000 : 0x227A5810);
                     plane.reset();
                     float R = s * 0.75f, T = s * 0.30f;
@@ -459,9 +459,9 @@ public class ifl_a_about extends Activity {
                 bg.setShader(new LinearGradient(0, 0, w, h,
                         dark ? new int[]{0xFF1F1A11, 0xFF0E0C08} : new int[]{0xFFFFFCF3, 0xFFEDE1C5},
                         null, Shader.TileMode.CLAMP));
-                border.setColor(dark ? 0x77E8C458 : 0x66B88924);
+                border.setColor(dark ? 0x88F0C649 : 0x77B8860B);
                 border.setStrokeWidth(Math.max(1f, s * 0.038f));
-                int fg = dark ? 0xFFE8C458 : 0xFF9A6F14;
+                int fg = dark ? 0xFFF0C649 : 0xFFB8860B;
                 stroke.setColor(fg);
                 dot.setColor(fg);
                 float pad = s * 0.04f;

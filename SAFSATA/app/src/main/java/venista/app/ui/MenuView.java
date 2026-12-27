@@ -1,5 +1,6 @@
 package venista.app.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -114,7 +115,7 @@ public final class MenuView extends ScrollView {
         rippleColor = pal.ripple;
         switchOnColor = pal.accent;
         switchOffColor = pal.switchOff;
-        inactiveDotColor = dark ? 0xFF3E372A : 0xFFD2C7B0;
+        inactiveDotColor = dark ? 0xFF47443E : 0xFFC5C0B8;
 
         tfRegular = SafsataStyle.typeface(false);
         tfMedium = SafsataStyle.typeface(true);
@@ -168,7 +169,7 @@ public final class MenuView extends ScrollView {
         tblp.setMarginEnd(dp(8));
         titleBox.setLayoutParams(tblp);
 
-        headerTitle = text("INSTAVION", 19, dark ? 0xFFE8C458 : 0xFF9A6F14, true);
+        headerTitle = text("INSTAVION", 19, dark ? 0xFFF0C649 : 0xFFB8860B, true);
         headerTitle.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
         headerTitle.setLetterSpacing(0.09f);
         headerTitle.setSingleLine(true);
@@ -247,7 +248,7 @@ public final class MenuView extends ScrollView {
             headerVBadge.setDark(isDark);
         }
         if (headerTitle != null) {
-            int fallbackGold = isDark ? 0xFFE8C458 : 0xFF9A6F14;
+            int fallbackGold = isDark ? 0xFFF0C649 : 0xFFB8860B;
             headerTitle.setTextColor(fallbackGold);
             headerTitle.setShadowLayer(
                     dp(isDark ? 6 : 2),
@@ -257,8 +258,8 @@ public final class MenuView extends ScrollView {
             applyTitleGoldShader(headerTitle, isDark);
         }
         if (headerVersion != null && headerVersionText != null) {
-            int verColor = isDark ? 0xFFC8BFA8 : 0xFF524634;
-            int dotGold = isDark ? 0xFFD9B450 : 0xFF9E741B;
+            int verColor = isDark ? 0xFFCAC2B2 : 0xFF4D4231;
+            int dotGold = isDark ? 0xFFF0C649 : 0xFFB8860B;
             headerVersion.setTextColor(verColor);
             int dotIdx = headerVersionText.indexOf('•');
             if (dotIdx >= 0) {
@@ -306,8 +307,8 @@ public final class MenuView extends ScrollView {
         CharSequence cs = titleView.getText();
         float textW = cs == null ? w : Math.max(1f, titleView.getPaint().measureText(cs, 0, cs.length()));
         int[] colors = isDark
-                ? new int[]{0xFFFFF0B8, 0xFFE8C458, 0xFFC29327, 0xFFF2D478}
-                : new int[]{0xFFBA871C, 0xFF835A09, 0xFF9F7113, 0xFFB88820};
+                ? new int[]{0xFFFFF2BC, 0xFFF0C649, 0xFFC99316, 0xFFF8DB73}
+                : new int[]{0xFFD49E1A, 0xFF996B04, 0xFFB8860B, 0xFFD19B1C};
         float[] stops = new float[]{0f, 0.38f, 0.72f, 1f};
         LinearGradient shader = new LinearGradient(0f, 0f, textW, h, colors, stops, Shader.TileMode.CLAMP);
         titleView.getPaint().setShader(shader);
@@ -383,7 +384,11 @@ public final class MenuView extends ScrollView {
     }
 
     public Section section(int titleRes, Drawable icon) {
-        Section s = new Section(Txt.s(titleRes), icon);
+        return section(Txt.s(titleRes), icon);
+    }
+
+    public Section section(String title, Drawable icon) {
+        Section s = new Section(title, icon);
         sections.add(s);
         return s;
     }
@@ -586,25 +591,54 @@ public final class MenuView extends ScrollView {
         slp.topMargin = dp(2);
         card.addView(status, slp);
 
+        final GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setCornerRadius(dp(SafsataStyle.R_CARD));
+        card.setBackground(SafsataStyle.ripple(getContext(), cardBg, SafsataStyle.R_CARD, dark));
+        card.setElevation(dp(dark ? 2 : 3));
+
+        final float[] animVal = new float[]{q.toggle != null && q.toggle.get() ? 1f : 0f};
+        final ValueAnimator[] animRef = new ValueAnimator[1];
+        final Runnable paintState = () -> {
+            if (q.toggle != null) {
+                float t = animVal[0];
+                int bgFill = SafsataStyle.blend(cardColor, accentColor, t * (dark ? 0.16f : 0.10f));
+                int stColor = SafsataStyle.blend(strokeColor, accentColor, t * (dark ? 0.85f : 0.72f));
+                cardBg.setColor(bgFill);
+                cardBg.setStroke(SafsataStyle.strokePx(getContext()), stColor);
+                status.setTextColor(SafsataStyle.blend(subColor, accentColor, t));
+                dot.setBackground(rounded(SafsataStyle.blend(inactiveDotColor, accentColor, t), 99));
+            }
+        };
+
         final Runnable update = () -> {
             if (q.toggle != null) {
                 boolean on = q.toggle.get();
                 icon.setImageDrawable(on ? q.iconOn : q.iconOff);
                 status.setText(on ? q.statusOn : q.statusOff);
-                status.setTextColor(on ? accentColor : subColor);
-                dot.setBackground(rounded(on ? accentColor : inactiveDotColor, 99));
-                int tintBg = on ? accentSoftColor : cardColor;
-                int stroke = on ? SafsataStyle.withAlpha(accentColor, dark ? 0x60 : 0x3E) : strokeColor;
-                GradientDrawable bg = SafsataStyle.roundedBg(tintBg, dp(SafsataStyle.R_CARD), stroke, SafsataStyle.strokePx(getContext()));
-                card.setBackground(SafsataStyle.ripple(getContext(), bg, SafsataStyle.R_CARD, dark));
+                float target = on ? 1f : 0f;
+                if (Math.abs(animVal[0] - target) > 0.01f && card.isAttachedToWindow()) {
+                    if (animRef[0] != null) animRef[0].cancel();
+                    ValueAnimator va = ValueAnimator.ofFloat(animVal[0], target);
+                    va.setDuration(200L);
+                    va.setInterpolator(new DecelerateInterpolator());
+                    va.addUpdateListener(a -> {
+                        animVal[0] = (float) a.getAnimatedValue();
+                        paintState.run();
+                    });
+                    animRef[0] = va;
+                    va.start();
+                } else {
+                    animVal[0] = target;
+                    paintState.run();
+                }
             } else {
                 icon.setImageDrawable(q.iconOn);
                 String text = q.statusProvider != null ? q.statusProvider.get() : "";
                 status.setText(text);
                 status.setTextColor(subColor);
                 dot.setBackground(rounded(accentColor, 99));
-                card.setBackground(SafsataStyle.ripple(getContext(),
-                        cardSurface(SafsataStyle.R_CARD), SafsataStyle.R_CARD, dark));
+                cardBg.setColor(cardColor);
+                cardBg.setStroke(SafsataStyle.strokePx(getContext()), strokeColor);
             }
         };
         syncCallbacks.add(update);
@@ -647,7 +681,7 @@ public final class MenuView extends ScrollView {
                 currentCard = new LinearLayout(getContext());
                 currentCard.setOrientation(LinearLayout.VERTICAL);
                 currentCard.setBackground(cardSurface(SafsataStyle.R_CARD));
-                currentCard.setElevation(dp(dark ? 1 : 2));
+                currentCard.setElevation(dp(dark ? 2 : 3));
                 currentCard.setClipToOutline(true);
                 container.addView(currentCard, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -710,9 +744,9 @@ public final class MenuView extends ScrollView {
         meta.addView(handle, hlp);
         card.addView(meta);
 
-        TextView btn = text(ar ? "انضمام" : "Join", 12, dark ? 0xFF1A140B : Color.WHITE, true);
-        btn.setPadding(dp(13), dp(7), dp(13), dp(7));
-        btn.setBackground(SafsataStyle.roundedBg(accentColor, dp(10), 0, 0));
+        TextView btn = text(ar ? "انضمام" : "Join", 12, dark ? 0xFF161108 : Color.WHITE, true);
+        btn.setPadding(dp(14), dp(7), dp(14), dp(7));
+        btn.setBackground(SafsataStyle.goldGradientBg(getContext(), dark, 10, 0, 0));
         card.addView(btn);
 
         card.setOnClickListener(v -> { Icons.pop(icon); openTelegram(); });
@@ -820,9 +854,9 @@ public final class MenuView extends ScrollView {
                 bg.setShader(new LinearGradient(0, 0, w, h,
                         dark ? new int[]{0xFF1F1A11, 0xFF0E0C08} : new int[]{0xFFFFFCF3, 0xFFEDE1C5},
                         null, Shader.TileMode.CLAMP));
-                border.setColor(dark ? 0x77E8C458 : 0x66B88924);
+                border.setColor(dark ? 0x88F0C649 : 0x77B8860B);
                 border.setStrokeWidth(Math.max(1f, s * 0.038f));
-                int fg = dark ? 0xFFE8C458 : 0xFF9A6F14;
+                int fg = dark ? 0xFFF0C649 : 0xFFB8860B;
                 stroke.setColor(fg);
                 dot.setColor(fg);
                 float pad = s * 0.04f;
@@ -865,9 +899,9 @@ public final class MenuView extends ScrollView {
                     bg.setShader(new LinearGradient(0, 0, w, h,
                             dark ? new int[]{0xFF231D12, 0xFF0E0C08} : new int[]{0xFFFFFCF3, 0xFFEDE1C5},
                             null, Shader.TileMode.CLAMP));
-                    border.setColor(dark ? 0x80E8C458 : 0x66B88924);
+                    border.setColor(dark ? 0x88F0C649 : 0x77B8860B);
                     border.setStrokeWidth(Math.max(1f, s * 0.038f));
-                    fg.setColor(dark ? 0xFFE8C458 : 0xFF9A6F14);
+                    fg.setColor(dark ? 0xFFF0C649 : 0xFFB8860B);
                     shadow.setColor(dark ? 0x44000000 : 0x227A5810);
                     plane.reset();
                     float R = s * 0.75f, T = s * 0.30f;
@@ -932,11 +966,14 @@ public final class MenuView extends ScrollView {
             texts.addView(sub, slp);
         }
 
-        TextView count = text(String.valueOf(s.rows.size()), 12, subColor, false);
+        final TextView count = text(String.valueOf(s.itemCount()), 11.5f, accentColor, true);
+        count.setPadding(dp(8), dp(2), dp(8), dp(2));
+        count.setBackground(SafsataStyle.roundedBg(accentSoftColor, dp(99), 0, 0));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMarginEnd(dp(6));
+        clp.setMarginEnd(dp(8));
         row.addView(count, clp);
+        syncCallbacks.add(() -> count.setText(String.valueOf(s.itemCount())));
 
         boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         ImageView arrow = new ImageView(getContext());
@@ -955,9 +992,9 @@ public final class MenuView extends ScrollView {
         dock.setElevation(dp(8));
 
         GradientDrawable bg = SafsataStyle.roundedBg(
-                dark ? 0xF212100C : 0xF5FFFCF4,
+                dark ? 0xF2141311 : 0xF8FFFFFF,
                 dp(22),
-                dark ? 0x55D4AF37 : 0x44B88924,
+                dark ? 0x52D9AD36 : 0x47C69214,
                 SafsataStyle.strokePx(getContext()));
         dock.setBackground(bg);
 
@@ -1086,13 +1123,13 @@ public final class MenuView extends ScrollView {
         private Section(String title, Drawable icon) {
             this.title = title;
             this.icon = icon;
-            label = text(title, 12, accentColor, true);
-            label.setLetterSpacing(0.04f);
+            label = text(title, 12.5f, accentColor, true);
+            label.setLetterSpacing(0.03f);
             label.setPadding(dp(8), dp(18), dp(8), dp(8));
             card = new LinearLayout(getContext());
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(cardSurface(SafsataStyle.R_CARD));
-            card.setElevation(dp(dark ? 1 : 2));
+            card.setElevation(dp(dark ? 2 : 3));
             card.setClipToOutline(true);
             column.addView(label);
             column.addView(card);
@@ -1103,34 +1140,119 @@ public final class MenuView extends ScrollView {
             card.setVisibility(visible ? VISIBLE : GONE);
         }
 
+        private int itemCount() {
+            int n = 0;
+            for (Row r : rows) {
+                if (r.isHeader) continue;
+                if (r.isDependencySatisfied()) n++;
+            }
+            return n;
+        }
+
+        /** Adds a subtle sub-group label inside a section card (never counted as an item). */
+        public void subHeader(String subTitle) {
+            if (subTitle == null || subTitle.trim().isEmpty()) return;
+            Row hdr = new Row(subTitle);
+            if (!rows.isEmpty()) {
+                View sep = divider(14);
+                hdr.dividerAbove = sep;
+                card.addView(sep);
+            }
+            rows.add(hdr);
+            card.addView(hdr.view);
+        }
+
         public Row action(Drawable icon, int titleRes, int descRes, Runnable run) {
             Row row = new Row(icon, titleRes, descRes);
+            return wireAction(row, run);
+        }
+
+        public Row action(Drawable icon, String titleStr, String descStr, Runnable run) {
+            Row row = new Row(icon, titleStr, descStr);
+            return wireAction(row, run);
+        }
+
+        private Row wireAction(final Row row, final Runnable run) {
             row.view.setOnClickListener(v -> {
                 Icons.pop(row.icon);
                 run.run();
             });
             boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             ImageView arrow = new ImageView(getContext());
-            arrow.setImageDrawable(Icons.chevron(rtl, subColor));
+            arrow.setImageDrawable(Icons.chevron(rtl, accentColor));
+            arrow.setAlpha(0.72f);
             row.view.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
             return add(row);
         }
 
-        public Row toggle(Drawable icon, int titleRes, int descRes, Toggle toggle) {
+        public Row toggle(Drawable icon, int titleRes, int descRes, final Toggle toggle) {
             Row row = new Row(icon, titleRes, descRes);
+            return wireToggle(row, toggle);
+        }
+
+        public Row toggle(Drawable icon, String titleStr, String descStr, final Toggle toggle) {
+            Row row = new Row(icon, titleStr, descStr);
+            return wireToggle(row, toggle);
+        }
+
+        private Row wireToggle(final Row row, final Toggle toggle) {
+            final boolean initial = toggle.get();
             final Switch sw = new Switch(getContext());
-            sw.setChecked(toggle.get());
+            sw.setSaveEnabled(false);
+            sw.setChecked(initial);
             sw.setClickable(false);
             sw.setFocusable(false);
             sw.setShowText(false);
-            sw.setSwitchMinWidth(dp(48));
-            int[][] states = {{android.R.attr.state_checked}, {}};
-            sw.setThumbTintList(new ColorStateList(states, new int[]{dark ? 0xFF1A140B : Color.WHITE, dark ? 0xFFD2C8B4 : Color.WHITE}));
+            sw.setSwitchMinWidth(dp(50));
+            final int onThumb = dark ? 0xFF161108 : Color.WHITE;
+            final int offThumb = dark ? 0xFFE5DED0 : Color.WHITE;
+            final int[][] states = {{android.R.attr.state_checked}, {}};
+            sw.setThumbTintList(new ColorStateList(states, new int[]{onThumb, offThumb}));
             sw.setTrackTintList(new ColorStateList(states, new int[]{switchOnColor, switchOffColor}));
             row.view.addView(sw);
-            syncCallbacks.add(() -> sw.setChecked(toggle.get()));
+
+            // Subtle start-edge gold indicator & animated active background wash.
+            final ColorDrawable activeWash = new ColorDrawable(
+                    SafsataStyle.withAlpha(accentColor, initial ? (dark ? 0x1E : 0x12) : 0));
+            row.view.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(rippleColor), activeWash, new ColorDrawable(Color.WHITE)));
+
+            final float[] animT = new float[]{initial ? 1f : 0f};
+            final ValueAnimator[] rowAnim = new ValueAnimator[1];
+            final Runnable paintRow = () -> {
+                float t = animT[0];
+                int washAlpha = Math.round((dark ? 0x1E : 0x12) * t);
+                activeWash.setColor(SafsataStyle.withAlpha(accentColor, washAlpha));
+                row.title.setTextColor(SafsataStyle.blend(textColor, accentColor, t * (dark ? 0.40f : 0.25f)));
+            };
+            paintRow.run();
+
+            syncCallbacks.add(() -> {
+                boolean now = toggle.get();
+                if (sw.isChecked() != now) sw.setChecked(now);
+                row.applyDependencyVisibility(now);
+                float target = now ? 1f : 0f;
+                if (Math.abs(animT[0] - target) > 0.01f && row.view.isAttachedToWindow()) {
+                    if (rowAnim[0] != null) rowAnim[0].cancel();
+                    ValueAnimator va = ValueAnimator.ofFloat(animT[0], target);
+                    va.setDuration(220L);
+                    va.setInterpolator(new DecelerateInterpolator());
+                    va.addUpdateListener(a -> {
+                        animT[0] = (float) a.getAnimatedValue();
+                        paintRow.run();
+                    });
+                    rowAnim[0] = va;
+                    va.start();
+                } else {
+                    animT[0] = target;
+                    paintRow.run();
+                }
+            });
+
             row.view.setOnClickListener(v -> {
-                toggle.set(!toggle.get());
+                boolean next = !toggle.get();
+                toggle.set(next);
+                sw.setChecked(next);
                 syncState();
                 Icons.pop(row.icon);
             });
@@ -1148,9 +1270,31 @@ public final class MenuView extends ScrollView {
             return row;
         }
 
+        private void refreshDividers() {
+            int visibleBefore = 0;
+            for (Row r : rows) {
+                boolean vis = r.view.getVisibility() == VISIBLE;
+                if (r.dividerAbove != null) {
+                    r.dividerAbove.setVisibility(vis && visibleBefore > 0 ? VISIBLE : GONE);
+                }
+                if (vis) visibleBefore++;
+            }
+        }
+
         private int filter(String q) {
             int shown = 0;
             for (Row r : rows) {
+                if (!r.isDependencySatisfied()) {
+                    r.view.setVisibility(GONE);
+                    if (r.dividerAbove != null) r.dividerAbove.setVisibility(GONE);
+                    continue;
+                }
+                if (r.isHeader) {
+                    boolean showHdr = q.isEmpty();
+                    r.view.setVisibility(showHdr ? VISIBLE : GONE);
+                    if (r.dividerAbove != null) r.dividerAbove.setVisibility(showHdr && shown > 0 ? VISIBLE : GONE);
+                    continue;
+                }
                 boolean match = q.isEmpty() || r.haystack().contains(q);
                 r.view.setVisibility(match ? VISIBLE : GONE);
                 if (r.dividerAbove != null) {
@@ -1169,9 +1313,30 @@ public final class MenuView extends ScrollView {
         public final LinearLayout view;
         private final ImageView icon;
         private final TextView title, desc;
+        private final boolean isHeader;
         private View dividerAbove;
+        private Toggle dependencyToggle;
+
+        private Row(String subHeaderTitle) {
+            isHeader = true;
+            icon = null;
+            desc = null;
+            view = new LinearLayout(getContext());
+            view.setOrientation(LinearLayout.HORIZONTAL);
+            view.setGravity(Gravity.CENTER_VERTICAL);
+            view.setPadding(dp(14), dp(12), dp(14), dp(6));
+            view.setBackgroundColor(SafsataStyle.withAlpha(surfaceColor, dark ? 0x80 : 0x99));
+            title = text(subHeaderTitle, 11, accentColor, true);
+            title.setLetterSpacing(0.04f);
+            view.addView(title);
+        }
 
         private Row(Drawable drawable, int titleRes, int descRes) {
+            this(drawable, Txt.s(titleRes), descRes == 0 ? "" : Txt.s(descRes));
+        }
+
+        private Row(Drawable drawable, String titleStr, String descStr) {
+            isHeader = false;
             view = new LinearLayout(getContext());
             view.setOrientation(LinearLayout.HORIZONTAL);
             view.setGravity(Gravity.CENTER_VERTICAL);
@@ -1188,10 +1353,11 @@ public final class MenuView extends ScrollView {
             LinearLayout texts = new LinearLayout(getContext());
             texts.setOrientation(LinearLayout.VERTICAL);
             texts.setPadding(dp(14), 0, dp(10), 0);
-            title = text(Txt.s(titleRes), 15, textColor, true);
+            title = text(titleStr == null ? "" : titleStr, 15, textColor, true);
             texts.addView(title);
-            desc = text(descRes == 0 ? "" : Txt.s(descRes), 12, subColor, false);
-            if (descRes == 0) desc.setVisibility(GONE);
+            String cleanDesc = descStr == null ? "" : descStr;
+            desc = text(cleanDesc, 12, subColor, false);
+            if (cleanDesc.isEmpty()) desc.setVisibility(GONE);
             else {
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1202,9 +1368,42 @@ public final class MenuView extends ScrollView {
             view.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
+        /** Marks this row as dependent on a parent toggle so it hides cleanly whenever the parent is OFF. */
+        public Row dependsOn(final Toggle parentToggle) {
+            if (parentToggle == null) return this;
+            this.dependencyToggle = parentToggle;
+            // Subtle indent so parent-child hierarchy reads unmistakably in both RTL and LTR.
+            view.setPaddingRelative(dp(28), view.getPaddingTop(), view.getPaddingEnd(), view.getPaddingBottom());
+            final boolean show = parentToggle.get();
+            view.setVisibility(show ? VISIBLE : GONE);
+            if (dividerAbove != null) dividerAbove.setVisibility(show ? VISIBLE : GONE);
+            syncCallbacks.add(() -> applyDependencyVisibility(false));
+            return this;
+        }
+
+        private boolean isDependencySatisfied() {
+            return dependencyToggle == null || dependencyToggle.get();
+        }
+
+        private void applyDependencyVisibility(boolean ignoredUnused) {
+            if (dependencyToggle == null) return;
+            boolean show = dependencyToggle.get();
+            int nextVis = show ? VISIBLE : GONE;
+            if (view.getVisibility() != nextVis) {
+                view.setVisibility(nextVis);
+                if (dividerAbove != null) dividerAbove.setVisibility(nextVis);
+                if (show) {
+                    view.setAlpha(0f);
+                    view.animate().alpha(1f).setDuration(180L).start();
+                }
+            }
+        }
+
         public void setDescription(String value) {
-            desc.setText(value);
-            desc.setVisibility(View.VISIBLE);
+            if (desc == null) return;
+            String v = value == null ? "" : value;
+            desc.setText(v);
+            desc.setVisibility(v.isEmpty() ? View.GONE : View.VISIBLE);
         }
 
         public void setTitle(int res) {
@@ -1216,7 +1415,8 @@ public final class MenuView extends ScrollView {
         }
 
         private String haystack() {
-            return (title.getText() + " " + desc.getText()).toLowerCase(Locale.getDefault());
+            String d = desc == null ? "" : String.valueOf(desc.getText());
+            return (title.getText() + " " + d).toLowerCase(Locale.getDefault());
         }
     }
 

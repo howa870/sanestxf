@@ -8,39 +8,39 @@
   -->
 
 <resources>
-    <color name="ifl_black">#12100C</color>
-    <color name="ifl_white">#F5EFE0</color>
-    <color name="ifl_yellow">#E8C458</color>
+    <color name="ifl_black">#141311</color>
+    <color name="ifl_white">#FAF6EC</color>
+    <color name="ifl_yellow">#F0C649</color>
 
-    <!-- INSTAVION Luxury Semantic Accents (Black & Gold / Ivory & Antique Gold) -->
-    <color name="ifl_accent_dark">#E8C458</color>
-    <color name="ifl_accent_light">#9A6F14</color>
+    <!-- INSTAVION Luxury Semantic Accents (Obsidian Black & Gold / Clean Ivory & Rich Antique Gold) -->
+    <color name="ifl_accent_dark">#F0C649</color>
+    <color name="ifl_accent_light">#B8860B</color>
     <color name="ifl_success">#34C759</color>
     <color name="ifl_danger">#FF5A52</color>
-    <color name="ifl_divider_dark">#24E4BF5A</color>
-    <color name="ifl_divider_light">#22A87E24</color>
-    <color name="ifl_ripple_neutral">#26E4BF5A</color>
-    <color name="ifl_surface_elevated_dark">#1B1711</color>
-    <color name="ifl_surface_elevated_light">#F2EADA</color>
-    <color name="ifl_switch_track_off_dark">#332E24</color>
-    <color name="ifl_switch_track_off_light">#D9CFBB</color>
+    <color name="ifl_divider_dark">#2AD9AD36</color>
+    <color name="ifl_divider_light">#26B08010</color>
+    <color name="ifl_ripple_neutral">#28F0C649</color>
+    <color name="ifl_surface_elevated_dark">#1E1C18</color>
+    <color name="ifl_surface_elevated_light">#F1EBDD</color>
+    <color name="ifl_switch_track_off_dark">#3A3834</color>
+    <color name="ifl_switch_track_off_light">#CFCAC2</color>
 
-    <!-- INSTAVION LUXURY DARK (Obsidian Black & Gold) -->
-    <color name="ifl_sub_line">#B8AF9B</color>
-    <color name="ifl_background_color">#080706</color>
-    <color name="ifl_tile_color">#12100C</color>
+    <!-- INSTAVION LUXURY DARK (Obsidian Black & Harmonious Charcoal) -->
+    <color name="ifl_sub_line">#BCB3A2</color>
+    <color name="ifl_background_color">#070706</color>
+    <color name="ifl_tile_color">#141311</color>
 
-    <!-- INSTAVION LUXURY LIGHT (Warm Ivory & Antique Gold) -->
-    <color name="ifl_sub_line_light">#6B5D47</color>
-    <color name="ifl_background_color_light">#FBF7EE</color>
-    <color name="ifl_tile_color_light">#FFFDF8</color>
+    <!-- INSTAVION LUXURY LIGHT (Clean Ivory & Crisp White Cards) -->
+    <color name="ifl_sub_line_light">#5A4E3C</color>
+    <color name="ifl_background_color_light">#F8F4EA</color>
+    <color name="ifl_tile_color_light">#FFFFFF</color>
 
     <!-- INSTAVION LUXURY SHEETS -->
-    <color name="ifl_sheet_background_dark">#12100C</color>
-    <color name="ifl_sheet_text_main_dark">#F5EFE0</color>
-    <color name="ifl_sheet_text_sub_dark">#B8AF9B</color>
+    <color name="ifl_sheet_background_dark">#141311</color>
+    <color name="ifl_sheet_text_main_dark">#FAF6EC</color>
+    <color name="ifl_sheet_text_sub_dark">#BCB3A2</color>
 
-    <color name="ifl_sheet_background_light">#FFFDF8</color>
-    <color name="ifl_sheet_text_main_light">#231C11</color>
-    <color name="ifl_sheet_text_sub_light">#6B5D47</color>
+    <color name="ifl_sheet_background_light">#FFFFFF</color>
+    <color name="ifl_sheet_text_main_light">#17130E</color>
+    <color name="ifl_sheet_text_sub_light">#5A4E3C</color>
 </resources>

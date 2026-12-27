@@ -106,14 +106,14 @@ public final class GhostModeSheet {
         final boolean rtl = ar || SafsataStyle.isRtl(a);
         final SafsataStyle.Palette p = SafsataStyle.palette(dark);
 
-        final int gold = dark ? 0xFFE8C458 : 0xFF9A6F14;
-        final int goldSoft = dark ? 0x24D4AF37 : 0x18B88924;
-        final int borderIdle = dark ? 0x44D4AF37 : 0x38B88924;
-        final int borderActive = dark ? 0xAAE8C458 : 0x999A6F14;
-        final int cardFill = dark ? 0xFF15120D : 0xFFFFFFFF;
+        final int gold = p.accent;
+        final int goldSoft = p.accentSoft;
+        final int borderIdle = dark ? 0x52D9AD36 : 0x47C69214;
+        final int borderActive = dark ? 0xCCF0C649 : 0xAAB8860B;
+        final int cardFill = p.card;
         final int switchOffTrack = p.switchOff;
-        final int switchOffThumb = dark ? 0xFFD2C8B4 : Color.WHITE;
-        final int switchOnThumb = dark ? 0xFF1A140B : Color.WHITE;
+        final int switchOffThumb = dark ? 0xFFE5DED0 : Color.WHITE;
+        final int switchOnThumb = dark ? 0xFF161108 : Color.WHITE;
 
         final boolean initialOn = hasAnyHookPatch() ? anyActive(a) : GhostMode.isMasterGhost(a);
 
@@ -188,8 +188,8 @@ public final class GhostModeSheet {
         rule.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 dark
-                        ? new int[]{0x00D4AF37, 0x66E4BF5A, 0x00D4AF37}
-                        : new int[]{0x00B88924, 0x55A87E24, 0x00B88924}));
+                        ? new int[]{0x00D9AD36, 0x77F0C649, 0x00D9AD36}
+                        : new int[]{0x00C69214, 0x66B8860B, 0x00C69214}));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SafsataStyle.hairlinePx(a));
         rlp.bottomMargin = SafsataStyle.dp(a, 18);
@@ -352,25 +352,25 @@ public final class GhostModeSheet {
                 bg.setShader(new LinearGradient(
                         rect.left, rect.top, rect.right, rect.bottom,
                         dark
-                                ? new int[]{0xFF15120C, 0xFF0B0907, 0xFF060504}
-                                : new int[]{0xFFFFFDF8, 0xFFFAF3E4, 0xFFF2E7D0},
+                                ? new int[]{0xFF171512, 0xFF0E0D0B, 0xFF070706}
+                                : new int[]{0xFFFFFFFF, 0xFFFBF8F1, 0xFFF4EDE0},
                         new float[]{0f, 0.55f, 1f},
                         Shader.TileMode.CLAMP));
                 halo.setShader(new RadialGradient(
                         rect.centerX(), rect.top + h * 0.30f, Math.max(w * 0.65f, 1f),
                         dark
-                                ? new int[]{0x42E8C458, 0x16D4AF37, 0x00000000}
-                                : new int[]{0x32C99E32, 0x0EB88924, 0x00FFFFFF},
+                                ? new int[]{0x48F0C649, 0x1AD9AD36, 0x00000000}
+                                : new int[]{0x38D4A017, 0x12C69214, 0x00FFFFFF},
                         new float[]{0f, 0.48f, 1f},
                         Shader.TileMode.CLAMP));
                 border.setShader(new LinearGradient(
                         rect.left, rect.top, rect.right, rect.bottom,
                         dark
-                                ? new int[]{0xAAF3D37A, 0x558F6A1A, 0x88CFA53B}
-                                : new int[]{0x99D4AA42, 0x559E741B, 0x88C59A34},
+                                ? new int[]{0xBBF8DB73, 0x66A87708, 0x99E6B630}
+                                : new int[]{0xAAE6B630, 0x66B8860B, 0x99D4A017},
                         new float[]{0f, 0.5f, 1f},
                         Shader.TileMode.CLAMP));
-                innerRim.setColor(dark ? 0x1CFFF0B8 : 0x55FFFFFF);
+                innerRim.setColor(dark ? 0x20FFF2C2 : 0x66FFFFFF);
             }
 
             canvas.drawRoundRect(rect, radius, radius, bg);
@@ -432,22 +432,22 @@ public final class GhostModeSheet {
                 lastW = w;
                 bg.setShader(new LinearGradient(
                         rect.left, rect.top, rect.right, rect.bottom,
-                        dark ? new int[]{0xFF1E180F, 0xFF0A0806} : new int[]{0xFFFFFDF6, 0xFFEDE2CA},
+                        dark ? new int[]{0xFF201C15, 0xFF0D0B09} : new int[]{0xFFFFFFFF, 0xFFF1E8D5},
                         null, Shader.TileMode.CLAMP));
                 aura.setShader(new RadialGradient(
                         rect.centerX(), rect.centerY(), Math.max(w * 0.65f, 1f),
                         dark
-                                ? new int[]{0x55E8C458, 0x18D4AF37, 0x00000000}
-                                : new int[]{0x40C99E32, 0x12B88924, 0x00FFFFFF},
+                                ? new int[]{0x58F0C649, 0x1CD9AD36, 0x00000000}
+                                : new int[]{0x44D4A017, 0x14C69214, 0x00FFFFFF},
                         new float[]{0f, 0.52f, 1f},
                         Shader.TileMode.CLAMP));
                 border.setShader(new LinearGradient(
                         rect.left, rect.top, rect.right, rect.bottom,
-                        dark ? new int[]{0xFFFFEBA8, 0xFFC6972C} : new int[]{0xFFD4AA42, 0xFF9A6F14},
+                        dark ? new int[]{0xFFFFF0B8, 0xFFD9AD36} : new int[]{0xFFE6B630, 0xFFB8860B},
                         null, Shader.TileMode.CLAMP));
                 ghost.setShader(new LinearGradient(
                         2f, 2f, 22f, 22f,
-                        dark ? new int[]{0xFFFFF0B8, 0xFFD4AF37} : new int[]{0xFFBA871C, 0xFF7D580B},
+                        dark ? new int[]{0xFFFFF2C2, 0xFFF0C649} : new int[]{0xFFD4A017, 0xFF8C6200},
                         null, Shader.TileMode.CLAMP));
             }
             float rad = w * 0.28f;

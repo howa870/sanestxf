@@ -703,6 +703,90 @@ jobs:
                       f"(ei_class={ei_class}, e_machine={e_machine})"
                   )
 
+          def analyze_apk_size(apk_file, label):
+              cats = {}
+              by_sha = {}
+              top_entries = []
+              stored_bytes = 0
+              deflated_bytes = 0
+              with zipfile.ZipFile(apk_file, "r") as zf:
+                  for zi in zf.infolist():
+                      if zi.is_dir():
+                          continue
+                      fn = zi.filename
+                      ext = os.path.splitext(fn)[1].lower()
+                      if "/" not in fn and ext == ".dex":
+                          cat = "dex"
+                      elif fn.startswith("lib/"):
+                          parts = fn.split("/")
+                          cat = f"native:{parts[1] if len(parts) > 1 else 'other'}"
+                      elif fn == "resources.arsc":
+                          cat = "resources.arsc"
+                      elif fn.startswith("res/"):
+                          if ext in (".png", ".webp", ".jpg", ".jpeg", ".gif"):
+                              cat = f"res_images({ext})"
+                          elif ext in (".ttf", ".otf", ".ttc"):
+                              cat = "res_fonts"
+                          elif ext in (".mp3", ".ogg", ".wav", ".m4a", ".aac", ".mp4"):
+                              cat = "res_audio_video"
+                          else:
+                              cat = f"res_other({ext or 'noext'})"
+                      elif fn.startswith("assets/"):
+                          if ext in (".ttf", ".otf", ".ttc"):
+                              cat = "assets_fonts"
+                          elif ext in (".mp3", ".ogg", ".wav", ".m4a", ".aac", ".mp4"):
+                              cat = "assets_audio_video"
+                          elif ext in (".png", ".webp", ".jpg", ".jpeg", ".gif"):
+                              cat = "assets_images"
+                          else:
+                              cat = f"assets_other({ext or 'noext'})"
+                      elif fn.startswith("META-INF/"):
+                          cat = "META-INF"
+                      else:
+                          cat = f"other({ext or 'noext'})"
+                      c = cats.setdefault(cat, {"count": 0, "uncompressedBytes": 0, "compressedBytes": 0, "storedBytes": 0, "deflatedBytes": 0})
+                      c["count"] += 1
+                      c["uncompressedBytes"] += zi.file_size
+                      c["compressedBytes"] += zi.compress_size
+                      if zi.compress_type == zipfile.ZIP_STORED:
+                          c["storedBytes"] += zi.compress_size
+                          stored_bytes += zi.compress_size
+                      else:
+                          c["deflatedBytes"] += zi.compress_size
+                          deflated_bytes += zi.compress_size
+                      top_entries.append((zi.compress_size, zi.file_size, "STORED" if zi.compress_type == 0 else "DEFLATED", fn))
+                      if zi.file_size >= 4096:
+                          h = hashlib.sha256(zf.read(fn)).hexdigest()
+                          by_sha.setdefault(h, []).append((fn, zi.compress_size, zi.file_size))
+              dup_groups = []
+              dup_wasted_bytes = 0
+              for h, items in by_sha.items():
+                  if len(items) > 1:
+                      wasted = sum(x[1] for x in items[1:])
+                      dup_wasted_bytes += wasted
+                      dup_groups.append({"sha256": h[:16], "count": len(items), "wastedCompressedBytes": wasted, "files": [x[0] for x in items[:8]]})
+              dup_groups.sort(key=lambda x: -x["wastedCompressedBytes"])
+              top_entries.sort(key=lambda x: -x[0])
+              print(f"=== APK SIZE BREAKDOWN [{label}] (STORED={stored_bytes/1048576:.2f} MB, DEFLATED={deflated_bytes/1048576:.2f} MB) ===")
+              for k, v in sorted(cats.items(), key=lambda x: -x[1]["compressedBytes"])[:20]:
+                  print(
+                      f"  {k:24s}: {v['count']:5d} files | comp={v['compressedBytes']/1048576:6.2f} MB "
+                      f"| uncomp={v['uncompressedBytes']/1048576:6.2f} MB | stored={v['storedBytes']/1048576:6.2f} MB"
+                  )
+              print(f"  Duplicate content (>=4KB): {len(dup_groups)} groups, potential wasted={dup_wasted_bytes/1048576:.2f} MB")
+              print(f"  Top 25 largest entries [{label}]:")
+              for cs, us, mth, fn in top_entries[:25]:
+                  print(f"    [{mth:8s}] {cs/1048576:6.2f} MB (uncomp {us/1048576:6.2f} MB)  {fn}")
+              return {
+                  "storedBytes": stored_bytes,
+                  "deflatedBytes": deflated_bytes,
+                  "categories": dict(sorted(cats.items(), key=lambda x: -x[1]["compressedBytes"])),
+                  "duplicateGroupsCount": len(dup_groups),
+                  "duplicateWastedCompressedBytes": dup_wasted_bytes,
+                  "topDuplicates": dup_groups[:15],
+                  "top25Entries": [{"name": fn, "method": mth, "compressedBytes": cs, "uncompressedBytes": us} for cs, us, mth, fn in top_entries[:25]],
+              }
+
           targets = [("unclone", unclone_info, "com.instagram.android")]
           if clone_info:
               targets.append(("clone", clone_info, "com.safsata.app"))
@@ -948,6 +1032,7 @@ jobs:
                       f"{label} APK is missing APK Signature Scheme v2/v3 (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."
                   )
 
+              size_breakdown = analyze_apk_size(apk_path, label)
               apk_sha256 = sha256_file(apk_path)
               apk_size = os.path.getsize(apk_path)
               entry_report = {
@@ -972,6 +1057,7 @@ jobs:
                   "certSha256": cert_sha,
                   "md5": actual_md5,
                   "sha256": apk_sha256,
+                  "sizeBreakdown": size_breakdown,
               }
               report["apks"][label] = entry_report
               print(

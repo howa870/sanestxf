@@ -147,9 +147,9 @@ public final class Icons {
     /** Cohesive INSTAVION luxury icon palette: warm obsidian-bronze + refined metallic gold accent. */
     private static Map<String, Spec> table(Context c) {
         Map<String, Spec> m = new HashMap<>();
-        final String p1 = "#CFA33A", p2 = "#9A6F14"; // metallic antique gold accent
-        final String s1 = "#3E3528", s2 = "#262017"; // warm obsidian bronze
-        final String t1 = "#574D3D", t2 = "#3B3429"; // muted champagne slate
+        final String p1 = "#E6B630", p2 = "#A87708"; // rich metallic gold accent
+        final String s1 = "#2E2922", s2 = "#181511"; // crisp obsidian bronze
+        final String t1 = "#4A453E", t2 = "#2F2C27"; // clean neutral charcoal slate
 
         // Privacy / Ghost / Security (accented)
         put(m, c, spec(GHOST, p1, p2), R.string.ifl_ghost_tile_on, R.string.ifl_ghost_tile_off);
@@ -213,7 +213,7 @@ public final class Icons {
 
     private static void put(Map<String, Spec> m, Context c, Spec s, int on, int off) {
         if (on != 0) m.put(c.getString(on), s);
-        if (off != 0) m.put(c.getString(off), new Spec(s.glyph, "#7D7464", "#5F574A"));
+        if (off != 0) m.put(c.getString(off), new Spec(s.glyph, "#78746D", "#56534E"));
         if (off != 0 && (on == R.string.ifl_font_tile || on == R.string.ifl_emoji_tile)) m.put(c.getString(off), s);
     }
 
@@ -244,8 +244,8 @@ public final class Icons {
     /** Off-state muted warm-bronze squircle version of any registered tile icon (used by Quick Controls). */
     public static Drawable ofOff(Context c, int titleRes) {
         Spec s = table(c).get(c.getString(titleRes));
-        if (s == null) return new Glyph(spec(TUNE, "#7D7464", "#5F574A"));
-        return new Glyph(new Spec(s.glyph, "#7D7464", "#5F574A", s.strokeW));
+        if (s == null) return new Glyph(spec(TUNE, "#78746D", "#56534E"));
+        return new Glyph(new Spec(s.glyph, "#78746D", "#56534E", s.strokeW));
     }
 
     /** Wraps an existing vector drawable inside a cohesive soft-tinted squircle badge. */
@@ -286,32 +286,32 @@ public final class Icons {
 
     /** The gear shown at the top of Instagram's home page. */
     public static Drawable settings() {
-        return new Glyph(spec(GEAR, "#CFA33A", "#9A6F14"));
+        return new Glyph(spec(GEAR, "#E6B630", "#A87708"));
     }
 
     /** The "more" button shown on each comment. */
     public static Drawable more() {
-        return new Glyph(spec(MORE, "#574D3D", "#3B3429", 2.8f));
+        return new Glyph(spec(MORE, "#4A453E", "#2F2C27", 2.8f));
     }
 
     /** The "send a sound file" button above the chat box. */
     public static Drawable voiceFile() {
-        return new Glyph(spec(MIC, "#CFA33A", "#9A6F14"));
+        return new Glyph(spec(MIC, "#E6B630", "#A87708"));
     }
 
     /** Copy / translate a caption or bio. */
     public static Drawable text() {
-        return new Glyph(spec(TRANSLATE, "#B88C28", "#8A6510"));
+        return new Glyph(spec(TRANSLATE, "#E6B630", "#A87708"));
     }
 
     /** A neutral tile icon for rows that have no icon of their own. */
     public static Drawable defaultTile() {
-        return new Glyph(spec(TUNE, "#CFA33A", "#9A6F14"));
+        return new Glyph(spec(TUNE, "#E6B630", "#A87708"));
     }
 
     /** The round download glyph used by the buttons drawn over posts. */
     public static Drawable download() {
-        return new Glyph(spec(DOWNLOAD, "#CFA33A", "#9A6F14"));
+        return new Glyph(spec(DOWNLOAD, "#E6B630", "#A87708"));
     }
 
     /** Quick tactile press feedback on a tapped button. */
