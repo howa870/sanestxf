@@ -114,20 +114,106 @@ class CloneGeneral: InstafelPatch() {
         object: InstafelTask() {
             override fun execute() {
                 val appTag = ResourceParser.getElementsFromResFile(manifest, "application")[0]
-                val appLabelResource = appTag.getAttribute(TN_ANDROID_LABEL).replace("@string/", "")
+                val rawAppLabel = appTag.getAttribute(TN_ANDROID_LABEL)
+                val appLabelResource = rawAppLabel.removePrefix("@string/")
 
-                val stringsFile = File(Utils.mergePaths(Env.PROJECT_DIR, "sources", "res", "values", "strings.xml"))
-                val appStrings: Resources<RTypes.TString> = ResourceParser.parseResString(stringsFile)
-
-                // Point the label at a dedicated Instafel string resource bundled into the app
-                // (ifl_clone_name = the app name). It MUST stay a string resource, not a literal:
+                // Point the application label at a dedicated string resource bundled into the app
+                // (ifl_clone_name = "INSTAVION"). It MUST stay a string resource, not a literal:
                 // WaitingForStringsActivity reads ApplicationInfo.labelRes and a literal label makes
-                // labelRes 0, which crashes it with "String resource ID #0x0". No strings.xml overlay
-                // is needed (so nothing gets dropped), since the string already lives in sources.
+                // labelRes 0, which crashes it with "String resource ID #0x0".
                 appTag.setAttribute(TN_ANDROID_LABEL, "@string/ifl_clone_name")
+
+                // Also rewrite launcher <activity> / <activity-alias> labels so they never override
+                // <application android:label> back to "Instagram" on Android launchers.
+                var updatedLauncherLabels = 0
+                val launchTags = mutableListOf<Element>().apply {
+                    addAll(ResourceParser.getElementsFromResFile(manifest, "activity"))
+                    addAll(ResourceParser.getElementsFromResFile(manifest, "activity-alias"))
+                }
+                launchTags.forEach { el ->
+                    var isLauncher = false
+                    val filters = el.getElementsByTagName("intent-filter")
+                    for (i in 0 until filters.length) {
+                        val f = filters.item(i) as? Element ?: continue
+                        var hasMain = false
+                        var hasLauncher = false
+                        val actions = f.getElementsByTagName("action")
+                        for (j in 0 until actions.length) {
+                            val a = actions.item(j) as? Element ?: continue
+                            if (a.getAttribute(TN_ANDROID_NAME) == "android.intent.action.MAIN") hasMain = true
+                        }
+                        val cats = f.getElementsByTagName("category")
+                        for (j in 0 until cats.length) {
+                            val c = cats.item(j) as? Element ?: continue
+                            val cn = c.getAttribute(TN_ANDROID_NAME)
+                            if (cn == "android.intent.category.LAUNCHER" || cn == "android.intent.category.LEANBACK_LAUNCHER") {
+                                hasLauncher = true
+                            }
+                        }
+                        if (hasMain && hasLauncher) {
+                            isLauncher = true
+                            break
+                        }
+                    }
+
+                    val existingLabel = el.getAttribute(TN_ANDROID_LABEL)
+                    val matchesOriginalAppLabel = existingLabel.isNotEmpty() && (
+                        (rawAppLabel.isNotEmpty() && existingLabel == rawAppLabel) ||
+                        (appLabelResource.isNotEmpty() && existingLabel == "@string/$appLabelResource") ||
+                        existingLabel.equals("Instagram", ignoreCase = true)
+                    )
+                    if (isLauncher || matchesOriginalAppLabel) {
+                        el.setAttribute(TN_ANDROID_LABEL, "@string/ifl_clone_name")
+                        updatedLauncherLabels++
+                        Log.info("Updated <${el.tagName}> label to @string/ifl_clone_name (was '$existingLabel', launcher=$isLauncher) for ${el.getAttribute(TN_ANDROID_NAME)}")
+                    }
+                }
+
+                // Ensure ifl_clone_name resolves strictly to NEW_APP_NAME ("INSTAVION") in clone_ref
+                // across default and localized strings.xml files (without touching sources/ so
+                // the unclone/official Instagram variant remains unchanged).
+                val resDir = File(Utils.mergePaths(Env.PROJECT_DIR, "sources", "res"))
+                val cloneNameRegex = Regex("""(<string\s+[^>]*name="ifl_clone_name"[^>]*>)(.*?)(</string>)""", setOf(RegexOption.DOT_MATCHES_ALL))
+                val valueDirs = resDir.listFiles { f -> f.isDirectory && (f.name == "values" || f.name.startsWith("values-")) }.orEmpty()
+                var updatedStringFiles = 0
+                var hasDefaultCloneName = false
+                valueDirs.forEach { dir ->
+                    val sFile = File(dir, "strings.xml")
+                    if (!sFile.isFile) return@forEach
+                    val xml = sFile.readText(Charsets.UTF_8)
+                    val containsKey = cloneNameRegex.containsMatchIn(xml)
+                    if (containsKey) {
+                        if (dir.name == "values") hasDefaultCloneName = true
+                        val patched = cloneNameRegex.replace(xml) { m -> "${m.groupValues[1]}$NEW_APP_NAME${m.groupValues[3]}" }
+                        if (patched != xml) {
+                            val target = File(cloneRefFolder, "res/${dir.name}/strings.xml")
+                            target.parentFile?.let { FileUtils.forceMkdir(it) }
+                            target.writeText(patched, Charsets.UTF_8)
+                            updatedStringFiles++
+                            Log.info("Overrode ifl_clone_name -> '$NEW_APP_NAME' in clone_ref/res/${dir.name}/strings.xml")
+                        }
+                    } else if (dir.name == "values") {
+                        // Safety fallback if a stale ifl_sources.zip omitted ifl_clone_name entirely.
+                        val insert = "    <string name=\"ifl_clone_name\">$NEW_APP_NAME</string>\n</resources>"
+                        if (xml.contains("</resources>")) {
+                            val patched = xml.replaceFirst("</resources>", insert)
+                            val target = File(cloneRefFolder, "res/values/strings.xml")
+                            target.parentFile?.let { FileUtils.forceMkdir(it) }
+                            target.writeText(patched, Charsets.UTF_8)
+                            hasDefaultCloneName = true
+                            updatedStringFiles++
+                            Log.info("Inserted missing ifl_clone_name='$NEW_APP_NAME' into clone_ref/res/values/strings.xml")
+                        }
+                    }
+                }
+                if (!hasDefaultCloneName) {
+                    failure("Could not find or add @string/ifl_clone_name in res/values/strings.xml.")
+                    return
+                }
+
                 updateRefManifest(manifest)
-                Log.info("App label set to @string/ifl_clone_name ('$NEW_APP_NAME') in the clone manifest (was @string/$appLabelResource)")
-                success("App name successfully changed within clone ref.")
+                Log.info("App label set to @string/ifl_clone_name ('$NEW_APP_NAME') on <application> + $updatedLauncherLabels activity/alias entries ($updatedStringFiles strings.xml overrides; was '$rawAppLabel')")
+                success("App name successfully changed to $NEW_APP_NAME within clone ref.")
             }
         },
         @PInfos.TaskInfo("Change providers in manifest")

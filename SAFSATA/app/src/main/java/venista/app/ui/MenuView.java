@@ -3,13 +3,17 @@ package venista.app.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -19,8 +23,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.text.Editable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -77,6 +84,17 @@ public final class MenuView extends ScrollView {
     private View dockBar;
     private Runnable onExitListener;
     private boolean paginated;
+    // Header card references (scoped strictly to the top INSTAVION card for live Light/Dark sync).
+    private boolean headerDark;
+    private LinearLayout headerCard;
+    private LuxuryGoldCardDrawable headerCardBg;
+    private LuxuryVBadgeDrawable headerVBadge;
+    private TextView headerTitle;
+    private TextView headerVersion;
+    private ImageView headerExitBtn;
+    private View headerDivider;
+    private TextView headerTagline;
+    private String headerVersionText;
 
     public MenuView(Context c, boolean dark, String version) {
         super(c);
@@ -125,24 +143,22 @@ public final class MenuView extends ScrollView {
     }
 
     private View header() {
-        LinearLayout content = new LinearLayout(getContext());
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(16), dp(16), dp(14));
-        content.setBackground(new GradientHeaderDrawable(dp(SafsataStyle.R_CARD), dark));
-        content.setClipToOutline(true);
+        headerDark = dark;
+        headerCard = new LinearLayout(getContext());
+        headerCard.setOrientation(LinearLayout.VERTICAL);
+        headerCard.setPadding(dp(16), dp(16), dp(16), dp(14));
+        headerCardBg = new LuxuryGoldCardDrawable(dp(SafsataStyle.R_CARD), dark, SafsataStyle.isRtl(getContext()));
+        headerCard.setBackground(headerCardBg);
+        headerCard.setClipToOutline(true);
 
         LinearLayout top = new LinearLayout(getContext());
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView logo = new ImageView(getContext());
-        logo.setImageDrawable(new InstagramChromeLayout.SBadgeDrawable(
-                getResources().getDisplayMetrics().density,
-                new InstagramChromeLayout.Palette(
-                        SafsataStyle.getMode(getContext()),
-                        SafsataStyle.generation(),
-                        cardColor, !dark,
-                        surfaceColor, strokeColor, textColor, accentColor, rippleColor)));
+        headerVBadge = new LuxuryVBadgeDrawable(dark);
+        logo.setImageDrawable(headerVBadge);
+        logo.setContentDescription("INSTAVION");
         top.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout titleBox = new LinearLayout(getContext());
@@ -152,38 +168,45 @@ public final class MenuView extends ScrollView {
         tblp.setMarginEnd(dp(8));
         titleBox.setLayoutParams(tblp);
 
-        TextView title = text("INSTAVION", 19, textColor, true);
-        title.setTypeface(tfMedium, Typeface.BOLD);
-        title.setLetterSpacing(0.04f);
-        title.setOnClickListener(v -> openTelegram());
-        titleBox.addView(title);
+        headerTitle = text("INSTAVION", 19, dark ? 0xFFE8C458 : 0xFF9A6F14, true);
+        headerTitle.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        headerTitle.setLetterSpacing(0.09f);
+        headerTitle.setSingleLine(true);
+        headerTitle.setEllipsize(TextUtils.TruncateAt.END);
+        headerTitle.setTextDirection(View.TEXT_DIRECTION_LTR);
+        headerTitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        headerTitle.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if ((r - l) != (or - ol) || (b - t) != (ob - ot)) {
+                applyTitleGoldShader(headerTitle, headerDark);
+            }
+        });
+        headerTitle.setOnClickListener(v -> openTelegram());
+        titleBox.addView(headerTitle);
 
+        headerVersionText = null;
         if (version != null) {
             String vt = version.trim();
             if (!vt.isEmpty() && !vt.contains("_iflver_") && !vt.contains("_igver_")) {
-                TextView ver = text(vt, 11, subColor, false);
-                ver.setTextDirection(View.TEXT_DIRECTION_LTR);
-                ver.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+                headerVersionText = vt;
+                headerVersion = text(vt, 11, dark ? 0xFFC8BFA8 : 0xFF524634, false);
+                headerVersion.setSingleLine(true);
+                headerVersion.setEllipsize(TextUtils.TruncateAt.END);
+                headerVersion.setLetterSpacing(0.02f);
+                headerVersion.setTextDirection(View.TEXT_DIRECTION_LTR);
+                headerVersion.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
                 LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 vlp.topMargin = dp(2);
-                titleBox.addView(ver, vlp);
+                titleBox.addView(headerVersion, vlp);
             }
         }
         top.addView(titleBox);
 
-        ImageView exitBtn = new ImageView(getContext());
-        boolean rtl = SafsataStyle.isRtl(getContext());
-        exitBtn.setImageDrawable(Icons.backChevron(rtl, textColor));
+        headerExitBtn = new ImageView(getContext());
         int ePad = dp(9);
-        exitBtn.setPadding(ePad, ePad, ePad, ePad);
-        exitBtn.setContentDescription(SafsataStyle.isArabic() ? "رجوع إلى Instagram" : "Back to Instagram");
-        exitBtn.setBackground(SafsataStyle.ripple(
-                getContext(),
-                SafsataStyle.surfaceBg(getContext(), dark, SafsataStyle.R_BTN_SM),
-                SafsataStyle.R_BTN_SM,
-                dark));
-        exitBtn.setOnClickListener(v -> {
+        headerExitBtn.setPadding(ePad, ePad, ePad, ePad);
+        headerExitBtn.setContentDescription(SafsataStyle.isArabic() ? "رجوع إلى Instagram" : "Back to Instagram");
+        headerExitBtn.setOnClickListener(v -> {
             SafsataStyle.applyTapFeedback(v);
             if (onExitListener != null) {
                 onExitListener.run();
@@ -191,25 +214,117 @@ public final class MenuView extends ScrollView {
                 ((android.app.Activity) getContext()).finish();
             }
         });
-        top.addView(exitBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        top.addView(headerExitBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
-        content.addView(top);
+        headerCard.addView(top);
 
-        View line = new View(getContext());
-        line.setBackgroundColor(dividerColor);
+        headerDivider = new View(getContext());
         LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SafsataStyle.hairlinePx(getContext()));
         lineLp.topMargin = dp(12);
-        content.addView(line, lineLp);
+        headerCard.addView(headerDivider, lineLp);
 
-        TextView salawat = text("اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّد", 11, subColor, false);
-        salawat.setTextDirection(View.TEXT_DIRECTION_RTL);
-        salawat.setGravity(Gravity.CENTER);
-        salawat.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        salawat.setPadding(0, dp(9), 0, 0);
-        content.addView(salawat);
+        headerTagline = text("عالمك، بطريقتك.", 12, dark ? 0xFFDFCFA6 : 0xFF3E311E, true);
+        headerTagline.setTextDirection(View.TEXT_DIRECTION_RTL);
+        headerTagline.setGravity(Gravity.CENTER);
+        headerTagline.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        headerTagline.setSingleLine(true);
+        headerTagline.setEllipsize(TextUtils.TruncateAt.END);
+        headerTagline.setPadding(0, dp(9), 0, 0);
+        headerCard.addView(headerTagline);
 
-        return content;
+        applyHeaderTheme(dark);
+        return headerCard;
+    }
+
+    /** Applies the luxury Black & Gold / Ivory & Gold theme strictly to the top INSTAVION card. */
+    private void applyHeaderTheme(boolean isDark) {
+        headerDark = isDark;
+        if (headerCardBg != null) {
+            headerCardBg.setDark(isDark);
+        }
+        if (headerVBadge != null) {
+            headerVBadge.setDark(isDark);
+        }
+        if (headerTitle != null) {
+            int fallbackGold = isDark ? 0xFFE8C458 : 0xFF9A6F14;
+            headerTitle.setTextColor(fallbackGold);
+            headerTitle.setShadowLayer(
+                    dp(isDark ? 6 : 2),
+                    0f,
+                    isDark ? dp(1) : 1f,
+                    isDark ? 0x66000000 : 0x268A6212);
+            applyTitleGoldShader(headerTitle, isDark);
+        }
+        if (headerVersion != null && headerVersionText != null) {
+            int verColor = isDark ? 0xFFC8BFA8 : 0xFF524634;
+            int dotGold = isDark ? 0xFFD9B450 : 0xFF9E741B;
+            headerVersion.setTextColor(verColor);
+            int dotIdx = headerVersionText.indexOf('•');
+            if (dotIdx >= 0) {
+                SpannableString span = new SpannableString(headerVersionText);
+                span.setSpan(new ForegroundColorSpan(dotGold), dotIdx, dotIdx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                headerVersion.setText(span);
+            } else {
+                headerVersion.setText(headerVersionText);
+            }
+        }
+        if (headerExitBtn != null) {
+            boolean rtl = SafsataStyle.isRtl(getContext());
+            int iconColor = isDark ? 0xFFE8C666 : 0xFF7A5810;
+            headerExitBtn.setImageDrawable(Icons.backChevron(rtl, iconColor));
+            GradientDrawable btnBg = new GradientDrawable();
+            btnBg.setShape(GradientDrawable.RECTANGLE);
+            btnBg.setCornerRadius(dp(SafsataStyle.R_BTN_SM));
+            btnBg.setColor(isDark ? 0x18D4AF37 : 0x14B88924);
+            btnBg.setStroke(SafsataStyle.strokePx(getContext()), isDark ? 0x4DD4AF37 : 0x40A87E24);
+            headerExitBtn.setBackground(SafsataStyle.ripple(getContext(), btnBg, SafsataStyle.R_BTN_SM, isDark));
+        }
+        if (headerDivider != null) {
+            GradientDrawable lineBg = new GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    isDark
+                            ? new int[]{0x00D4AF37, 0x66E4BF5A, 0x00D4AF37}
+                            : new int[]{0x00B88924, 0x55A87E24, 0x00B88924});
+            headerDivider.setBackground(lineBg);
+        }
+        if (headerTagline != null) {
+            headerTagline.setTextColor(isDark ? 0xFFDFCFA6 : 0xFF3E311E);
+            headerTagline.setShadowLayer(
+                    isDark ? dp(3) : 0f,
+                    0f,
+                    isDark ? 1f : 0f,
+                    isDark ? 0x44000000 : Color.TRANSPARENT);
+        }
+    }
+
+    private void applyTitleGoldShader(TextView titleView, boolean isDark) {
+        if (titleView == null) return;
+        int w = titleView.getWidth();
+        int h = titleView.getHeight();
+        if (w <= 0 || h <= 0) return;
+        CharSequence cs = titleView.getText();
+        float textW = cs == null ? w : Math.max(1f, titleView.getPaint().measureText(cs, 0, cs.length()));
+        int[] colors = isDark
+                ? new int[]{0xFFFFF0B8, 0xFFE8C458, 0xFFC29327, 0xFFF2D478}
+                : new int[]{0xFFBA871C, 0xFF835A09, 0xFF9F7113, 0xFFB88820};
+        float[] stops = new float[]{0f, 0.38f, 0.72f, 1f};
+        LinearGradient shader = new LinearGradient(0f, 0f, textW, h, colors, stops, Shader.TileMode.CLAMP);
+        titleView.getPaint().setShader(shader);
+        titleView.invalidate();
+    }
+
+    private void syncHeaderThemeIfNeeded() {
+        boolean nowDark = SafsataStyle.isDark(getContext());
+        if (nowDark != headerDark) {
+            applyHeaderTheme(nowDark);
+        }
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        syncHeaderThemeIfNeeded();
     }
 
     private void openUrl(String url) {
@@ -391,6 +506,7 @@ public final class MenuView extends ScrollView {
 
     /** Refreshes live toggle switches and Quick Control states (e.g., on Activity resume). */
     public void syncState() {
+        syncHeaderThemeIfNeeded();
         for (Runnable r : syncCallbacks) {
             try { r.run(); } catch (Throwable ignored) { }
         }
@@ -1185,6 +1301,352 @@ public final class MenuView extends ScrollView {
             this.label = label;
             this.active = active;
             this.onClick = onClick;
+        }
+    }
+
+    /**
+     * Dual-mode luxury obsidian-gold (Dark) / ivory-gold (Light) card surface used strictly by
+     * the top INSTAVION card inside MenuView. Never affects any other card or screen.
+     */
+    private static final class LuxuryGoldCardDrawable extends Drawable {
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint topSheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint innerBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final RectF strokeRect = new RectF();
+        private final float radius;
+        private final boolean rtl;
+        private boolean isDark;
+        private float lastW = -1f;
+        private float lastH = -1f;
+        private boolean lastShaderDark;
+
+        LuxuryGoldCardDrawable(float radiusPx, boolean dark, boolean rtl) {
+            this.radius = radiusPx;
+            this.isDark = dark;
+            this.rtl = rtl;
+            borderPaint.setStyle(Paint.Style.STROKE);
+            innerBorderPaint.setStyle(Paint.Style.STROKE);
+            lastShaderDark = !dark;
+        }
+
+        void setDark(boolean dark) {
+            if (this.isDark == dark) return;
+            this.isDark = dark;
+            lastW = -1f;
+            invalidateSelf();
+        }
+
+        private void ensureShaders(RectF r) {
+            float w = r.width();
+            float h = r.height();
+            if (w == lastW && h == lastH && lastShaderDark == isDark) return;
+            lastW = w;
+            lastH = h;
+            lastShaderDark = isDark;
+            float glowX = r.left + w * (rtl ? 0.84f : 0.16f);
+
+            if (isDark) {
+                bgPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFF15120C, 0xFF0A0907, 0xFF050504},
+                        new float[]{0f, 0.52f, 1f},
+                        Shader.TileMode.CLAMP));
+                glowPaint.setShader(new RadialGradient(
+                        glowX, r.top + h * 0.34f,
+                        Math.max(w * 0.65f, 1f),
+                        new int[]{0x2AD4AF37, 0x0CC9A227, 0x00000000},
+                        new float[]{0f, 0.45f, 1f},
+                        Shader.TileMode.CLAMP));
+                topSheenPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.top,
+                        new int[]{0x00FFF0B8, 0x45E8C458, 0x00FFF0B8},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP));
+                borderPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0x99F3D37A, 0x558F6A1A, 0x80CFA53B},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP));
+                innerBorderPaint.setColor(0x18FFF0B8);
+            } else {
+                bgPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFFFFDF7, 0xFFFAF3E4, 0xFFF2E7D0},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP));
+                glowPaint.setShader(new RadialGradient(
+                        glowX, r.top + h * 0.34f,
+                        Math.max(w * 0.65f, 1f),
+                        new int[]{0x24C99E32, 0x0AB88924, 0x00FFFFFF},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP));
+                topSheenPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.top,
+                        new int[]{0x00FFFFFF, 0xB8FFFFFF, 0x00FFFFFF},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP));
+                borderPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0x99D4AA42, 0x669E741B, 0x8CC59A34},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP));
+                innerBorderPaint.setColor(0x45FFFFFF);
+            }
+        }
+
+        @Override public void getOutline(Outline outline) {
+            outline.setRoundRect(getBounds(), radius);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            rect.set(getBounds());
+            if (rect.width() <= 0 || rect.height() <= 0) return;
+            ensureShaders(rect);
+
+            canvas.drawRoundRect(rect, radius, radius, bgPaint);
+            canvas.drawRoundRect(rect, radius, radius, glowPaint);
+
+            // Delicate top-edge specular sheen inside the rounded frame.
+            float sheenH = Math.max(2f, rect.height() * 0.022f);
+            float sheenPad = Math.min(radius * 0.7f, rect.width() * 0.18f);
+            canvas.drawRect(rect.left + sheenPad, rect.top + 1f, rect.right - sheenPad, rect.top + 1f + sheenH, topSheenPaint);
+
+            // Double hairline luxury border (outer metallic gold + subtle inner rim).
+            float sw = Math.max(1.5f, radius * 0.065f);
+            borderPaint.setStrokeWidth(sw);
+            float inset = sw * 0.5f;
+            strokeRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset);
+            canvas.drawRoundRect(strokeRect, Math.max(0f, radius - inset), Math.max(0f, radius - inset), borderPaint);
+
+            float innerInset = sw + 1.2f;
+            innerBorderPaint.setStrokeWidth(1f);
+            strokeRect.set(rect.left + innerInset, rect.top + innerInset, rect.right - innerInset, rect.bottom - innerInset);
+            canvas.drawRoundRect(strokeRect, Math.max(0f, radius - innerInset), Math.max(0f, radius - innerInset), innerBorderPaint);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            bgPaint.setAlpha(alpha);
+            glowPaint.setAlpha(alpha);
+            topSheenPaint.setAlpha(alpha);
+            borderPaint.setAlpha(alpha);
+            innerBorderPaint.setAlpha(alpha);
+        }
+
+        @Override public void setColorFilter(ColorFilter cf) {
+            bgPaint.setColorFilter(cf);
+            borderPaint.setColorFilter(cf);
+        }
+
+        @Override public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Sculptural metallic-gold "V" emblem badge matching the INSTAVION black-and-gold icon
+     * identity. Adapts gracefully between obsidian glass (Dark) and champagne enamel (Light).
+     */
+    private static final class LuxuryVBadgeDrawable extends Drawable {
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint innerRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vLeftPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vRightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint vHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path leftLeg = new Path();
+        private final Path rightLeg = new Path();
+        private final Path bevelLine = new Path();
+        private final Matrix matrix = new Matrix();
+        private final Path drawPath = new Path();
+        private final RectF rect = new RectF();
+        private final RectF strokeRect = new RectF();
+        private boolean isDark;
+        private float lastW = -1f;
+        private boolean lastShaderDark;
+
+        LuxuryVBadgeDrawable(boolean dark) {
+            this.isDark = dark;
+            this.lastShaderDark = !dark;
+            borderPaint.setStyle(Paint.Style.STROKE);
+            innerRimPaint.setStyle(Paint.Style.STROKE);
+            vHighlightPaint.setStyle(Paint.Style.STROKE);
+            vHighlightPaint.setStrokeCap(Paint.Cap.ROUND);
+            vHighlightPaint.setStrokeWidth(0.45f);
+
+            // Precision luxury serif "V" centered mathematically at (12, 12) on a 24x24 canvas.
+            leftLeg.moveTo(4.6f, 5.6f);
+            leftLeg.lineTo(9.85f, 5.6f);
+            leftLeg.lineTo(9.85f, 6.4f);
+            leftLeg.lineTo(8.65f, 6.55f);
+            leftLeg.lineTo(12.2f, 15.1f);
+            leftLeg.lineTo(12.2f, 18.4f);
+            leftLeg.lineTo(11.45f, 18.4f);
+            leftLeg.lineTo(5.95f, 6.55f);
+            leftLeg.lineTo(4.6f, 6.4f);
+            leftLeg.close();
+
+            rightLeg.moveTo(14.7f, 5.6f);
+            rightLeg.lineTo(19.4f, 5.6f);
+            rightLeg.lineTo(19.4f, 6.4f);
+            rightLeg.lineTo(18.05f, 6.55f);
+            rightLeg.lineTo(12.55f, 18.4f);
+            rightLeg.lineTo(11.9f, 18.4f);
+            rightLeg.lineTo(11.9f, 15.1f);
+            rightLeg.lineTo(16.35f, 6.55f);
+            rightLeg.lineTo(14.7f, 6.4f);
+            rightLeg.close();
+
+            // Subtle specular bevel along the bold descending left stroke.
+            bevelLine.moveTo(6.75f, 6.45f);
+            bevelLine.lineTo(11.75f, 17.35f);
+        }
+
+        void setDark(boolean dark) {
+            if (this.isDark == dark) return;
+            this.isDark = dark;
+            lastW = -1f;
+            invalidateSelf();
+        }
+
+        private void ensureShaders(RectF r) {
+            float w = r.width();
+            if (w == lastW && lastShaderDark == isDark) return;
+            lastW = w;
+            lastShaderDark = isDark;
+
+            if (isDark) {
+                bgPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFF1A150D, 0xFF0B0907, 0xFF050403},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP));
+                sheenPaint.setShader(new RadialGradient(
+                        r.left + w * 0.34f, r.top + w * 0.24f,
+                        Math.max(w * 0.72f, 1f),
+                        new int[]{0x38F3D37A, 0x10D4AF37, 0x00000000},
+                        new float[]{0f, 0.48f, 1f},
+                        Shader.TileMode.CLAMP));
+                borderPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFFFEBAA, 0xFFD4AF37, 0xFF7D5A14, 0xFFEAC764},
+                        new float[]{0f, 0.38f, 0.72f, 1f},
+                        Shader.TileMode.CLAMP));
+                innerRimPaint.setColor(0x28FFF2C2);
+                vShadowPaint.setColor(0x88000000);
+                vLeftPaint.setShader(new LinearGradient(
+                        4.6f, 5.6f, 12.2f, 18.4f,
+                        new int[]{0xFFFFF2C2, 0xFFEAC458, 0xFFB8861E},
+                        new float[]{0f, 0.46f, 1f},
+                        Shader.TileMode.CLAMP));
+                vRightPaint.setShader(new LinearGradient(
+                        11.9f, 18.4f, 19.4f, 5.6f,
+                        new int[]{0xFFA57718, 0xFFDCBA52, 0xFFFFF0B8},
+                        new float[]{0f, 0.52f, 1f},
+                        Shader.TileMode.CLAMP));
+                vHighlightPaint.setColor(0x88FFF6D4);
+            } else {
+                bgPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFFFFDF8, 0xFFF7EFE0, 0xFFEBDEC3},
+                        new float[]{0f, 0.58f, 1f},
+                        Shader.TileMode.CLAMP));
+                sheenPaint.setShader(new RadialGradient(
+                        r.left + w * 0.34f, r.top + w * 0.24f,
+                        Math.max(w * 0.72f, 1f),
+                        new int[]{0x99FFFFFF, 0x22D4AF37, 0x00FFFFFF},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP));
+                borderPaint.setShader(new LinearGradient(
+                        r.left, r.top, r.right, r.bottom,
+                        new int[]{0xFFD6AC46, 0xFF9C7218, 0xFFB88B28, 0xFFD8B04E},
+                        new float[]{0f, 0.4f, 0.72f, 1f},
+                        Shader.TileMode.CLAMP));
+                innerRimPaint.setColor(0x70FFFFFF);
+                vShadowPaint.setColor(0x287A5610);
+                vLeftPaint.setShader(new LinearGradient(
+                        4.6f, 5.6f, 12.2f, 18.4f,
+                        new int[]{0xFFD9AE44, 0xFFA37618, 0xFF6F4D09},
+                        new float[]{0f, 0.48f, 1f},
+                        Shader.TileMode.CLAMP));
+                vRightPaint.setShader(new LinearGradient(
+                        11.9f, 18.4f, 19.4f, 5.6f,
+                        new int[]{0xFF6B4A09, 0xFF9F7218, 0xFFD2A43A},
+                        new float[]{0f, 0.52f, 1f},
+                        Shader.TileMode.CLAMP));
+                vHighlightPaint.setColor(0x66FFF1C4);
+            }
+        }
+
+        @Override public void draw(Canvas canvas) {
+            rect.set(getBounds());
+            float w = rect.width();
+            float h = rect.height();
+            if (w <= 0 || h <= 0) return;
+            ensureShaders(rect);
+
+            float rad = w * 0.27f;
+            canvas.drawRoundRect(rect, rad, rad, bgPaint);
+            canvas.drawRoundRect(rect, rad, rad, sheenPaint);
+
+            float sw = Math.max(1.4f, w * 0.036f);
+            borderPaint.setStrokeWidth(sw);
+            float inset = sw * 0.5f;
+            strokeRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset);
+            canvas.drawRoundRect(strokeRect, Math.max(0f, rad - inset), Math.max(0f, rad - inset), borderPaint);
+
+            float innerInset = sw + Math.max(0.8f, w * 0.03f);
+            innerRimPaint.setStrokeWidth(Math.max(0.8f, w * 0.015f));
+            strokeRect.set(rect.left + innerInset, rect.top + innerInset, rect.right - innerInset, rect.bottom - innerInset);
+            canvas.drawRoundRect(strokeRect, Math.max(0f, rad - innerInset), Math.max(0f, rad - innerInset), innerRimPaint);
+
+            float size = Math.min(w, h);
+            float scale = (size * 0.80f) / 24f;
+            float ox = rect.left + (w - 24f * scale) * 0.5f;
+            float oy = rect.top + (h - 24f * scale) * 0.5f;
+
+            canvas.save();
+            canvas.translate(ox, oy);
+            canvas.scale(scale, scale);
+
+            // Soft embossed shadow underneath the V.
+            matrix.setTranslate(0f, 0.6f);
+            leftLeg.transform(matrix, drawPath);
+            canvas.drawPath(drawPath, vShadowPaint);
+            rightLeg.transform(matrix, drawPath);
+            canvas.drawPath(drawPath, vShadowPaint);
+
+            // Sculpted two-facet metallic gold V.
+            canvas.drawPath(leftLeg, vLeftPaint);
+            canvas.drawPath(rightLeg, vRightPaint);
+            canvas.drawPath(bevelLine, vHighlightPaint);
+
+            canvas.restore();
+        }
+
+        @Override public void setAlpha(int alpha) {
+            bgPaint.setAlpha(alpha);
+            sheenPaint.setAlpha(alpha);
+            borderPaint.setAlpha(alpha);
+            innerRimPaint.setAlpha(alpha);
+            vShadowPaint.setAlpha(alpha);
+            vLeftPaint.setAlpha(alpha);
+            vRightPaint.setAlpha(alpha);
+            vHighlightPaint.setAlpha(alpha);
+        }
+
+        @Override public void setColorFilter(ColorFilter cf) {
+            bgPaint.setColorFilter(cf);
+            vLeftPaint.setColorFilter(cf);
+            vRightPaint.setColorFilter(cf);
+        }
+
+        @Override public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
         }
     }
 }

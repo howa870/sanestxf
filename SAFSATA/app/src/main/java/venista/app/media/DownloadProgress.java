@@ -29,6 +29,18 @@ public final class DownloadProgress {
     private static final ThreadLocal<Job> CURRENT = new ThreadLocal<>();
     private static volatile boolean receiver;
     private static int next = 9100;
+    private static volatile StatusListener statusListener;
+
+    public interface StatusListener {
+        void onStarted(String title);
+        void onProgress(long done, long total);
+        void onFinished(boolean ok, boolean cancelled, String message);
+    }
+
+    /** Optional UI observer for live download state; pass null to clear. Never blocks downloads. */
+    public static void setListener(StatusListener listener) {
+        statusListener = listener;
+    }
 
     public static final class Job {
         final int id;
@@ -53,6 +65,10 @@ public final class DownloadProgress {
         CURRENT.set(j);
         post(j, 0, -1, false, null);
         Trace.step("download", "started: " + title);
+        StatusListener l = statusListener;
+        if (l != null) {
+            try { l.onStarted(title); } catch (Throwable ignored) { }
+        }
         return j;
     }
 
@@ -84,6 +100,10 @@ public final class DownloadProgress {
         if (now - j.lastPost < 400) return;
         j.lastPost = now;
         post(j, done, total, false, null);
+        StatusListener l = statusListener;
+        if (l != null) {
+            try { l.onProgress(done, total); } catch (Throwable ignored) { }
+        }
     }
 
     public static void end(Job j, boolean ok, String message) {
@@ -105,6 +125,10 @@ public final class DownloadProgress {
             venista.app.archive.Archive.get(j.app).addDownload(d);
         } catch (Throwable ignored) { }
         Trace.step("download", (j.cancelled ? "cancelled: " : ok ? "saved: " : "failed: ") + j.title + (message == null ? "" : " (" + message + ")"));
+        StatusListener l = statusListener;
+        if (l != null) {
+            try { l.onFinished(ok, j.cancelled, message); } catch (Throwable ignored) { }
+        }
     }
 
     private static void post(Job j, long done, long total, boolean finished, String text) {

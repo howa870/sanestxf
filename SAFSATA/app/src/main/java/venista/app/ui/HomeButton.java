@@ -56,8 +56,9 @@ public final class HomeButton extends Overlay {
                     + "M2 12H4 M20 12H22 M4.9 19.1L6.3 17.7 M17.7 6.3L19.1 4.9";
     private static final String ICON_MOON_SVG =
             "M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6A8.5 8.5 0 1 0 20.4 14.8Z";
-    private static final String ICON_SLOT_SVG =
-            "M5 12H5.01 M12 12H12.01 M19 12H19.01";
+    private static final String ICON_GHOST_SVG =
+            "M12 2.5C7.9 2.5 5 5.6 5 9.8V20.5L7.8 18.4L10.3 20.5L12 18.8L13.7 20.5L16.2 18.4L19 20.5V9.8C19 5.6 16.1 2.5 12 2.5Z"
+                    + "M9.2 10.6A0.9 0.9 0 1 0 9.2 10.59Z M14.8 10.6A0.9 0.9 0 1 0 14.8 10.59Z";
 
     private static boolean panelLifecycleInstalled;
     private static final WeakHashMap<Activity, PopupWindow> OPEN_PANELS = new WeakHashMap<>();
@@ -412,14 +413,18 @@ public final class HomeButton extends Overlay {
 
         panel.addView(makeDivider(a, p));
 
-        // Button 3: Reserved placeholder (intentionally unimplemented until defined)
+        // Button 3: Ghost Mode (opens independent Ghost Mode privacy controls)
+        boolean ghostActive = GhostModeSheet.anyActive(a);
         panel.addView(makePanelRow(
                 a, p, dark,
-                ICON_SLOT_SVG,
-                ar ? "قريباً" : "Soon",
-                p.sub,
-                0.72f,
-                v -> dismissPanel(a)));
+                ICON_GHOST_SVG,
+                ar ? "وضع الشبح 👻" : "Ghost Mode 👻",
+                ghostActive ? (dark ? 0xFFE8C458 : 0xFF9A6F14) : p.text,
+                1f,
+                v -> {
+                    dismissPanel(a);
+                    GhostModeSheet.show(a);
+                }));
 
         OPEN_PANELS.put(a, pw);
 

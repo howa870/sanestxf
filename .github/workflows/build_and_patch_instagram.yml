@@ -770,7 +770,7 @@ jobs:
               for bl in badg_txt.splitlines():
                   if any(bl.startswith(p) for p in (
                       "package:", "sdkVersion:", "minSdkVersion:", "targetSdkVersion:",
-                      "maxSdkVersion:", "application-label:", "native-code:",
+                      "maxSdkVersion:", "application-label:", "launchable-activity:", "native-code:",
                   )):
                       print("  " + bl)
 
@@ -848,8 +848,18 @@ jobs:
               if not native_m or "'arm64-v8a'" not in native_m.group(1):
                   raise SystemExit(f"{label} aapt2 native-code missing 'arm64-v8a': {native_m.group(1) if native_m else 'NONE'}")
 
-              # Clone manifest integrity & provider isolation check
+              # Clone manifest integrity, app name & provider isolation check
               if label == "clone":
+                  app_label = label_m.group(1) if label_m else ""
+                  if app_label != "INSTAVION":
+                      raise SystemExit(
+                          f"clone APK application-label mismatch: expected 'INSTAVION', got '{app_label}'"
+                      )
+                  la_m = re.search(r"(?m)^launchable-activity:.*label='([^']*)'", badg_txt)
+                  if la_m and la_m.group(1) and la_m.group(1) != "INSTAVION":
+                      raise SystemExit(
+                          f"clone APK launchable-activity label mismatch: expected 'INSTAVION', got '{la_m.group(1)}'"
+                      )
                   for req_act in ("venista.app.activity.ifl_a_menu", "venista.app.activity.ifl_a_follow_gate"):
                       if req_act not in xml_txt:
                           raise SystemExit(f"clone APK AndroidManifest.xml missing required activity: {req_act}")
