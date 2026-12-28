@@ -262,6 +262,13 @@ object BuildProject: CLIJob {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (entry.name.equals(manifestEntryName, ignoreCase = true)) continue
+                    val upperName = entry.name.uppercase()
+                    if (upperName == "META-INF/MANIFEST.MF" ||
+                        (upperName.startsWith("META-INF/") &&
+                            (upperName.endsWith(".SF") || upperName.endsWith(".RSA") ||
+                                upperName.endsWith(".DSA") || upperName.endsWith(".EC")))) {
+                        continue
+                    }
                     if (!seen.add(entry.name)) continue
                     if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
                         copyEntryStored(zip, entry, zos, buf)
@@ -388,6 +395,63 @@ object BuildProject: CLIJob {
         return null
     }
 
+    private fun findApkSignerExecutable(): File? {
+        val exeName = if (File.separatorChar == '\\') "apksigner.bat" else "apksigner"
+        for (envKey in listOf("ANDROID_HOME", "ANDROID_SDK_ROOT")) {
+            val root = System.getenv(envKey)?.trim().orEmpty()
+            if (root.isNotEmpty()) {
+                val bt = File(root, "build-tools")
+                if (bt.isDirectory) {
+                    val versions = bt.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+                    for (ver in versions) {
+                        val bin = File(ver, exeName)
+                        if (bin.isFile && (File.separatorChar == '\\' || bin.canExecute())) {
+                            return bin
+                        }
+                    }
+                }
+            }
+        }
+        val pathEnv = System.getenv("PATH").orEmpty()
+        for (dir in pathEnv.split(File.pathSeparator)) {
+            if (dir.isBlank()) continue
+            val cand = File(dir, exeName)
+            if (cand.isFile && (File.separatorChar == '\\' || cand.canExecute())) {
+                return cand
+            }
+        }
+        return null
+    }
+
+    private fun readMinSdkVersionFromApktoolYml(): Int? {
+        return try {
+            val ymlFile = File(sourcesFolder, "apktool.yml")
+            if (!ymlFile.isFile) return null
+            val lines = ymlFile.readLines(Charsets.UTF_8)
+            var inSdkInfo = false
+            for (line in lines) {
+                val trimmed = line.trim()
+                if (trimmed == "sdkInfo:") {
+                    inSdkInfo = true
+                    continue
+                }
+                if (inSdkInfo) {
+                    if (line.isNotEmpty() && !line[0].isWhitespace() && trimmed.isNotEmpty()) {
+                        break
+                    }
+                    val m = Regex("""^minSdkVersion:\s*['"]?(\d+)['"]?\s*$""").matchEntire(trimmed)
+                    if (m != null) {
+                        val v = m.groupValues[1].toIntOrNull()
+                        if (v != null && v in 1..60) return v
+                    }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /**
      * Transitional helper allowing builds to continue ONLY while testkey.keystore is still present
      * and GitHub Secrets (INSTAVION_KEYSTORE_*) have not yet been configured. Remove this fallback
@@ -461,6 +525,16 @@ object BuildProject: CLIJob {
             exitProcess(1)
         }
         val (zipAlignBin, zipAlignEnv) = zipAlignInfo
+        val sdkApkSigner = findApkSignerExecutable()
+        if (sdkApkSigner != null) {
+            Log.info("Using Android SDK apksigner: ${sdkApkSigner.absolutePath}")
+        } else {
+            Log.info("Using bundled apksigner fallback from signer.jar")
+        }
+        val minSdkVersion = readMinSdkVersionFromApktoolYml()
+        if (minSdkVersion != null) {
+            Log.info("Detected minSdkVersion=$minSdkVersion from apktool.yml for apksigner.")
+        }
 
         val envPassVars = mapOf(
             "INSTAVION_SIGN_KS_PASS" to ksPass,
@@ -478,12 +552,21 @@ object BuildProject: CLIJob {
                     FileUtils.deleteQuietly(signedTmp)
                     FileUtils.deleteQuietly(idsigFile)
 
-                    Log.info("Aligning ${apk.name}...")
-                    val alignExit = APKSigner.execBinary(
-                        listOf(zipAlignBin.absolutePath, "-p", "-f", "4", apk.absolutePath, alignedTmp.absolutePath),
+                    Log.info("Aligning ${apk.name} (16 KB page alignment with 4 KB fallback)...")
+                    var alignExit = APKSigner.execBinary(
+                        listOf(zipAlignBin.absolutePath, "-P", "16", "-f", "4", apk.absolutePath, alignedTmp.absolutePath),
                         zipAlignEnv,
                         "[ZIPALIGN]"
                     )
+                    if (alignExit != 0 || !alignedTmp.isFile || alignedTmp.length() <= 0L) {
+                        Log.warning("zipalign -P 16 failed for ${apk.name} (exit=$alignExit); falling back to -p -f 4...")
+                        FileUtils.deleteQuietly(alignedTmp)
+                        alignExit = APKSigner.execBinary(
+                            listOf(zipAlignBin.absolutePath, "-p", "-f", "4", apk.absolutePath, alignedTmp.absolutePath),
+                            zipAlignEnv,
+                            "[ZIPALIGN]"
+                        )
+                    }
                     if (alignExit != 0 || !alignedTmp.isFile || alignedTmp.length() <= 0L) {
                         Log.severe("zipalign failed for ${apk.name} (exit code $alignExit)")
                         if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)
@@ -491,7 +574,7 @@ object BuildProject: CLIJob {
                     }
 
                     Log.info("Signing ${apk.name} with apksigner (env password passing, no --verbose)...")
-                    val signParams = listOf(
+                    val signParams = mutableListOf(
                         "sign",
                         "--ks", signingKs.absolutePath,
                         "--ks-key-alias", ksAlias,
@@ -500,16 +583,32 @@ object BuildProject: CLIJob {
                         "--v1-signing-enabled", "true",
                         "--v2-signing-enabled", "true",
                         "--v3-signing-enabled", "true",
-                        "--out", signedTmp.absolutePath,
-                        alignedTmp.absolutePath
+                        "--v4-signing-enabled", "false"
                     )
-                    val signExit = APKSigner.execToolWithEnv(
-                        "com.android.apksigner.ApkSignerTool",
-                        signParams,
-                        APK_SIGNER_JAR,
-                        envPassVars,
-                        secretsToMask
-                    )
+                    if (minSdkVersion != null) {
+                        signParams.add("--min-sdk-version")
+                        signParams.add(minSdkVersion.toString())
+                    }
+                    signParams.add("--out")
+                    signParams.add(signedTmp.absolutePath)
+                    signParams.add(alignedTmp.absolutePath)
+
+                    val signExit = if (sdkApkSigner != null) {
+                        APKSigner.execBinaryWithEnv(
+                            mutableListOf(sdkApkSigner.absolutePath).apply { addAll(signParams) },
+                            envPassVars,
+                            secretsToMask,
+                            "[SIGNER]"
+                        )
+                    } else {
+                        APKSigner.execToolWithEnv(
+                            "com.android.apksigner.ApkSignerTool",
+                            signParams,
+                            APK_SIGNER_JAR,
+                            envPassVars,
+                            secretsToMask
+                        )
+                    }
                     if (signExit != 0 || !signedTmp.isFile || signedTmp.length() <= 0L) {
                         Log.severe("Error while signing ${apk.name} (exit code $signExit), clearing /build directory and force exiting")
                         if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)

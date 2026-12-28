@@ -986,11 +986,21 @@ jobs:
                   if xml_res.returncode != 0:
                       raise SystemExit(f"clone APK failed aapt2 dump xmltree:\n{xml_res.stderr}")
                   xml_txt = xml_res.stdout
+                  for forbidden_attr in ("android:requiredSplitTypes(", "android:splitTypes("):
+                      if forbidden_attr in xml_txt:
+                          raise SystemExit(f"clone APK AndroidManifest.xml has leftover split attribute: {forbidden_attr}")
+                  if re.search(r"android:isSplitRequired\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                      raise SystemExit("clone APK AndroidManifest.xml has android:isSplitRequired=true")
+                  if re.search(r"android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                      raise SystemExit("clone APK AndroidManifest.xml has android:testOnly=true")
+                  if "com.android.vending.splits.required" in xml_txt:
+                      raise SystemExit("clone APK AndroidManifest.xml has leftover com.android.vending.splits.required meta-data")
                   for req_act in ("venista.app.activity.ifl_a_menu", "venista.app.activity.ifl_a_follow_gate"):
                       if req_act not in xml_txt:
                           raise SystemExit(f"clone APK AndroidManifest.xml missing required activity: {req_act}")
                   in_provider = False
                   prov_indent = 0
+                  seen_authorities = set()
                   for ln in xml_txt.splitlines():
                       stripped = ln.lstrip()
                       indent = len(ln) - len(stripped)
@@ -1003,6 +1013,12 @@ jobs:
                       if in_provider and "A: http://schemas.android.com/apk/res/android:authorities(" in stripped:
                           if "com.instagram.android" in stripped:
                               raise SystemExit(f"clone APK has conflicting Instagram provider authority: {stripped}")
+                          am = re.search(r'="([^"]*)"', stripped)
+                          if am:
+                              for auth in [a.strip() for a in am.group(1).split(";") if a.strip()]:
+                                  if auth in seen_authorities:
+                                      raise SystemExit(f"clone APK has duplicate provider authority: {auth!r}")
+                                  seen_authorities.add(auth)
 
               sig_res = subprocess.run([apksigner_bin, "verify", "--verbose", "--print-certs", apk_path], capture_output=True, text=True)
               if sig_res.returncode != 0:
@@ -1032,10 +1048,14 @@ jobs:
               }
 
           if clone_info:
-              shutil.copy2(
-                  os.path.join(build_dir, clone_info["fileName"]),
-                  os.path.join(build_dir, "INSTAVION-ARMv7.apk"),
-              )
+              clone_src = os.path.join(build_dir, clone_info["fileName"])
+              named_armv7 = os.path.join(build_dir, "INSTAVION-ARMv7.apk")
+              shutil.copy2(clone_src, named_armv7)
+              with open(named_armv7, "rb") as nf:
+                  if nf.read(4) != b"PK\x03\x04":
+                      raise SystemExit("INSTAVION-ARMv7.apk invalid ZIP/APK header")
+              if hashlib.sha256(open(clone_src, "rb").read()).hexdigest() != hashlib.sha256(open(named_armv7, "rb").read()).hexdigest():
+                  raise SystemExit("INSTAVION-ARMv7.apk copy SHA-256 mismatch against clone.apk!")
           out_report = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "work/out/apk_verification_report_armv7.json")
           with open(out_report, "w", encoding="utf-8") as rf:
               json.dump(report, rf, indent=2, ensure_ascii=False)

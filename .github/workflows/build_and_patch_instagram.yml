@@ -1325,6 +1325,80 @@ jobs:
               if not native_m or "'arm64-v8a'" not in native_m.group(1):
                   raise SystemExit(f"{label} aapt2 native-code missing 'arm64-v8a': {native_m.group(1) if native_m else 'NONE'}")
 
+              # Standalone manifest installability checks (leftover split/testOnly markers, duplicate providers, exported)
+              for forbidden_attr in (
+                  "android:requiredSplitTypes(",
+                  "android:splitTypes(",
+              ):
+                  if forbidden_attr in xml_txt:
+                      raise SystemExit(f"{label} APK AndroidManifest.xml has leftover split attribute: {forbidden_attr}")
+              if re.search(r"android:isSplitRequired\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                  raise SystemExit(f"{label} APK AndroidManifest.xml has android:isSplitRequired=true")
+              if re.search(r"android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                  raise SystemExit(f"{label} APK AndroidManifest.xml has android:testOnly=true")
+              if "com.android.vending.splits.required" in xml_txt:
+                  raise SystemExit(f"{label} APK AndroidManifest.xml has leftover com.android.vending.splits.required meta-data")
+
+              # Check duplicate <provider android:authorities> & missing android:exported on intent-filter components
+              seen_authorities = {}
+              cur_tag = None
+              cur_indent = -1
+              cur_name = ""
+              cur_exported = False
+              cur_has_if = False
+              missing_exported = []
+              for ln in xml_txt.splitlines():
+                  stripped = ln.lstrip()
+                  indent = len(ln) - len(stripped)
+                  if stripped.startswith("E: "):
+                      if cur_tag in ("activity", "activity-alias", "service", "receiver") and indent <= cur_indent:
+                          if cur_has_if and not cur_exported:
+                              missing_exported.append(f"{cur_tag}:{cur_name}")
+                          cur_tag = None
+                      elif cur_tag == "provider" and indent <= cur_indent:
+                          cur_tag = None
+                      m_tag = re.match(r"E:\s+([a-zA-Z0-9_-]+)\s", stripped)
+                      tname = m_tag.group(1) if m_tag else ""
+                      if tname in ("activity", "activity-alias", "service", "receiver", "provider"):
+                          cur_tag = tname
+                          cur_indent = indent
+                          cur_name = ""
+                          cur_exported = False
+                          cur_has_if = False
+                      elif tname == "intent-filter" and cur_tag in ("activity", "activity-alias", "service", "receiver"):
+                          cur_has_if = True
+                  elif cur_tag is not None:
+                      if "A: http://schemas.android.com/apk/res/android:name(" in stripped and indent == cur_indent + 2:
+                          nm = re.search(r'="([^"]*)"', stripped)
+                          if nm:
+                              cur_name = nm.group(1)
+                      elif "A: http://schemas.android.com/apk/res/android:exported(" in stripped and indent == cur_indent + 2:
+                          cur_exported = True
+                      elif cur_tag == "provider" and "A: http://schemas.android.com/apk/res/android:authorities(" in stripped:
+                          am = re.search(r'="([^"]*)"', stripped)
+                          if am:
+                              for auth in [a.strip() for a in am.group(1).split(";") if a.strip()]:
+                                  if auth in seen_authorities:
+                                      raise SystemExit(
+                                          f"{label} APK has duplicate provider authority {auth!r} "
+                                          f"({seen_authorities[auth]} vs {cur_name})"
+                                      )
+                                  seen_authorities[auth] = cur_name
+              if cur_tag in ("activity", "activity-alias", "service", "receiver") and cur_has_if and not cur_exported:
+                  missing_exported.append(f"{cur_tag}:{cur_name}")
+              if missing_exported:
+                  print(f"WARN [{label}]: components with <intent-filter> missing explicit android:exported ({len(missing_exported)}): {missing_exported[:10]}")
+
+              # Verify launcher icon resources exist inside the APK
+              icon_paths = re.findall(r"(?m)^application-icon(?:-\d+)?:'([^']+)'", badg_txt)
+              with zipfile.ZipFile(apk_path, "r") as z_ic:
+                  ic_names = set(z_ic.namelist())
+              valid_icons = [p for p in icon_paths if p in ic_names]
+              if not valid_icons:
+                  print(f"WARN [{label}]: no application-icon entry matched directly in APK (found badging refs: {icon_paths[:5]})")
+              else:
+                  print(f"Verified [{label}] launcher icon entries: {len(valid_icons)} valid (sample: {valid_icons[0]})")
+
               # Clone manifest integrity, app name & provider isolation check
               if label == "clone":
                   app_label = label_m.group(1) if label_m else ""
@@ -1434,7 +1508,13 @@ jobs:
               clone_src = os.path.join(build_dir, clone_info["fileName"])
               named_arm64 = os.path.join(build_dir, "INSTAVION-ARM64.apk")
               shutil.copy2(clone_src, named_arm64)
-              print(f"Prepared named artifact: {named_arm64} ({os.path.getsize(named_arm64)} B)")
+              with open(named_arm64, "rb") as nf:
+                  magic = nf.read(4)
+              if magic != b"PK\x03\x04":
+                  raise SystemExit(f"INSTAVION-ARM64.apk invalid ZIP/APK header: {magic!r}")
+              if sha256_file(clone_src) != sha256_file(named_arm64):
+                  raise SystemExit("INSTAVION-ARM64.apk copy SHA-256 mismatch against clone.apk!")
+              print(f"Prepared named artifact: {named_arm64} ({os.path.getsize(named_arm64)} B, header=PK0304)")
 
           report_out = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "work/out/apk_verification_report.json")
           with open(report_out, "w", encoding="utf-8") as rf:

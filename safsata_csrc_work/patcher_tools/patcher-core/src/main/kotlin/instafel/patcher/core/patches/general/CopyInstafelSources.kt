@@ -126,6 +126,40 @@ class CopyInstafelSources: InstafelPatch() {
                     })
                 }
 
+                // Remove leftover split-APK / testOnly markers that cause Android PackageParser
+                // ("There was a problem while parsing the package") on standalone APKs.
+                for (splitAttr in listOf("android:requiredSplitTypes", "android:splitTypes")) {
+                    if (manifestElement.hasAttribute(splitAttr)) {
+                        manifestElement.removeAttribute(splitAttr)
+                        Log.info("Removed leftover manifest attribute: $splitAttr")
+                    }
+                }
+                val appEl = applicationElement as? org.w3c.dom.Element
+                if (appEl != null) {
+                    if (appEl.hasAttribute("android:isSplitRequired")) {
+                        appEl.removeAttribute("android:isSplitRequired")
+                        Log.info("Removed leftover application attribute: android:isSplitRequired")
+                    }
+                    if (appEl.getAttribute("android:testOnly").equals("true", ignoreCase = true)) {
+                        appEl.removeAttribute("android:testOnly")
+                        Log.info("Removed android:testOnly=\"true\" from <application>")
+                    }
+                    val metaNodes = appEl.getElementsByTagName("meta-data")
+                    val metaToRemove = mutableListOf<org.w3c.dom.Element>()
+                    for (i in 0 until metaNodes.length) {
+                        val md = metaNodes.item(i) as? org.w3c.dom.Element ?: continue
+                        val mdName = md.getAttribute("android:name")
+                        if (mdName == "com.android.vending.splits.required" || mdName == "com.android.vending.splits") {
+                            metaToRemove.add(md)
+                        }
+                    }
+                    metaToRemove.forEach { md ->
+                        val removedName = md.getAttribute("android:name")
+                        md.parentNode?.removeChild(md)
+                        Log.info("Removed leftover split meta-data: $removedName")
+                    }
+                }
+
                 ResourceParser.buildXmlFile(manifestDoc, manifestFile) // build manifest xml file
                 success("Activities & providers added successfully from Instafel base")
             }

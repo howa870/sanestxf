@@ -87,6 +87,17 @@ object APKSigner {
     }
 
     @Throws(IOException::class, InterruptedException::class)
+    @JvmStatic
+    fun execBinaryWithEnv(
+        cmd: List<String>,
+        extraEnv: Map<String, String>,
+        secretsToMask: List<String>,
+        logPrefix: String = "[SIGNER]"
+    ): Int {
+        return execCommandWithEnv(cmd, extraEnv, secretsToMask, logPrefix)
+    }
+
+    @Throws(IOException::class, InterruptedException::class)
     private fun execCommandWithEnv(
         cmd: List<String>,
         extraEnv: Map<String, String>,
