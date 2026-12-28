@@ -49,7 +49,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Validate workflow inputs
         run: |
@@ -72,7 +72,7 @@ jobs:
           echo "Validated inputs: source_mode=$SOURCE_MODE patcher_tag=$PATCHER_TAG"
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -256,13 +256,13 @@ jobs:
 
       - name: Set up Android SDK (build_repo mode)
         if: inputs.source_mode == 'build_repo'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
       - name: Set up Gradle (build_repo mode)
         if: inputs.source_mode == 'build_repo'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Build SAFSATA APK from repository
         if: inputs.source_mode == 'build_repo'
@@ -289,15 +289,40 @@ jobs:
             --json databaseId \
             --jq '.[0].databaseId')"
           if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
-            echo "No successful build_safsata_apk.yml run found for current commit $GITHUB_SHA."
-            echo "Refusing to reuse an older SAFSATA-Patcher-Payload artifact! Use source_mode=build_repo instead."
+            BRANCH_NAME="${GITHUB_REF_NAME:-main}"
+            echo "No successful build_safsata_apk.yml run for commit $GITHUB_SHA; falling back to latest successful run on branch '$BRANCH_NAME'."
+            RUN_ID="$(gh run list \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow "build_safsata_apk.yml" \
+              --branch "$BRANCH_NAME" \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId')"
+          fi
+          if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
+            echo "No successful build_safsata_apk.yml run found on branch '${GITHUB_REF_NAME:-main}'; checking latest successful run in repository."
+            RUN_ID="$(gh run list \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow "build_safsata_apk.yml" \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId')"
+          fi
+          if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
+            echo "No successful build_safsata_apk.yml run found in $GITHUB_REPOSITORY. Use source_mode=build_repo instead."
             exit 1
           fi
+          echo "Using SAFSATA-Patcher-Payload from build_safsata_apk.yml run #$RUN_ID (DEX markers will be strictly verified next)."
           mkdir -p work/artifact_dl
-          gh run download "$RUN_ID" \
+          if ! gh run download "$RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name "SAFSATA-Patcher-Payload" \
-            --dir work/artifact_dl
+            --dir work/artifact_dl; then
+            echo "Failed to download SAFSATA-Patcher-Payload from run #$RUN_ID (artifact may have expired after 14 days). Use source_mode=build_repo instead."
+            exit 1
+          fi
           APK_SRC="$(find work/artifact_dl -type f -name "*.apk" | head -n 1)"
           if [[ -z "$APK_SRC" ]]; then
             echo "No .apk found in SAFSATA-Patcher-Payload artifact from run $RUN_ID."
@@ -649,7 +674,7 @@ jobs:
           PY
 
       - name: Upload csrc outputs (ZIPs & manifest)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safsata-csrc-outputs
           path: |
@@ -663,7 +688,7 @@ jobs:
           retention-days: 14
 
       - name: Upload input APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safsata-payload-apk
           path: work/safsata_payload.apk

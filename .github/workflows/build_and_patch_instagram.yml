@@ -57,7 +57,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Validate workflow inputs
         run: |
@@ -80,7 +80,7 @@ jobs:
           echo "Validated inputs: mode=$RUN_MODE cache_key=$CACHE_KEY devvv_ref=$DEVVV_REF"
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -93,11 +93,11 @@ jobs:
           test "$JAVA_MAJOR" -ge 17
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Restore cached Instagram ARM64 APK
         id: ig-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: work/instagram.apk
           key: instagram-apk-${{ inputs.cache_key }}
@@ -329,7 +329,7 @@ jobs:
 
       - name: Set up Android SDK (build-tools & optional refresh_ifl_sources)
         if: inputs.mode == 'full_patch'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
@@ -741,7 +741,7 @@ jobs:
           PY
 
       - name: Upload built Patcher JARs & preparation report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safsata-patcher-jars
           path: |
@@ -1524,7 +1524,7 @@ jobs:
 
       - name: Upload patched Instagram APK & logs (full_patch mode only)
         if: inputs.mode == 'full_patch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safsata-patched-instagram-arm64
           path: |
@@ -1566,7 +1566,7 @@ jobs:
 
       - name: Upload refreshed ifl_sources.zip & csrc logs
         if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safsata-refreshed-ifl-sources
           path: |
@@ -1579,7 +1579,7 @@ jobs:
 
       - name: Upload patch logs on failure (full_patch mode only)
         if: failure() && inputs.mode == 'full_patch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safsata-patch-failure-logs
           path: |

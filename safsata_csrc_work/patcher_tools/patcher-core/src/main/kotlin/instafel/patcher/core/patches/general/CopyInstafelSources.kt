@@ -93,16 +93,150 @@ class CopyInstafelSources: InstafelPatch() {
                 }
                 Log.info("Totally ${iflActivities.size} activity added")
 
-                val iflProviders = resDataParser.providers
-                val existingProviderNames = (0 until manifestDoc.getElementsByTagName("provider").length).map {
-                    (manifestDoc.getElementsByTagName("provider").item(it) as org.w3c.dom.Element).getAttribute("android:name")
-                }.toSet()
-                iflProviders.forEach { provider ->
-                    if (provider.getAttribute("android:name") !in existingProviderNames) {
-                        applicationElement?.appendChild(manifestDoc.importNode(provider, true))
+                fun parseAuthorities(el: org.w3c.dom.Element): List<String> {
+                    return el.getAttribute("android:authorities")
+                        .split(";")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                }
+
+                fun mergeUniqueMetaData(from: org.w3c.dom.Element, into: org.w3c.dom.Element) {
+                    if (from.getAttribute("android:enabled").equals("false", ignoreCase = true)) return
+                    val existingMetaNames = mutableSetOf<String>()
+                    val intoChildren = into.childNodes
+                    for (i in 0 until intoChildren.length) {
+                        val child = intoChildren.item(i) as? org.w3c.dom.Element ?: continue
+                        if (child.tagName == "meta-data") {
+                            val name = child.getAttribute("android:name")
+                            if (name.isNotEmpty()) existingMetaNames.add(name)
+                        }
+                    }
+                    val toImport = mutableListOf<org.w3c.dom.Element>()
+                    val fromChildren = from.childNodes
+                    for (i in 0 until fromChildren.length) {
+                        val child = fromChildren.item(i) as? org.w3c.dom.Element ?: continue
+                        if (child.tagName == "meta-data") {
+                            val name = child.getAttribute("android:name")
+                            if (name.isNotEmpty() && name !in existingMetaNames) {
+                                existingMetaNames.add(name)
+                                toImport.add(child)
+                            }
+                        }
+                    }
+                    toImport.forEach { md ->
+                        into.appendChild(manifestDoc.importNode(md, true))
                     }
                 }
-                Log.info("Totally ${iflProviders.size} provider added")
+
+                // Deduplicate pre-existing <provider> elements that collide on an authority token
+                // (e.g. base Instagram APKs declaring both com.instagram.contentprovider.AndroidxAppInitializer
+                // and androidx.startup.InitializationProvider for com.instagram.android.androidx-startup).
+                val genericStartupProvider = "androidx.startup.InitializationProvider"
+                val providerNodeList = manifestDoc.getElementsByTagName("provider")
+                val existingProviders = (0 until providerNodeList.length).mapNotNull {
+                    providerNodeList.item(it) as? org.w3c.dom.Element
+                }
+                val providerAuthorities = mutableMapOf<org.w3c.dom.Element, MutableList<String>>()
+                val authorityOwners = mutableMapOf<String, org.w3c.dom.Element>()
+                val removedProviders = mutableSetOf<org.w3c.dom.Element>()
+
+                existingProviders.forEach { provider ->
+                    val auths = parseAuthorities(provider).distinct().toMutableList()
+                    providerAuthorities[provider] = auths
+                }
+
+                existingProviders.forEach { current ->
+                    if (current in removedProviders) return@forEach
+                    val currentName = current.getAttribute("android:name")
+                    val currentAuths = providerAuthorities[current].orEmpty().toList()
+
+                    currentAuths.forEach { auth ->
+                        if (current in removedProviders) return@forEach
+                        val owner = authorityOwners[auth]
+                        if (owner == null || owner == current || owner in removedProviders) {
+                            authorityOwners[auth] = current
+                            return@forEach
+                        }
+
+                        val ownerName = owner.getAttribute("android:name")
+                        val isStartupConflict = auth.contains("androidx-startup", ignoreCase = true) ||
+                            ownerName == genericStartupProvider ||
+                            currentName == genericStartupProvider
+                        val isSameProviderClass = ownerName.isNotEmpty() && ownerName == currentName
+
+                        if (!isStartupConflict && !isSameProviderClass) {
+                            return@forEach
+                        }
+
+                        val ownerIsGeneric = ownerName == genericStartupProvider
+                        val currentIsGeneric = currentName == genericStartupProvider
+                        val ownerDisabled = owner.getAttribute("android:enabled").equals("false", ignoreCase = true)
+                        val currentDisabled = current.getAttribute("android:enabled").equals("false", ignoreCase = true)
+
+                        val keepCurrent = when {
+                            ownerIsGeneric && !currentIsGeneric -> true
+                            !ownerIsGeneric && currentIsGeneric -> false
+                            ownerDisabled && !currentDisabled -> true
+                            else -> false
+                        }
+
+                        val keeper = if (keepCurrent) current else owner
+                        val duplicate = if (keepCurrent) owner else current
+                        val keeperName = keeper.getAttribute("android:name")
+                        val duplicateName = duplicate.getAttribute("android:name")
+
+                        mergeUniqueMetaData(duplicate, keeper)
+                        val dupAuths = providerAuthorities[duplicate] ?: mutableListOf()
+                        dupAuths.removeAll { it == auth }
+                        authorityOwners[auth] = keeper
+
+                        if (dupAuths.isEmpty()) {
+                            duplicate.parentNode?.removeChild(duplicate)
+                            removedProviders.add(duplicate)
+                            Log.info("Removed duplicate provider '$duplicateName' conflicting on authority '$auth' (kept '$keeperName')")
+                        } else {
+                            duplicate.setAttribute("android:authorities", dupAuths.joinToString(";"))
+                            Log.info("Stripped duplicate authority '$auth' from provider '$duplicateName' (kept '$keeperName')")
+                        }
+                    }
+                }
+
+                // Rebuild remaining provider names & authorities before merging IFL providers.
+                val remainingProviderNodes = manifestDoc.getElementsByTagName("provider")
+                val existingProviderNames = mutableSetOf<String>()
+                val existingAuthorities = mutableSetOf<String>()
+                for (i in 0 until remainingProviderNodes.length) {
+                    val el = remainingProviderNodes.item(i) as? org.w3c.dom.Element ?: continue
+                    val name = el.getAttribute("android:name")
+                    if (name.isNotEmpty()) existingProviderNames.add(name)
+                    existingAuthorities.addAll(parseAuthorities(el))
+                }
+
+                val iflProviders = resDataParser.providers
+                var addedProviderCount = 0
+                iflProviders.forEach { provider ->
+                    val pName = provider.getAttribute("android:name")
+                    val pAuths = parseAuthorities(provider)
+                    when {
+                        pName in existingProviderNames -> {
+                            Log.info("Skipped duplicate provider name from IFL data: $pName")
+                        }
+                        pAuths.any { it.contains("androidx-startup", ignoreCase = true) } -> {
+                            Log.info("Skipped androidx-startup provider from IFL data: $pName")
+                        }
+                        pAuths.any { it in existingAuthorities } -> {
+                            val conflicting = pAuths.filter { it in existingAuthorities }.joinToString(";")
+                            Log.info("Skipped provider '$pName' due to conflicting authority: $conflicting")
+                        }
+                        else -> {
+                            applicationElement?.appendChild(manifestDoc.importNode(provider, true))
+                            if (pName.isNotEmpty()) existingProviderNames.add(pName)
+                            existingAuthorities.addAll(pAuths)
+                            addedProviderCount++
+                        }
+                    }
+                }
+                Log.info("Totally $addedProviderCount provider added (out of ${iflProviders.size})")
 
                 val requestPermEl = manifestDoc.createElement("uses-permission").apply {
                     setAttribute("android:name", "android.permission.REQUEST_INSTALL_PACKAGES")
