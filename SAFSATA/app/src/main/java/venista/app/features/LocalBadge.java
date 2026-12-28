@@ -209,6 +209,7 @@ public final class LocalBadge {
     private static final int USERNAME_KEY = "username".hashCode();
     private static final int FOLLOWING_KEY = "following".hashCode();
     private static final int IS_FOLLOWING_KEY = "is_following".hashCode();
+    private static final int IS_FOLLOWING_CAMEL_KEY = "isFollowing".hashCode();
     private static final int FOLLOWED_BY_KEY = "followed_by".hashCode();
     private static final int OUTGOING_REQUEST_KEY = "outgoing_request".hashCode();
     private static final int IS_PRIVATE_KEY = "is_private".hashCode();
@@ -231,9 +232,18 @@ public final class LocalBadge {
     private static boolean isFollowGateKey(int hash) {
         return hash == FOLLOWING_KEY
                 || hash == IS_FOLLOWING_KEY
+                || hash == IS_FOLLOWING_CAMEL_KEY
                 || hash == FOLLOWED_BY_KEY
                 || hash == OUTGOING_REQUEST_KEY
                 || hash == IS_PRIVATE_KEY;
+    }
+
+    private static void rememberUsernameIfPresent(Object tree) {
+        try {
+            java.lang.reflect.Method g = stringGetterFor(tree.getClass());
+            Object name = g == null ? null : g.invoke(tree, USERNAME_KEY);
+            if (name instanceof String) UserData.remember((String) name, tree);
+        } catch (Throwable ignored) { }
     }
 
     /**
@@ -243,18 +253,15 @@ public final class LocalBadge {
     public static Boolean tree(Object tree, int hash, Boolean value) {
         MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
         if (isFollowGateKey(hash)) {
-            FollowGate.observeTree(tree);
+            rememberUsernameIfPresent(tree);
+            FollowGate.observeTreeBoolean(tree, hash, value);
             return value;
         }
         if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
         FollowGate.observeTree(tree);
         Diag.hit("badge.tree_asks");
         Boolean out = pandoAnswer(tree, value);
-        try {
-            java.lang.reflect.Method g = stringGetterFor(tree.getClass());
-            Object name = g == null ? null : g.invoke(tree, USERNAME_KEY);
-            if (name instanceof String) UserData.remember((String) name, tree);
-        } catch (Throwable ignored) { }
+        rememberUsernameIfPresent(tree);
         if (venista.app.trace.Trace.deepFast()) {
             try {
                 java.lang.reflect.Method m = stringGetterFor(tree.getClass());
@@ -274,7 +281,8 @@ public final class LocalBadge {
     public static boolean treeZ(Object tree, int hash, boolean value) {
         MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
         if (isFollowGateKey(hash)) {
-            FollowGate.observeTree(tree);
+            rememberUsernameIfPresent(tree);
+            FollowGate.observeTreeBoolean(tree, hash, Boolean.valueOf(value));
             return value;
         }
         if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;

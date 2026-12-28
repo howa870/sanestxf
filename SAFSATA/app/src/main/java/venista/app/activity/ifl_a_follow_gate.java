@@ -15,12 +15,15 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -37,11 +40,19 @@ import venista.app.ui.SafsataStyle;
  * Fully supports both Light and Dark mode through {@link SafsataStyle}.
  */
 public class ifl_a_follow_gate extends Activity {
+    private static final long[] RETRY_DELAYS_MS = {550L, 850L, 1150L};
+
     private boolean builtDark;
     private TextView statusTitle;
     private TextView statusBody;
     private LinearLayout statusBox;
+    private TextView verifyBtn;
+    private ProgressBar verifySpinner;
     private boolean awaitingReturnHint;
+    private boolean checking;
+    private boolean openingSettings;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable pendingRetry;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,7 +68,7 @@ public class ifl_a_follow_gate extends Activity {
         SafsataStyle.applySystemBars(this);
 
         // If already freshly verified for the active account, enter settings immediately.
-        FollowGate.CheckResult initial = FollowGate.evaluate();
+        FollowGate.CheckResult initial = FollowGate.evaluateFresh();
         if (initial.isAllowed()) {
             openSettingsNow(false);
             return;
@@ -69,25 +80,43 @@ public class ifl_a_follow_gate extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (isFinishing()) return;
+        if (isFinishing() || isDestroyed()) return;
 
         // Rebuild cleanly if Light/Dark mode changed while away.
         boolean nowDark = SafsataStyle.isDark(this);
         if (nowDark != builtDark) {
             builtDark = nowDark;
+            cancelPendingVerification();
             SafsataStyle.applySystemBars(this);
-            render(FollowGate.evaluate());
+            render(FollowGate.evaluateFresh());
             return;
         }
 
         SafsataStyle.applySystemBars(this);
-        FollowGate.CheckResult res = FollowGate.evaluate();
+        FollowGate.CheckResult res = FollowGate.evaluateFresh();
         if (res.isAllowed()) {
             openSettingsNow(true);
             return;
         }
-        updateStatusUi(res, awaitingReturnHint);
+        if (awaitingReturnHint && !checking) {
+            awaitingReturnHint = false;
+            startVerification(false);
+            return;
+        }
+        updateStatusUi(res, false);
         awaitingReturnHint = false;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        cancelPendingVerification();
+    }
+
+    @Override
+    protected void onDestroy() {
+        cancelPendingVerification();
+        super.onDestroy();
     }
 
     private void render(FollowGate.CheckResult initial) {
@@ -260,16 +289,32 @@ public class ifl_a_follow_gate extends Activity {
         fbLp.bottomMargin = dp(10);
         card.addView(followBtn, fbLp);
 
-        // Secondary CTA: Verify Follow Status (live re-check)
-        TextView verifyBtn = SafsataStyle.secondaryButton(
+        // Secondary CTA: Verify Follow Status (live re-check with loading indicator)
+        FrameLayout verifyWrap = new FrameLayout(this);
+        verifyBtn = SafsataStyle.secondaryButton(
                 this,
                 ar ? "تحقق من المتابعة" : "Verify Follow",
                 dark,
                 v -> onVerifyClicked());
         verifyBtn.setMinHeight(dp(SafsataStyle.H_BTN_PRIMARY));
+        verifyWrap.addView(verifyBtn, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        verifySpinner = new ProgressBar(this);
+        verifySpinner.setIndeterminate(true);
+        verifySpinner.setVisibility(View.GONE);
+        if (Build.VERSION.SDK_INT >= 21) {
+            verifySpinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(p.accent));
+        }
+        FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(dp(20), dp(20));
+        spLp.gravity = (rtl ? Gravity.START : Gravity.END) | Gravity.CENTER_VERTICAL;
+        spLp.setMarginStart(dp(18));
+        spLp.setMarginEnd(dp(18));
+        verifyWrap.addView(verifySpinner, spLp);
+
         LinearLayout.LayoutParams vbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        card.addView(verifyBtn, vbLp);
+        card.addView(verifyWrap, vbLp);
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -317,28 +362,120 @@ public class ifl_a_follow_gate extends Activity {
     }
 
     private void onVerifyClicked() {
-        boolean ar = SafsataStyle.isArabic();
-        FollowGate.CheckResult res = FollowGate.evaluate();
+        if (checking || openingSettings || isFinishing() || isDestroyed()) return;
+        startVerification(true);
+    }
+
+    private void startVerification(boolean fromButtonTap) {
+        if (checking || openingSettings || isFinishing() || isDestroyed()) return;
+        cancelPendingVerification();
+        setCheckingUi(true);
+        runVerifyAttempt(0, fromButtonTap);
+    }
+
+    private void runVerifyAttempt(final int attempt, final boolean showFinalToast) {
+        if (isFinishing() || isDestroyed() || openingSettings) {
+            setCheckingUi(false);
+            return;
+        }
+        FollowGate.CheckResult res = FollowGate.evaluateFresh();
         if (res.isAllowed()) {
+            setCheckingUi(false);
+            showSuccessUi();
             openSettingsNow(true);
             return;
         }
-        updateStatusUi(res, true);
+
+        // If Instagram data is temporarily unavailable/delayed, retry briefly before showing final message.
+        if (res.isVerificationUnavailable() && attempt < RETRY_DELAYS_MS.length) {
+            long delay = RETRY_DELAYS_MS[attempt];
+            pendingRetry = () -> {
+                pendingRetry = null;
+                runVerifyAttempt(attempt + 1, showFinalToast);
+            };
+            handler.postDelayed(pendingRetry, delay);
+            return;
+        }
+
+        setCheckingUi(false);
+        updateStatusUi(res, showFinalToast);
+        if (!showFinalToast) return;
+
+        boolean ar = SafsataStyle.isArabic();
         String toast;
         if (res.status == FollowGate.Status.NOT_FOLLOWING) {
-            toast = ar ? "لم تتم المتابعة بعد. تابع @_eufx ثم أعد التحقق."
-                    : "Not following yet. Follow @_eufx and try again.";
+            toast = ar ? "لم يتم تأكيد متابعة @_eufx بعد. تأكد من المتابعة ثم أعد التحقق."
+                    : "Follow of @_eufx not confirmed yet. Follow and try again.";
         } else if (res.status == FollowGate.Status.STALE_DATA) {
-            toast = ar ? "البيانات قديمة. افتح صفحة @_eufx وحدّثها ثم اضغط تحقق."
-                    : "Data is outdated. Open and refresh @_eufx, then verify.";
+            toast = ar ? "تعذّر تحديث حالة المتابعة حالياً لأن بيانات Instagram قديمة. افتح @_eufx وحدّث الصفحة ثم أعد المحاولة."
+                    : "Could not refresh follow status because Instagram data is outdated. Open and refresh @_eufx, then retry.";
         } else if (res.status == FollowGate.Status.NO_SELF_ACCOUNT) {
-            toast = ar ? "تعذّر تحديد الحساب الحالي. حدّث صفحة @_eufx ثم أعد المحاولة."
-                    : "Current account not detected yet. Refresh @_eufx and retry.";
+            toast = ar ? "تعذّر التحقق الآن لعدم توفر معرّف حسابك من Instagram بعد. افتح @_eufx ثم أعد المحاولة."
+                    : "Could not verify yet because Instagram has not provided your active account ID. Refresh @_eufx and retry.";
         } else {
-            toast = ar ? "افتح صفحة @_eufx أولاً لتحديث حالة المتابعة ثم اضغط تحقق."
-                    : "Open @_eufx first to refresh follow status, then verify.";
+            toast = ar ? "تعذّر إكمال التحقق الآن لعدم توفر بيانات المتابعة من Instagram (لا يعني أنك غير متابع). افتح @_eufx وحدّثها ثم اضغط تحقق."
+                    : "Verification is temporarily unavailable because Instagram has not shared follow data yet (this does not mean you aren't following). Refresh @_eufx and retry.";
         }
-        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, toast, Toast.LENGTH_LONG).show();
+    }
+
+    private void cancelPendingVerification() {
+        if (pendingRetry != null) {
+            handler.removeCallbacks(pendingRetry);
+            pendingRetry = null;
+        }
+        if (checking) {
+            setCheckingUi(false);
+        }
+    }
+
+    private void setCheckingUi(boolean loading) {
+        checking = loading;
+        boolean ar = SafsataStyle.isArabic();
+        if (verifyBtn != null) {
+            verifyBtn.setEnabled(!loading);
+            verifyBtn.setClickable(!loading);
+            verifyBtn.setAlpha(loading ? 0.72f : 1f);
+            verifyBtn.setText(loading
+                    ? (ar ? "جاري التحقق..." : "Checking...")
+                    : (ar ? "تحقق من المتابعة" : "Verify Follow"));
+        }
+        if (verifySpinner != null) {
+            verifySpinner.setVisibility(loading ? View.VISIBLE : View.GONE);
+        }
+        if (loading && statusBox != null && statusTitle != null && statusBody != null) {
+            boolean dark = SafsataStyle.isDark(this);
+            SafsataStyle.Palette p = SafsataStyle.palette(dark);
+            statusBox.setBackground(SafsataStyle.roundedBg(
+                    p.accentSoft,
+                    SafsataStyle.dpF(this, 14),
+                    SafsataStyle.withAlpha(p.accent, dark ? 76 : 56),
+                    SafsataStyle.strokePx(this)));
+            statusTitle.setTextColor(p.accent);
+            statusTitle.setText(ar ? "جاري التحقق من حالة المتابعة..." : "Checking follow status...");
+            statusBody.setTextColor(p.sub);
+            statusBody.setText(ar
+                    ? "يتم قراءة أحدث حالة متابعة من بيانات Instagram الحية دون طلب كلمة المرور."
+                    : "Reading the latest live follow state from Instagram without asking for your password.");
+        }
+    }
+
+    private void showSuccessUi() {
+        if (statusBox == null || statusTitle == null || statusBody == null) return;
+        boolean dark = SafsataStyle.isDark(this);
+        boolean ar = SafsataStyle.isArabic();
+        int bgColor = dark ? 0x2234C759 : 0x1616A34A;
+        int strokeColor = dark ? 0x5534C759 : 0x3816A34A;
+        int titleColor = dark ? 0xFF34C759 : 0xFF15803D;
+        statusBox.setBackground(SafsataStyle.roundedBg(
+                bgColor,
+                SafsataStyle.dpF(this, 14),
+                strokeColor,
+                SafsataStyle.strokePx(this)));
+        statusTitle.setTextColor(titleColor);
+        statusTitle.setText(ar ? "تم تأكيد المتابعة بنجاح" : "Follow verified");
+        statusBody.setTextColor(SafsataStyle.palette(dark).sub);
+        statusBody.setText(ar ? "جاري فتح إعدادات INSTAVION..." : "Opening INSTAVION settings...");
     }
 
     private void updateStatusUi(FollowGate.CheckResult res, boolean emphasized) {
@@ -365,26 +502,26 @@ public class ifl_a_follow_gate extends Activity {
             bgColor = p.accentSoft;
             strokeColor = SafsataStyle.withAlpha(p.accent, dark ? 76 : 56);
             titleColor = p.accent;
-            title = ar ? "بيانات المتابعة بحاجة إلى تحديث" : "Follow status needs refresh";
+            title = ar ? "تعذّر تحديث بيانات المتابعة" : "Follow status needs refresh";
             body = ar
-                    ? "البيانات السابقة غير حديثة. افتح صفحة @_eufx وحدّثها ثم اضغط «تحقق من المتابعة»."
-                    : "Cached snapshot expired. Open and refresh @_eufx, then tap Verify Follow.";
+                    ? "البيانات المتوفرة من Instagram غير حديثة حالياً، ولا يعني ذلك أنك غير متابع. افتح صفحة @_eufx وحدّثها ثم اضغط «تحقق من المتابعة»."
+                    : "Available Instagram data is outdated (this does not mean you aren't following). Open and refresh @_eufx, then verify again.";
         } else if (res.status == FollowGate.Status.NO_SELF_ACCOUNT) {
             bgColor = p.accentSoft;
             strokeColor = SafsataStyle.withAlpha(p.accent, dark ? 76 : 56);
             titleColor = p.accent;
-            title = ar ? "بانتظار التعرّف على الحساب الحالي" : "Waiting for active account";
+            title = ar ? "تعذّر التعرّف على الحساب الحالي" : "Waiting for active account";
             body = ar
-                    ? "تأكد من تسجيل الدخول، ثم افتح صفحة @_eufx وحدّثها واضغط «تحقق من المتابعة»."
-                    : "Make sure you are signed in, open and refresh @_eufx, then verify again.";
+                    ? "لم يوفّر Instagram معرّف حسابك النشط بعد (لا يعني ذلك أنك غير متابع). افتح صفحة @_eufx وحدّثها ثم اضغط «تحقق من المتابعة»."
+                    : "Instagram has not shared your active account ID yet (this does not mean you aren't following). Refresh @_eufx and retry.";
         } else {
             bgColor = p.accentSoft;
             strokeColor = SafsataStyle.withAlpha(p.accent, dark ? 68 : 48);
-            titleColor = p.text;
-            title = ar ? "مطلوب تحديث صفحة @_eufx" : "Refresh @_eufx to verify";
+            titleColor = p.accent;
+            title = ar ? "تعذّر إكمال التحقق حالياً" : "Verification unavailable right now";
             body = ar
-                    ? "لا توجد بيانات متابعة حديثة لهذا الحساب بعد. افتح @_eufx وتابع الحساب ثم اضغط «تحقق من المتابعة»."
-                    : "No fresh follow data found for this account yet. Open @_eufx, follow, then tap Verify Follow.";
+                    ? "لم يرسل Instagram بيانات المتابعة الحديثة لصفحة التحقق بعد بسبب تأخر التحميل أو قيود العرض، وهذا لا يعني أنك غير متابع. افتح @_eufx واسحب للتحديث ثم اضغط «تحقق من المتابعة»."
+                    : "Instagram has not provided fresh follow data yet due to delayed loading or display limits (this does not mean you aren't following). Open @_eufx, pull to refresh, then tap Verify Follow.";
         }
 
         GradientDrawable bg = SafsataStyle.roundedBg(
@@ -407,11 +544,14 @@ public class ifl_a_follow_gate extends Activity {
     }
 
     private void openSettingsNow(boolean showToast) {
+        if (openingSettings) return;
+        openingSettings = true;
+        cancelPendingVerification();
         if (showToast) {
             boolean ar = SafsataStyle.isArabic();
             Toast.makeText(
                     getApplicationContext(),
-                    ar ? "تم التحقق من المتابعة" : "Follow verified",
+                    ar ? "تم التحقق من متابعة @_eufx بنجاح" : "Follow of @_eufx verified",
                     Toast.LENGTH_SHORT).show();
         }
         Intent intent = new Intent(this, ifl_a_menu.class);
