@@ -212,7 +212,7 @@ object BuildProject: CLIJob {
     /**
      * Generates {@code assets/instavion_integrity.json} containing SHA-256 digests for root
      * {@code classes*.dex}, {@code AndroidManifest.xml}, {@code resources.arsc}, and native
-     * {@code lib/&#42;&#42;/&#42;.so} libraries (explicitly excluding itself and {@code META-INF/*}),
+     * {@code lib/&#42;&#42;/&#42;.so} libraries (explicitly excluding itself and {@code META-INF/&#42;}),
      * streaming {@code ZIP_STORED} entries in constant memory. Must run before {@link #signOutputs()}.
      */
     private fun embedIntegrityManifest(apkFile: File, label: String) {
