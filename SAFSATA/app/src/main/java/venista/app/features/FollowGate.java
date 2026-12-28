@@ -1,13 +1,23 @@
 package venista.app.features;
 
 import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
+import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -18,6 +28,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -131,12 +142,408 @@ public final class FollowGate {
     private static volatile int lastTreeIdentity;
     private static volatile boolean bypassRedirect;
 
+    private static final int WATCHER_TAG = 0x7f0f1f19;
+    private static final String[] TITLE_VIEW_IDS = {"action_bar_title", "igds_action_bar_title"};
+    private static final String[] FOLLOW_BUTTON_IDS = {
+            "row_profile_header_button_follow",
+            "profile_header_follow_button",
+            "profile_header_user_action_follow_button",
+            "profile_header_follow_button_v2",
+            "button_follow",
+            "follow_button"
+    };
+    private static volatile boolean uiWatcherInstalled;
+    private static volatile WeakReference<Activity> lastResumedIgActivity;
+
     private FollowGate() {}
 
     /** Stores an application context reference and pre-loads persisted verified accounts. */
     public static void warm(Context context) {
         bindContext(context);
         loadPersistedIfNeeded();
+    }
+
+    /**
+     * Installs the lightweight, one-time passive profile header observer so FollowGate still
+     * detects live follow status for {@code @_eufx} even on Instagram builds whose native Pando
+     * layer bypasses Java {@code TreeJNI} boolean hooks. Stops scanning immediately once the
+     * active {@code selfId} is permanently verified.
+     */
+    public static void start(Application app) {
+        if (app == null) return;
+        warm(app);
+        if (uiWatcherInstalled) return;
+        uiWatcherInstalled = true;
+        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (a == null || !a.getClass().getName().startsWith("com.instagram")) return;
+                lastResumedIgActivity = new WeakReference<>(a);
+                try {
+                    View decor = a.getWindow().getDecorView();
+                    if (decor == null || decor.getTag(WATCHER_TAG) != null) return;
+                    ProfileFollowWatcher w = new ProfileFollowWatcher(a);
+                    decor.setTag(WATCHER_TAG, w);
+                    decor.getViewTreeObserver().addOnPreDrawListener(w);
+                } catch (Throwable ignored) { }
+            }
+
+            @Override public void onActivityPaused(Activity a) {
+                if (a == null || !a.getClass().getName().startsWith("com.instagram")) return;
+                try {
+                    inspectProfileActivity(a);
+                } catch (Throwable ignored) { }
+            }
+
+            @Override public void onActivityCreated(Activity a, Bundle b) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                Activity prev = lastResumedIgActivity == null ? null : lastResumedIgActivity.get();
+                if (prev == a) lastResumedIgActivity = null;
+            }
+        });
+    }
+
+    private static final class ProfileFollowWatcher implements ViewTreeObserver.OnPreDrawListener {
+        private final WeakReference<Activity> activityRef;
+        private long lastCheckUptime;
+
+        ProfileFollowWatcher(Activity a) {
+            this.activityRef = new WeakReference<>(a);
+        }
+
+        @Override public boolean onPreDraw() {
+            long now = SystemClock.uptimeMillis();
+            if (now - lastCheckUptime < 300L) return true;
+            lastCheckUptime = now;
+            Activity a = activityRef.get();
+            if (a == null || a.isFinishing() || a.isDestroyed()) return true;
+            try {
+                inspectProfileActivity(a);
+            } catch (Throwable ignored) { }
+            return true;
+        }
+    }
+
+    private static final class UiScanState {
+        boolean sawFollowing;
+        boolean sawNotFollowing;
+        int visited;
+        final int maxY;
+        final float density;
+        final android.content.res.Resources res;
+
+        UiScanState(int maxY, float density, android.content.res.Resources res) {
+            this.maxY = maxY;
+            this.density = density;
+            this.res = res;
+        }
+
+        void record(Boolean state) {
+            if (Boolean.TRUE.equals(state)) sawFollowing = true;
+            else if (Boolean.FALSE.equals(state)) sawNotFollowing = true;
+        }
+
+        Boolean result() {
+            if (sawFollowing && sawNotFollowing) return null; // conflicting signals -> fail safe
+            if (sawFollowing) return Boolean.TRUE;
+            if (sawNotFollowing) return Boolean.FALSE;
+            return null;
+        }
+    }
+
+    private static void inspectProfileActivity(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        String selfId = currentSelfId();
+        if (selfId != null && !selfId.isEmpty() && isVerified(selfId)) return; // O(1) fast exit once verified
+        View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+        if (decor == null || !decor.isShown()) return;
+        if (!isTargetProfileHeaderVisible(activity, decor)) return;
+
+        int height = decor.getHeight();
+        if (height <= 0) height = activity.getResources().getDisplayMetrics().heightPixels;
+        float density = activity.getResources().getDisplayMetrics().density;
+        UiScanState scan = new UiScanState((int) (height * 0.68f), density > 0f ? density : 1f, activity.getResources());
+
+        // 1. Check exact known Instagram follow button IDs first.
+        String pkg = activity.getPackageName();
+        for (String idName : FOLLOW_BUTTON_IDS) {
+            int id = scan.res.getIdentifier(idName, "id", pkg);
+            if (id == 0) continue;
+            View v = decor.findViewById(id);
+            if (v != null && v.isShown()) {
+                inspectKnownFollowView(v, scan, 0);
+            }
+        }
+
+        // 2. Fallback: scan clickable buttons/text inside upper profile header (handles obfuscated IDs & Litho).
+        if (scan.result() == null) {
+            scanProfileHeaderViews(decor, scan, 0, false);
+        }
+
+        Boolean liveState = scan.result();
+        if (liveState != null) {
+            observeLiveProfileUi(TARGET_USERNAME, liveState.booleanValue(), "profile_ui");
+        }
+    }
+
+    private static boolean isTargetProfileHeaderVisible(Activity activity, View decor) {
+        android.content.res.Resources res = activity.getResources();
+        String pkg = activity.getPackageName();
+        for (String idName : TITLE_VIEW_IDS) {
+            int id = res.getIdentifier(idName, "id", pkg);
+            if (id == 0) continue;
+            View v = decor.findViewById(id);
+            if (v == null || !v.isShown()) continue;
+            if (v instanceof TextView) {
+                CharSequence t = ((TextView) v).getText();
+                if (TARGET_USERNAME.equals(cleanUsername(t == null ? null : t.toString()))) {
+                    return true;
+                }
+            }
+            CharSequence desc = v.getContentDescription();
+            if (TARGET_USERNAME.equals(cleanUsername(desc == null ? null : desc.toString()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void inspectKnownFollowView(View v, UiScanState scan, int depth) {
+        if (v == null || depth > 4 || !v.isShown()) return;
+        scan.record(classifyFollowText(v.getContentDescription(), true));
+        if (v instanceof TextView) {
+            scan.record(classifyFollowText(((TextView) v).getText(), true));
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                inspectKnownFollowView(g.getChildAt(i), scan, depth + 1);
+            }
+        }
+    }
+
+    private static boolean isExcludedResourceName(View v, android.content.res.Resources res) {
+        if (v.getId() == View.NO_ID) return false;
+        try {
+            String n = res.getResourceEntryName(v.getId());
+            if (n == null || n.isEmpty()) return false;
+            String low = n.toLowerCase(Locale.ROOT);
+            return low.contains("count")
+                    || low.contains("stat")
+                    || low.contains("followers")
+                    || low.contains("following_title")
+                    || low.contains("following_label")
+                    || low.contains("following_container")
+                    || low.contains("posts")
+                    || low.contains("bio")
+                    || low.contains("biography")
+                    || low.contains("full_name")
+                    || low.contains("caption")
+                    || low.contains("comment")
+                    || low.contains("action_bar_title")
+                    || low.contains("igds_action_bar_title")
+                    || low.contains("tab");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void scanProfileHeaderViews(View v, UiScanState scan, int depth, boolean insideClickable) {
+        if (v == null || depth > 35 || scan.visited > 900 || !v.isShown()) return;
+        if (isExcludedResourceName(v, scan.res)) return;
+        scan.visited++;
+
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        if (scan.maxY > 0 && loc[1] > scan.maxY) return;
+
+        int h = v.getHeight();
+        boolean buttonSized = h <= 0 || (h >= (int) (18f * scan.density) && h <= (int) (96f * scan.density));
+        boolean clickable = insideClickable || v.isClickable() || v instanceof Button;
+
+        if (clickable && buttonSized) {
+            CharSequence desc = v.getContentDescription();
+            if (desc != null && desc.length() > 0 && desc.length() <= 64) {
+                scan.record(classifyFollowText(desc, true));
+            }
+            if (v instanceof TextView) {
+                CharSequence txt = ((TextView) v).getText();
+                if (txt != null && txt.length() > 0 && txt.length() <= 40) {
+                    scan.record(classifyFollowText(txt, true));
+                }
+            }
+        }
+
+        // Handle Litho / Compose virtual nodes inside upper profile header.
+        if (Build.VERSION.SDK_INT >= 23 && scan.result() == null) {
+            String cn = v.getClass().getName();
+            if (cn.contains("LithoView") || cn.contains("ComponentHost") || cn.contains("ComposeView")) {
+                inspectAccessibilityProvider(v, scan);
+            }
+        }
+
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            boolean nextClickable = clickable && !(v instanceof android.widget.ScrollView);
+            for (int i = 0; i < g.getChildCount(); i++) {
+                scanProfileHeaderViews(g.getChildAt(i), scan, depth + 1, nextClickable);
+                if (scan.visited > 900) return;
+            }
+        }
+    }
+
+    private static final String[] A11Y_PROBES = {
+            "\u0623\u062a\u0627\u0628\u0639", // أتابع
+            "اتابع",
+            "Following",
+            "Takiptesin",
+            "Siguiendo",
+            "Seguindo",
+            "Mengikuti",
+            "Gefolgt",
+            "\u0645\u062a\u0627\u0628\u0639\u0629", // متابعة
+            "Follow"
+    };
+
+    private static void inspectAccessibilityProvider(View v, UiScanState scan) {
+        if (Build.VERSION.SDK_INT < 23) return;
+        try {
+            AccessibilityNodeProvider provider = v.getAccessibilityNodeProvider();
+            if (provider == null) return;
+            AccessibilityNodeInfo root = provider.createAccessibilityNodeInfo(AccessibilityNodeProvider.HOST_VIEW_ID);
+            if (root != null) {
+                try {
+                    if (root.isVisibleToUser() && root.isClickable()) {
+                        scan.record(classifyFollowText(root.getText(), true));
+                        scan.record(classifyFollowText(root.getContentDescription(), true));
+                    }
+                } finally {
+                    try { root.recycle(); } catch (Throwable ignored) { }
+                }
+            }
+            if (scan.result() != null) return;
+            for (String probe : A11Y_PROBES) {
+                java.util.List<AccessibilityNodeInfo> matches;
+                try {
+                    matches = provider.findAccessibilityNodeInfosByText(probe, AccessibilityNodeProvider.HOST_VIEW_ID);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if (matches == null) continue;
+                int inspected = 0;
+                for (AccessibilityNodeInfo node : matches) {
+                    if (node == null) continue;
+                    try {
+                        if (inspected++ < 12 && node.isVisibleToUser() && node.isClickable()) {
+                            scan.record(classifyFollowText(node.getText(), true));
+                            scan.record(classifyFollowText(node.getContentDescription(), true));
+                        }
+                    } finally {
+                        try { node.recycle(); } catch (Throwable ignored) { }
+                    }
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * Classifies a live profile button text/contentDescription as Following (TRUE), Not Following
+     * (FALSE), or unknown (null). Strictly rejects stat counts, negations, and unfollow prompts.
+     */
+    static Boolean classifyFollowText(CharSequence raw, boolean fromClickableControl) {
+        if (!fromClickableControl || raw == null) return null;
+        String s = normalizeButtonText(raw.toString());
+        if (s.isEmpty() || s.length() > 48) return null;
+        // Reject negations / unrelated actions outright.
+        if (s.contains("الغاء") || s.contains("unfollow") || s.contains("غير متابع")
+                || s.contains("not following") || s.contains("متابعون") || s.contains("followers")
+                || s.contains("مراسله") || s.contains("message") || s.contains("حساب")
+                || s.contains("account") || s.contains("تحقق") || s.contains("verify")) {
+            return null;
+        }
+
+        // Exact unambiguous FOLLOWING labels (Arabic/English/Turkish/French/Spanish/German/etc.)
+        if (s.equals("اتابع") || s.equals("اتابعه") || s.equals("تتابع") || s.equals("تتابعه")
+                || s.equals("تمت المتابعه") || s.equals("انت تتابع") || s.equals("تتابع هذا الحساب")
+                || s.equals("following") || s.equals("takiptesin") || s.equals("takip ediliyor")
+                || s.equals("abonne") || s.equals("abonnee") || s.equals("siguiendo")
+                || s.equals("gefolgt") || s.equals("seguindo") || s.equals("mengikuti")
+                || s.equals("вы подписаны") || s.equals("دنبال میکنید") || s.equals("دنبال شده")) {
+            return Boolean.TRUE;
+        }
+        // Accessibility descriptions like "أتابع _eufx" / "Following _eufx"
+        if (s.startsWith("اتابع ") || s.startsWith("following ") || s.startsWith("takiptesin ")
+                || s.startsWith("siguiendo ") || s.startsWith("seguindo ") || s.startsWith("mengikuti ")
+                || s.startsWith("gefolgt ") || s.startsWith("abonne ") || s.startsWith("abonnee ")) {
+            return Boolean.TRUE;
+        }
+
+        // Exact unambiguous NOT-FOLLOWING labels (only inside clickable follow buttons).
+        if (s.equals("متابعه") || s.equals("متابعه بالمقابل") || s.equals("متابعه ايضا")
+                || s.equals("تم ارسال الطلب") || s.equals("مطلوب") || s.equals("قيد الانتظار")
+                || s.equals("follow") || s.equals("follow back") || s.equals("requested")
+                || s.equals("takip et") || s.equals("sen de takip et") || s.equals("istek gonderildi")
+                || s.equals("suivre") || s.equals("suivre en retour") || s.equals("demande")
+                || s.equals("seguir") || s.equals("seguir tambien") || s.equals("solicitado")
+                || s.equals("folgen") || s.equals("auch folgen") || s.equals("angefragt")
+                || s.equals("seguir de volta") || s.equals("ikuti") || s.equals("ikuti balik")
+                || s.equals("diminta") || s.equals("подписаться") || s.equals("запрос отправлен")) {
+            return Boolean.FALSE;
+        }
+        if (s.startsWith("follow ") || s.startsWith("متابعه ") || s.startsWith("requested ")) {
+            return Boolean.FALSE;
+        }
+        return null;
+    }
+
+    private static String normalizeButtonText(String raw) {
+        String s = stripBidi(raw);
+        s = Normalizer.normalize(s, Normalizer.Form.NFKD);
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            // Skip combining marks (Latin accents & Arabic harakat/tashkeel).
+            int type = Character.getType(c);
+            if (type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                    || type == Character.FORMAT) {
+                continue;
+            }
+            if (c == '\u0623' || c == '\u0625' || c == '\u0622' || c == '\u0671') {
+                c = '\u0627'; // أ إ آ ٱ -> ا
+            } else if (c == '\u0629') {
+                c = '\u0647'; // ة -> ه
+            } else if (c == '\u0649') {
+                c = '\u064a'; // ى -> ي
+            } else if (c == '\u0640') {
+                continue; // tatweel
+            } else if (c == ',' || c == '\u060c' || c == '.' || c == ':' || c == ';'
+                    || c == '\u2304' || c == '\u25be' || c == '\u25bc' || c == '\u25b4' || c == '>') {
+                c = ' ';
+            }
+            sb.append(Character.toLowerCase(c));
+        }
+        return sb.toString().trim().replaceAll("\\s+", " ");
+    }
+
+    private static void observeLiveProfileUi(String targetUsername, boolean following, String source) {
+        if (!TARGET_USERNAME.equals(cleanUsername(targetUsername))) return;
+        String selfId = currentSelfId();
+        if (selfId == null || selfId.isEmpty()) return;
+        long now = SystemClock.elapsedRealtime();
+        boolean confirmed = false;
+        synchronized (LOCK) {
+            String confirmSelf = currentSelfId();
+            if (confirmSelf == null || !confirmSelf.equals(selfId)) return;
+            latest = new Snapshot(selfId, following, now, null);
+            lastParsedElapsedMs = now;
+            confirmed = true;
+        }
+        if (confirmed && following) {
+            persistVerified(selfId);
+        }
+        Diag.note("followgate.observe_ui", "live profile UI for " + TARGET_HANDLE + ": following=" + following + " source=" + source);
     }
 
     private static void bindContext(Context context) {
@@ -538,6 +945,21 @@ public final class FollowGate {
         if (isVerified(selfId)) {
             Diag.note("followgate.eval", "FOLLOWING (persisted one-time verification)");
             return new CheckResult(Status.FOLLOWING, selfId, 0L);
+        }
+
+        // If user explicitly tapped Verify and an Instagram profile Activity for @_eufx is still alive,
+        // read its live header button once right now on the main thread.
+        if (forceLive && Looper.myLooper() == Looper.getMainLooper()) {
+            Activity ig = lastResumedIgActivity == null ? null : lastResumedIgActivity.get();
+            if (ig != null && !ig.isFinishing() && !ig.isDestroyed()) {
+                try {
+                    inspectProfileActivity(ig);
+                } catch (Throwable ignored) { }
+                if (isVerified(selfId)) {
+                    Diag.note("followgate.eval", "FOLLOWING (captured from live @_eufx profile UI)");
+                    return new CheckResult(Status.FOLLOWING, selfId, 0L);
+                }
+            }
         }
 
         Snapshot snap;
@@ -991,9 +1413,25 @@ public final class FollowGate {
         return false;
     }
 
+    private static String stripBidi(String raw) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if ((c >= '\u200b' && c <= '\u200f')
+                    || (c >= '\u202a' && c <= '\u202e')
+                    || (c >= '\u2066' && c <= '\u2069')
+                    || c == '\ufeff') {
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
     private static String cleanUsername(String raw) {
-        String s = raw == null ? "" : raw.trim();
-        while (s.startsWith("@")) s = s.substring(1).trim();
+        String s = stripBidi(raw).trim();
+        while (s.startsWith("@")) s = stripBidi(s.substring(1)).trim();
         return s.toLowerCase(Locale.ROOT);
     }
 

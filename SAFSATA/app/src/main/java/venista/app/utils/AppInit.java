@@ -37,6 +37,7 @@ public class AppInit {
         start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));
         start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
         start("LocalBadge", () -> venista.app.features.LocalBadge.warm(application));
+        start("FollowGate", () -> venista.app.features.FollowGate.start(application));
         start("FontManager", () -> venista.app.font.FontManager.install(application));
         start("DmHistory", () -> venista.app.dm.DmHistory.start(application));
         // PostButtons overlay removed per user request — download & link actions live inside post/reel options menus (SheetExtras).
