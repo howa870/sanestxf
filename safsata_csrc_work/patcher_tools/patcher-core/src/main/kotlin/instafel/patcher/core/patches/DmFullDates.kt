@@ -36,18 +36,36 @@ class DmFullDates : InstafelPatch() {
                     var i = 0
                     while (i < content.size) {
                         if (header.matches(content[i].trim())) {
-                            val args = if (content[i].contains(" static ")) "p0 .. p2" else "p1 .. p3"
+                            val isStatic = content[i].contains(" static ")
+                            val args = if (isStatic) "p0 .. p2" else "p1 .. p3"
                             var j = i + 1
                             var inAnnotation = false
+                            var localsAt: Int? = null
+                            var registersAt: Int? = null
                             while (j < content.size) {
                                 val t = content[j].trim()
                                 when {
                                     inAnnotation -> { if (t.startsWith(".end annotation")) inAnnotation = false; j++ }
                                     t.startsWith(".annotation") -> { inAnnotation = true; j++ }
-                                    t.isEmpty() || t.startsWith(".locals") || t.startsWith(".registers")
-                                        || t.startsWith(".param") || t.startsWith(".end param") -> j++
+                                    t.startsWith(".locals") -> { localsAt = j; j++ }
+                                    t.startsWith(".registers") -> { registersAt = j; j++ }
+                                    t.isEmpty() || t.startsWith(".param") || t.startsWith(".end param") -> j++
                                     else -> break
                                 }
+                            }
+                            if (localsAt != null) {
+                                val n = content[localsAt].trim().split(" ").last().toIntOrNull() ?: 0
+                                if (n < 1) content[localsAt] = "    .locals 1"
+                            } else if (registersAt != null) {
+                                val totalRegs = content[registersAt].trim().split(" ").last().toIntOrNull() ?: 0
+                                val paramRegs = if (isStatic) 3 else 4
+                                if (totalRegs <= paramRegs) {
+                                    i++
+                                    continue
+                                }
+                            } else {
+                                content.add(i + 1, "    .locals 1")
+                                j++
                             }
                             content.add(j, """
     invoke-static/range {$args}, Lvenista/app/dm/DmDates;->format(Landroid/content/Context;J)Ljava/lang/String;

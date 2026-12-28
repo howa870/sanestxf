@@ -85,8 +85,8 @@ public final class MediaIndex {
 
     private static void indexNew() {
         for (Object media : live()) {
-            if (INDEXED.contains(media)) continue;
             try {
+                if (INDEXED.contains(media)) continue;
                 String manifest = manifestOf(media);
                 if (manifest == null) continue; // not filled in yet: looked at again next time
                 INDEXED.add(media);

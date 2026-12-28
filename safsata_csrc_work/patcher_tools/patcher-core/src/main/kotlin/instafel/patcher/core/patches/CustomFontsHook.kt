@@ -140,7 +140,7 @@ class CustomFontsHook : InstafelPatch() {
                 var i = 0
                 while (i < content.size) {
                     val t = content[i].trim()
-                    if (t.startsWith(".method") && !t.contains(" static ") && Regex(""" \w+\(Landroid/content/Context;\)L[^;]+;$""").containsMatchIn(t)) {
+                    if (t.startsWith(".method") && !t.contains(" static ") && Regex(""" \w+\(Landroid/content/Context;\)Ljava/lang/Boolean;$""").containsMatchIn(t)) {
                         val localsAt = (i + 1 until minOf(i + 6, content.size)).firstOrNull { content[it].trim().startsWith(".locals") }
                         if (localsAt != null) {
                             val locals = content[localsAt].trim().split(" ").last().toIntOrNull() ?: 0
@@ -230,12 +230,16 @@ class CustomFontsHook : InstafelPatch() {
                             if (i > 0 && content[i - 1].contains("FontManager;->map")) { i++; continue }
                             val regs = m.groupValues[1].split(",").map { it.trim() }
                             // {receiver, typeface[, style]}: the typeface is the second register.
-                            if (regs.size >= 2 && !regs[1].contains("..") && regs[1].isNotEmpty()) {
+                            if (regs.size >= 2 && !regs[1].contains("..") && regs[1].isNotEmpty() && regs.count { it == regs[1] } == 1) {
                                 val reg = regs[1]
-                                content.add(i, "    " + mapCall.format(reg, reg) + "\n\n    move-result-object $reg\n")
-                                changed = true
-                                sites++
-                                i++
+                                val prevNonBlank = (i - 1 downTo maxOf(0, i - 4)).firstOrNull { content[it].isNotBlank() }?.let { content[it].trim() }
+                                val isNullZeroConst = prevNonBlank != null && Regex("""^const(?:/4|/16)?\s+${Regex.escape(reg)},\s*0x0$""").matches(prevNonBlank)
+                                if (!isNullZeroConst) {
+                                    content.add(i, "    " + mapCall.format(reg, reg) + "\n\n    move-result-object $reg\n")
+                                    changed = true
+                                    sites++
+                                    i++
+                                }
                             }
                         }
                         i++

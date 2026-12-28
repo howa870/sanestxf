@@ -251,43 +251,51 @@ public final class LocalBadge {
      * Costs one int comparison for every other key; for "is_verified" on your own account: true.
      */
     public static Boolean tree(Object tree, int hash, Boolean value) {
-        MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
-        if (isFollowGateKey(hash)) {
+        try {
+            MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
+            if (isFollowGateKey(hash)) {
+                rememberUsernameIfPresent(tree);
+                FollowGate.observeTreeBoolean(tree, hash, value);
+                return value;
+            }
+            if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
+            FollowGate.observeTree(tree);
+            Diag.hit("badge.tree_asks");
+            Boolean out = pandoAnswer(tree, value);
             rememberUsernameIfPresent(tree);
-            FollowGate.observeTreeBoolean(tree, hash, value);
+            if (venista.app.trace.Trace.deepFast()) {
+                try {
+                    java.lang.reflect.Method m = stringGetterFor(tree.getClass());
+                    Object u = m == null ? null : m.invoke(tree, USERNAME_KEY);
+                    String key = u + "=" + out + "/" + hash;
+                    // only the accounts that should carry the badge: the rest is noise
+                    if (u != null && shows(String.valueOf(u)) && LOGGED.add(key) && LOGGED.size() < 300)
+                        venista.app.trace.Trace.step("badge", "graph asks " + (hash == SHOW_BLUE ? "show-badge" : "is_verified") + " of @" + u + " -> " + out
+                                + (shows(String.valueOf(u)) ? " (should be verified)" : ""));
+                } catch (Throwable ignored) { }
+            }
+            if (asks++ < 2) Diag.note("badge.tree", "asked, ids=" + idsOf(tree) + " self=…" + (selfId == null ? "?" : selfId.substring(Math.max(0, selfId.length() - 4))) + " -> " + out);
+            return OWN_DRAWING ? value : out;
+        } catch (Throwable ignored) {
             return value;
         }
-        if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
-        FollowGate.observeTree(tree);
-        Diag.hit("badge.tree_asks");
-        Boolean out = pandoAnswer(tree, value);
-        rememberUsernameIfPresent(tree);
-        if (venista.app.trace.Trace.deepFast()) {
-            try {
-                java.lang.reflect.Method m = stringGetterFor(tree.getClass());
-                Object u = m == null ? null : m.invoke(tree, USERNAME_KEY);
-                String key = u + "=" + out + "/" + hash;
-                // only the accounts that should carry the badge: the rest is noise
-                if (u != null && shows(String.valueOf(u)) && LOGGED.add(key) && LOGGED.size() < 300)
-                    venista.app.trace.Trace.step("badge", "graph asks " + (hash == SHOW_BLUE ? "show-badge" : "is_verified") + " of @" + u + " -> " + out
-                            + (shows(String.valueOf(u)) ? " (should be verified)" : ""));
-            } catch (Throwable ignored) { }
-        }
-        if (asks++ < 2) Diag.note("badge.tree", "asked, ids=" + idsOf(tree) + " self=…" + (selfId == null ? "?" : selfId.substring(Math.max(0, selfId.length() - 4))) + " -> " + out);
-        return OWN_DRAWING ? value : out;
     }
 
     /** Primitive version for the trees' non-optional boolean lookups. */
     public static boolean treeZ(Object tree, int hash, boolean value) {
-        MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
-        if (isFollowGateKey(hash)) {
-            rememberUsernameIfPresent(tree);
-            FollowGate.observeTreeBoolean(tree, hash, Boolean.valueOf(value));
+        try {
+            MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
+            if (isFollowGateKey(hash)) {
+                rememberUsernameIfPresent(tree);
+                FollowGate.observeTreeBoolean(tree, hash, Boolean.valueOf(value));
+                return value;
+            }
+            if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
+            Boolean b = tree(tree, hash, value);
+            return b != null && b;
+        } catch (Throwable ignored) {
             return value;
         }
-        if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
-        Boolean b = tree(tree, hash, value);
-        return b != null && b;
     }
 
     private static int asks;

@@ -50,10 +50,11 @@ public final class MediaCapture {
      * the few media trees — a couple of string probes.
      */
     public static void consider(Object tree) {
-        if (tree == null || tree == LAST.get()) return;
-        LAST.set(tree);
-        if (SEEN.put(tree, Boolean.TRUE) != null) return; // already handled this instance
+        if (tree == null) return;
         try {
+            if (tree == LAST.get()) return;
+            LAST.set(tree);
+            if (SEEN.put(tree, Boolean.TRUE) != null) return; // already handled this instance
             Method g = stringGetter(tree.getClass());
             if (g == null) return;
             String bcast = str(g, tree, BROADCAST_ID);
@@ -139,7 +140,11 @@ public final class MediaCapture {
 
     private static void considerReel(Object item) {
         if (item == null) return;
-        if (SEEN.put(item, Boolean.TRUE) != null) return; // same reel reached via another hook/frame
+        try {
+            if (SEEN.put(item, Boolean.TRUE) != null) return; // same reel reached via another hook/frame
+        } catch (Throwable ignored) {
+            return;
+        }
         String json = toJson(item);
         if (json == null) return;
         JSONObject o;

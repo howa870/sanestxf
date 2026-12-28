@@ -47,14 +47,23 @@ class VideoMaxQuality : InstafelPatch() {
                     if (hit != null) {
                         var j = i + 1
                         val localsLine = (i + 1 until minOf(i + 6, content.size)).firstOrNull { content[it].trim().startsWith(".locals") }
+                        val registersLine = (i + 1 until minOf(i + 6, content.size)).firstOrNull { content[it].trim().startsWith(".registers") }
                         if (localsLine != null) {
                             val n = content[localsLine].trim().split(" ").last().toIntOrNull() ?: 0
                             if (n < 1) content[localsLine] = "    .locals 1"
                             j = localsLine + 1
+                        } else if (registersLine != null) {
+                            val totalRegs = content[registersLine].trim().split(" ").last().toIntOrNull() ?: 0
+                            val paramRegs = if (head.contains(" static ")) 0 else 1
+                            if (totalRegs <= paramRegs) {
+                                i++
+                                continue
+                            }
+                            j = registersLine + 1
                         } else {
                             content.add(i + 1, "    .locals 1"); j = i + 2
                         }
-                        val ret = if (hit.value.first == "I" || hit.value.first == "F") "return v0" else "return v0"
+                        val ret = "return v0"
                         val label = ":ifl_quality_keep_$patched"
                         content.add(j, """
     invoke-static {}, Lvenista/app/features/Features;->maxVideoQuality()Z

@@ -96,59 +96,67 @@ public final class InstagramThemeEngine {
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityPreCreated(Activity a, Bundle savedInstanceState) {
                 // Runs on API 29+ BEFORE super.onCreate inflates XML/IGDS/Compose themes.
-                applyToActivityResources(a, SafsataStyle.getMode(a));
+                try {
+                    applyToActivityResources(a, SafsataStyle.getMode(a));
+                } catch (Throwable ignored) { }
             }
 
             @Override public void onActivityCreated(Activity a, Bundle savedInstanceState) {
-                track(a);
-                String mode = SafsataStyle.getMode(a);
-                applyToActivityResources(a, mode);
-                applyWindowBarsIfSafsata(a);
-                synchronized (LOCK) {
-                    APPLIED_GEN.put(a, switchGeneration);
-                }
+                try {
+                    track(a);
+                    String mode = SafsataStyle.getMode(a);
+                    applyToActivityResources(a, mode);
+                    applyWindowBarsIfSafsata(a);
+                    synchronized (LOCK) {
+                        APPLIED_GEN.put(a, switchGeneration);
+                    }
+                } catch (Throwable ignored) { }
             }
 
             @Override public void onActivityStarted(Activity a) {
-                track(a);
+                try {
+                    track(a);
+                } catch (Throwable ignored) { }
             }
 
             @Override public void onActivityResumed(Activity a) {
                 if (a == null) return;
-                track(a);
-                lastScreen = a.getClass().getSimpleName();
-                String mode = SafsataStyle.getMode(a);
-                String clsKey = a.getClass().getName();
-                if (SafsataStyle.MODE_LIGHT.equals(mode) || SafsataStyle.MODE_DARK.equals(mode)) {
-                    boolean wantDark = SafsataStyle.MODE_DARK.equals(mode);
-                    boolean needsRecreate;
-                    synchronized (LOCK) {
-                        Integer applied = APPLIED_GEN.get(a);
-                        Integer recreated = RECREATED_CLASS_GEN.get(clsKey);
-                        boolean maskMismatch = hasNightMaskMismatch(a, wantDark);
-                        needsRecreate = (maskMismatch || (applied != null && applied != switchGeneration))
-                                && (recreated == null || recreated != switchGeneration);
-                        APPLIED_GEN.put(a, switchGeneration);
+                try {
+                    track(a);
+                    lastScreen = a.getClass().getSimpleName();
+                    String mode = SafsataStyle.getMode(a);
+                    String clsKey = a.getClass().getName();
+                    if (SafsataStyle.MODE_LIGHT.equals(mode) || SafsataStyle.MODE_DARK.equals(mode)) {
+                        boolean wantDark = SafsataStyle.MODE_DARK.equals(mode);
+                        boolean needsRecreate;
+                        synchronized (LOCK) {
+                            Integer applied = APPLIED_GEN.get(a);
+                            Integer recreated = RECREATED_CLASS_GEN.get(clsKey);
+                            boolean maskMismatch = hasNightMaskMismatch(a, wantDark);
+                            needsRecreate = (maskMismatch || (applied != null && applied != switchGeneration))
+                                    && (recreated == null || recreated != switchGeneration);
+                            APPLIED_GEN.put(a, switchGeneration);
+                        }
+                        applyToActivityResources(a, mode);
+                        applyWindowBarsIfSafsata(a);
+                        if (needsRecreate) {
+                            scheduleSafeRecreate(a, switchGeneration);
+                        }
+                    } else {
+                        // Auto mode: observe the Activity's actual resolved theme without overriding it.
+                        Integer applied;
+                        Integer recreated;
+                        synchronized (LOCK) {
+                            applied = APPLIED_GEN.get(a);
+                            recreated = RECREATED_CLASS_GEN.get(clsKey);
+                            APPLIED_GEN.put(a, switchGeneration);
+                        }
+                        if (applied != null && applied != switchGeneration
+                                && (recreated == null || recreated != switchGeneration)) {
+                            scheduleSafeRecreate(a, switchGeneration);
+                        }
                     }
-                    applyToActivityResources(a, mode);
-                    applyWindowBarsIfSafsata(a);
-                    if (needsRecreate) {
-                        scheduleSafeRecreate(a, switchGeneration);
-                    }
-                } else {
-                    // Auto mode: observe the Activity's actual resolved theme without overriding it.
-                    Integer applied;
-                    Integer recreated;
-                    synchronized (LOCK) {
-                        applied = APPLIED_GEN.get(a);
-                        recreated = RECREATED_CLASS_GEN.get(clsKey);
-                        APPLIED_GEN.put(a, switchGeneration);
-                    }
-                    if (applied != null && applied != switchGeneration
-                            && (recreated == null || recreated != switchGeneration)) {
-                        scheduleSafeRecreate(a, switchGeneration);
-                    }
-                }
+                } catch (Throwable ignored) { }
             }
 
             @Override public void onActivityPaused(Activity a) { }
@@ -156,10 +164,12 @@ public final class InstagramThemeEngine {
             @Override public void onActivitySaveInstanceState(Activity a, Bundle outState) { }
 
             @Override public void onActivityDestroyed(Activity a) {
-                untrack(a);
-                synchronized (LOCK) {
-                    APPLIED_GEN.remove(a);
-                }
+                try {
+                    untrack(a);
+                    synchronized (LOCK) {
+                        APPLIED_GEN.remove(a);
+                    }
+                } catch (Throwable ignored) { }
             }
         });
     }

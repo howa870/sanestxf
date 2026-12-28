@@ -27,11 +27,18 @@ public class AppInit {
 
     public static void setContext(Application application) {
         ctx = application;
-        Locale iflLocale = LocalizationUtils.getIflLocale(ctx);
-        AppEnv.IFL_LANG = iflLocale;
-        venista.app.trace.Trace.install(application);
-        venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
-        venista.app.utils.IntegrityGuard.check(application); // checks package identity, core guards & APK hygiene
+        Locale iflLocale = Locale.getDefault();
+        try {
+            iflLocale = LocalizationUtils.getIflLocale(ctx);
+            AppEnv.IFL_LANG = iflLocale;
+        } catch (Throwable ignored) { }
+        start("Trace", () -> venista.app.trace.Trace.install(application));
+        try {
+            venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
+        } catch (Throwable ignored) { }
+        try {
+            venista.app.utils.IntegrityGuard.check(application); // checks package identity, core guards & APK hygiene
+        } catch (Throwable ignored) { }
         // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
         start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));
@@ -41,7 +48,7 @@ public class AppInit {
         start("FontManager", () -> venista.app.font.FontManager.install(application));
         start("DmHistory", () -> venista.app.dm.DmHistory.start(application));
         // PostButtons overlay removed per user request — download & link actions live inside post/reel options menus (SheetExtras).
-        venista.app.ui.Txt.attach(application);
+        start("Txt", () -> venista.app.ui.Txt.attach(application));
         start("MenuExtras", () -> venista.app.ui.MenuExtras.start(application));
         start("CommentTools", () -> venista.app.media.CommentTools.start(application));
         start("WelcomeDialog", () -> venista.app.ui.WelcomeDialog.start(application));

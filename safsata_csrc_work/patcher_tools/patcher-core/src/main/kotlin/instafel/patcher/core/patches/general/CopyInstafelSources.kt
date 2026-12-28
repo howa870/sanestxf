@@ -185,7 +185,9 @@ class CopyInstafelSources: InstafelPatch() {
                         val keeperName = keeper.getAttribute("android:name")
                         val duplicateName = duplicate.getAttribute("android:name")
 
-                        mergeUniqueMetaData(duplicate, keeper)
+                        if (isSameProviderClass) {
+                            mergeUniqueMetaData(duplicate, keeper)
+                        }
                         val dupAuths = providerAuthorities[duplicate] ?: mutableListOf()
                         dupAuths.removeAll { it == auth }
                         authorityOwners[auth] = keeper

@@ -95,7 +95,7 @@ public final class MenuExtras {
 
     // Resources.getIdentifier walks Instagram's huge resource table: about a millisecond a call.
     // It used to run five times every 300 ms, which alone cost ~7 ms of main thread per tick.
-    private static final java.util.Map<String, Integer> IDS = new java.util.HashMap<>();
+    private static final java.util.Map<String, Integer> IDS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Rect RECT = new Rect();
 
     public static int id(Activity a, String name) {
