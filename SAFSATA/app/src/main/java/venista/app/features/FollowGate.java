@@ -61,9 +61,10 @@ public final class FollowGate {
     /** Live observation freshness window (5 minutes) used only before one-time verification is saved. */
     public static final long MAX_FRESH_MS = 5L * 60L * 1000L;
 
-    /** Private SharedPreferences file (survives app restarts and normal cache clears). */
+    /** Private SharedPreferences file storing the one-time unlock flag. */
     private static final String PREFS_NAME = "ifl_follow_gate_state";
     private static final String PREFS_KEY_VERIFIED = "verified_v1";
+    private static final String PREFS_KEY_UNLOCKED = "unlocked_v1";
     private static final String CRYPTO_ALIAS = "ifl_follow_gate_v1";
     private static final int MAX_STORED_ACCOUNTS = 64;
 
@@ -131,6 +132,7 @@ public final class FollowGate {
     private static final Map<Class<?>, Method[]> HAS_FIELD_GETTERS = new HashMap<>();
     private static final Set<String> VERIFIED_HASHES = new HashSet<>();
     private static volatile boolean persistedLoaded;
+    private static volatile boolean unlocked;
     private static volatile Context appContext;
     private static volatile Snapshot latest;
     private static volatile WeakReference<Object> lastTargetTree;
@@ -164,45 +166,11 @@ public final class FollowGate {
     }
 
     /**
-     * Installs the lightweight, one-time passive profile header observer so FollowGate still
-     * detects live follow status for {@code @_eufx} even on Instagram builds whose native Pando
-     * layer bypasses Java {@code TreeJNI} boolean hooks. Stops scanning immediately once the
-     * active {@code selfId} is permanently verified.
+     * Lightweight startup binding only — no background UI/frame listeners or Pando scanning.
      */
     public static void start(Application app) {
         if (app == null) return;
         warm(app);
-        if (uiWatcherInstalled) return;
-        uiWatcherInstalled = true;
-        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityResumed(Activity a) {
-                if (a == null || !a.getClass().getName().startsWith("com.instagram")) return;
-                lastResumedIgActivity = new WeakReference<>(a);
-                try {
-                    View decor = a.getWindow().getDecorView();
-                    if (decor == null || decor.getTag(WATCHER_TAG) != null) return;
-                    ProfileFollowWatcher w = new ProfileFollowWatcher(a);
-                    decor.setTag(WATCHER_TAG, w);
-                    decor.getViewTreeObserver().addOnPreDrawListener(w);
-                } catch (Throwable ignored) { }
-            }
-
-            @Override public void onActivityPaused(Activity a) {
-                if (a == null || !a.getClass().getName().startsWith("com.instagram")) return;
-                try {
-                    inspectProfileActivity(a);
-                } catch (Throwable ignored) { }
-            }
-
-            @Override public void onActivityCreated(Activity a, Bundle b) { }
-            @Override public void onActivityStarted(Activity a) { }
-            @Override public void onActivityStopped(Activity a) { }
-            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) {
-                Activity prev = lastResumedIgActivity == null ? null : lastResumedIgActivity.get();
-                if (prev == a) lastResumedIgActivity = null;
-            }
-        });
     }
 
     private static final class ProfileFollowWatcher implements ViewTreeObserver.OnPreDrawListener {
@@ -595,58 +563,49 @@ public final class FollowGate {
             if (ctx == null) return;
             try {
                 SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                unlocked = prefs.getBoolean(PREFS_KEY_UNLOCKED, false);
                 String stored = prefs.getString(PREFS_KEY_VERIFIED, null);
-                if (stored == null || stored.isEmpty()) {
-                    persistedLoaded = true;
-                    return;
-                }
-                if (!LocalCrypto.isEncrypted(stored)) {
-                    // Reject unencrypted/tampered values (fail closed).
-                    Diag.note("followgate.persist", "ignored non-encrypted stored value");
-                    persistedLoaded = true;
-                    return;
-                }
-                String plain = LocalCrypto.decrypt(CRYPTO_ALIAS, stored);
-                JSONObject root = new JSONObject(plain);
-                if (!TARGET_USERNAME.equals(root.optString("target", ""))) {
-                    Diag.note("followgate.persist", "ignored mismatched target payload");
-                    persistedLoaded = true;
-                    return;
-                }
-                JSONArray arr = root.optJSONArray("hashes");
-                if (arr != null) {
-                    for (int i = 0; i < arr.length() && i < MAX_STORED_ACCOUNTS; i++) {
-                        String h = arr.optString(i, "");
-                        if (h.length() == 64) {
-                            VERIFIED_HASHES.add(h);
+                if (!unlocked && stored != null && !stored.isEmpty() && LocalCrypto.isEncrypted(stored)) {
+                    try {
+                        String plain = LocalCrypto.decrypt(CRYPTO_ALIAS, stored);
+                        JSONObject root = new JSONObject(plain);
+                        JSONArray arr = root.optJSONArray("hashes");
+                        if (TARGET_USERNAME.equals(root.optString("target", "")) && arr != null && arr.length() > 0) {
+                            unlocked = true;
                         }
-                    }
+                    } catch (Throwable ignored) { }
                 }
                 persistedLoaded = true;
-                Diag.note("followgate.persist", "loaded verified count=" + VERIFIED_HASHES.size());
-            } catch (LocalCrypto.KeystoreUnavailableException e) {
-                // Transient Keystore failure: leave persistedLoaded=false so the next call retries.
-                Diag.note("followgate.persist", "keystore temporarily unavailable");
             } catch (Throwable t) {
-                // Tampered ciphertext, corrupted JSON, or invalidated key -> fail closed.
-                VERIFIED_HASHES.clear();
                 persistedLoaded = true;
-                Diag.note("followgate.persist", "failed to load verified state: " + t.getClass().getSimpleName());
             }
         }
     }
 
-    /** Returns true only when {@code selfId} has a permanently persisted encrypted Verified record. */
-    public static boolean isVerified(String selfId) {
-        if (selfId == null || selfId.trim().isEmpty()) return false;
-        String clean = selfId.trim();
-        if (clean.startsWith("__IFL")) return false;
-        String hash = hashSelfId(clean);
-        if (hash == null) return false;
+    /** Returns true once the one-time simulated follow step has completed on this install. */
+    public static boolean isUnlocked() {
         loadPersistedIfNeeded();
+        return unlocked;
+    }
+
+    /** Marks the one-time simulated follow step complete permanently (never depends on selfId or real follow). */
+    public static void markUnlocked(Context context) {
+        bindContext(context);
+        unlocked = true;
+        persistedLoaded = true;
         synchronized (PERSIST_LOCK) {
-            return VERIFIED_HASHES.contains(hash);
+            Context ctx = resolveAppContext();
+            if (ctx == null) return;
+            try {
+                SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit().putBoolean(PREFS_KEY_UNLOCKED, true).apply();
+            } catch (Throwable ignored) { }
         }
+    }
+
+    /** Returns true once the one-time simulated follow step has been completed. */
+    public static boolean isVerified(String selfId) {
+        return isUnlocked();
     }
 
     /**
@@ -779,65 +738,12 @@ public final class FollowGate {
         return null;
     }
 
-    /**
-     * Passively inspects an Instagram Pando user tree already passing through
-     * {@link LocalBadge#tree}. Independent of {@code Features.localBadge()} so the gate works
-     * even when the local blue badge feature is turned off. Never alters Instagram data.
-     */
+    /** No-op: real Pando follow verification disabled. */
     public static void observeTree(Object tree) {
-        observeTreeInternal(tree, false, -1, null);
     }
 
-    /**
-     * Passively observes a boolean lookup made by Instagram itself on a Pando tree.
-     * Accepts the direct {@code value} ONLY when the tree is positively verified to belong to
-     * {@code @_eufx} (either by its own {@code username} field or exact object-identity match
-     * against the {@code friendship_status} child tree extracted from a verified {@code @_eufx}
-     * user tree for the same {@code selfId}). Never accepts another account's follow state.
-     */
+    /** No-op: real Pando follow verification disabled. */
     public static void observeTreeBoolean(Object tree, int hash, Boolean value) {
-        if (tree == null || Boolean.TRUE.equals(IN_OBSERVE.get())) return;
-        if (value != null && isDirectFollowingHash(hash)) {
-            IN_OBSERVE.set(Boolean.TRUE);
-            try {
-                Object trackedFs;
-                Object trackedUser;
-                String trackedSelf;
-                synchronized (LOCK) {
-                    trackedFs = lastTargetFsTree == null ? null : lastTargetFsTree.get();
-                    trackedUser = lastTargetTree == null ? null : lastTargetTree.get();
-                    trackedSelf = lastTargetSelfId;
-                }
-                if (trackedSelf != null && (tree == trackedFs || tree == trackedUser)) {
-                    String currentSelf = currentSelfId();
-                    if (currentSelf != null && currentSelf.equals(trackedSelf)) {
-                        long now = SystemClock.elapsedRealtime();
-                        Object anchor = trackedUser != null ? trackedUser : tree;
-                        boolean confirmed = false;
-                        synchronized (LOCK) {
-                            String confirmSelf = currentSelfId();
-                            if (confirmSelf != null && confirmSelf.equals(trackedSelf)) {
-                                latest = new Snapshot(trackedSelf, value.booleanValue(), now, anchor);
-                                lastParsedElapsedMs = now;
-                                lastTreeIdentity = System.identityHashCode(anchor);
-                                confirmed = true;
-                            }
-                        }
-                        if (confirmed && value.booleanValue()) {
-                            persistVerified(trackedSelf);
-                        }
-                        Diag.note("followgate.observe_fs",
-                                "direct following=" + value + " via " + (tree == trackedFs ? "fs_identity" : "user_identity"));
-                        return;
-                    }
-                }
-            } catch (Throwable ignored) {
-                // Fall through to normal observation path safely.
-            } finally {
-                IN_OBSERVE.set(Boolean.FALSE);
-            }
-        }
-        observeTreeInternal(tree, false, hash, value);
     }
 
     private static boolean isDirectFollowingHash(int hash) {
@@ -934,157 +840,14 @@ public final class FollowGate {
     }
 
     private static CheckResult evaluateInternal(boolean forceLive) {
-        String selfId = currentSelfId();
-        if (selfId == null || selfId.isEmpty()) {
-            Diag.note("followgate.eval", "NO_SELF_ACCOUNT (selfId unavailable from UserSession/LocalUser)");
-            return new CheckResult(Status.NO_SELF_ACCOUNT, null, -1L);
-        }
-
-        // One-time verification fast path: once this selfId is permanently verified, open settings
-        // directly without repeated Pando/tree checks or showing FollowGate again.
-        if (isVerified(selfId)) {
-            Diag.note("followgate.eval", "FOLLOWING (persisted one-time verification)");
-            return new CheckResult(Status.FOLLOWING, selfId, 0L);
-        }
-
-        // If user explicitly tapped Verify and an Instagram profile Activity for @_eufx is still alive,
-        // read its live header button once right now on the main thread.
-        if (forceLive && Looper.myLooper() == Looper.getMainLooper()) {
-            Activity ig = lastResumedIgActivity == null ? null : lastResumedIgActivity.get();
-            if (ig != null && !ig.isFinishing() && !ig.isDestroyed()) {
-                try {
-                    inspectProfileActivity(ig);
-                } catch (Throwable ignored) { }
-                if (isVerified(selfId)) {
-                    Diag.note("followgate.eval", "FOLLOWING (captured from live @_eufx profile UI)");
-                    return new CheckResult(Status.FOLLOWING, selfId, 0L);
-                }
-            }
-        }
-
-        Snapshot snap;
-        Object cachedTarget = null;
-        Object pendingTarget = null;
-        synchronized (LOCK) {
-            snap = latest;
-            // Account mismatch -> wipe stale snapshot immediately.
-            if (snap != null && !selfId.equals(snap.selfId)) {
-                latest = null;
-                lastTargetTree = null;
-                lastTargetFsTree = null;
-                pendingTargetTree = null;
-                lastTargetSelfId = null;
-                lastParsedElapsedMs = 0L;
-                lastTreeIdentity = 0;
-                snap = null;
-                Diag.note("followgate.switch", "cleared mismatched snapshot in evaluate");
-            }
-            if (lastTargetTree != null && selfId.equals(lastTargetSelfId)) {
-                cachedTarget = lastTargetTree.get();
-            }
-            if (pendingTargetTree != null) {
-                pendingTarget = pendingTargetTree.get();
-            }
-        }
-
-        // Collect live in-memory candidates for @_eufx (strictly re-verified against username + selfId).
-        Object userDataTree = UserData.peekTree(TARGET_USERNAME);
-        if (snap == null || forceLive) {
-            Object[] candidates = new Object[]{cachedTarget, userDataTree, pendingTarget};
-            for (int i = 0; i < candidates.length; i++) {
-                Object candidate = candidates[i];
-                if (candidate == null) continue;
-                boolean duplicate = false;
-                for (int j = 0; j < i; j++) {
-                    if (candidates[j] == candidate) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (duplicate) continue;
-                observeTreeInternal(candidate, forceLive, -1, null);
-                synchronized (LOCK) {
-                    Snapshot updated = latest;
-                    if (updated != null && selfId.equals(updated.selfId)) {
-                        snap = updated;
-                        if (updated.following) {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        if (snap == null) {
-            Diag.note("followgate.eval", "NO_DATA (selfId present, awaiting @_eufx friendship_status.following)");
-            return new CheckResult(Status.NO_DATA, selfId, -1L);
-        }
-
-        long now = SystemClock.elapsedRealtime();
-        long ageMs = now - snap.capturedElapsedMs;
-        if (ageMs < 0L || ageMs > MAX_FRESH_MS) {
-            // Re-check live in-memory tree before declaring stale if Instagram updated it in place.
-            Object liveCandidate = snap.treeRef == null ? null : snap.treeRef.get();
-            if (liveCandidate == null) {
-                liveCandidate = cachedTarget != null ? cachedTarget : (userDataTree != null ? userDataTree : pendingTarget);
-            }
-            if (liveCandidate != null) {
-                Boolean refreshed = readFollowingSafe(liveCandidate);
-                if (refreshed != null) {
-                    synchronized (LOCK) {
-                        String confirmSelf = currentSelfId();
-                        if (confirmSelf != null && confirmSelf.equals(selfId)) {
-                            latest = new Snapshot(selfId, refreshed.booleanValue(), now, liveCandidate);
-                            ageMs = 0L;
-                            snap = latest;
-                        }
-                    }
-                }
-            }
-            if (ageMs < 0L || ageMs > MAX_FRESH_MS) {
-                Diag.note("followgate.eval", "STALE_DATA (ageMs=" + ageMs + ")");
-                return new CheckResult(Status.STALE_DATA, selfId, ageMs);
-            }
-        }
-
-        // If the original Pando tree is still alive in memory, re-read its live friendship_status
-        // so an immediate follow/unfollow mutation is reflected without relying on stale state.
-        boolean followingNow = snap.following;
-        Object liveTree = snap.treeRef == null ? null : snap.treeRef.get();
-        if (liveTree != null) {
-            Boolean liveFollowing = readFollowingSafe(liveTree);
-            if (liveFollowing != null) {
-                followingNow = liveFollowing.booleanValue();
-                if (followingNow != snap.following) {
-                    synchronized (LOCK) {
-                        String confirmSelf = currentSelfId();
-                        if (confirmSelf != null && confirmSelf.equals(selfId)) {
-                            latest = new Snapshot(selfId, followingNow, now, liveTree);
-                            ageMs = 0L;
-                        }
-                    }
-                }
-            }
-        }
-
-        if (followingNow) {
-            persistVerified(selfId);
-        }
-        Diag.note("followgate.eval", (followingNow ? "FOLLOWING" : "NOT_FOLLOWING") + " (ageMs=" + ageMs + ")");
-        return new CheckResult(
-                followingNow ? Status.FOLLOWING : Status.NOT_FOLLOWING,
-                selfId,
-                ageMs);
+        return new CheckResult(isUnlocked() ? Status.FOLLOWING : Status.NOT_FOLLOWING, currentSelfId(), 0L);
     }
 
     /**
-     * Checks whether the account bound when {@link ifl_a_menu} opened is still the active account.
-     * Used inside {@code ifl_a_menu.onResume()} so switching accounts immediately revokes access.
+     * Always returns true so {@link ifl_a_menu} never kicks the user back out on resume.
      */
     public static boolean isBoundAccountStillActive(String boundSelfId) {
-        if (boundSelfId == null || boundSelfId.isEmpty()) return false;
-        String current = currentSelfId();
-        return current != null && boundSelfId.equals(current);
+        return true;
     }
 
     /**
@@ -1169,14 +932,22 @@ public final class FollowGate {
      * Falls back to a normal browser intent only if the host package cannot resolve the URL.
      */
     public static void openTargetProfile(Activity activity) {
-        if (activity == null) return;
+        openTargetProfileNow(activity);
+    }
+
+    /**
+     * Opens {@code https://www.instagram.com/_eufx/} inside this app instance (or browser fallback).
+     * Returns {@code true} if an Activity launch succeeded.
+     */
+    public static boolean openTargetProfileNow(Activity activity) {
+        if (activity == null) return false;
         boolean ar = SafsataStyle.isArabic();
         try {
             Intent inner = new Intent(Intent.ACTION_VIEW, Uri.parse(TARGET_URL));
             inner.setPackage(activity.getPackageName());
             if (inner.resolveActivity(activity.getPackageManager()) != null) {
                 activity.startActivity(inner);
-                return;
+                return true;
             }
         } catch (Throwable ignored) { }
 
@@ -1185,18 +956,20 @@ public final class FollowGate {
             innerNewTask.setPackage(activity.getPackageName());
             innerNewTask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(innerNewTask);
-            return;
+            return true;
         } catch (Throwable ignored) { }
 
         try {
             Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(TARGET_URL));
             fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(fallback);
+            return true;
         } catch (Throwable t) {
             Toast.makeText(
                     activity,
                     ar ? "تعذّر فتح صفحة الحساب" : "Could not open account page",
                     Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
