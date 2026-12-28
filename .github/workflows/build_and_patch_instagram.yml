@@ -486,8 +486,8 @@ jobs:
               for tok in (
                   b"isHealthy()Z",
                   b"getState()Lvenista/app/utils/IntegrityGuard$IntegrityState;",
-                  b"scanApkOnce(Ljava/io/File;Z)V",
-                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Z",
+                  b"scanApkOnce(Landroid/content/Context;Ljava/io/File;Z)V",
+                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Lvenista/app/utils/IntegrityGuard$DigestResult;",
                   b"isDigestVerificationActive()Z",
                   b"verifyCoreClasses()Z",
                   b"isAllowedPackage(Ljava/lang/String;)Z",
@@ -674,8 +674,8 @@ jobs:
               for tok in (
                   b"isHealthy()Z",
                   b"getState()Lvenista/app/utils/IntegrityGuard$IntegrityState;",
-                  b"scanApkOnce(Ljava/io/File;Z)V",
-                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Z",
+                  b"scanApkOnce(Landroid/content/Context;Ljava/io/File;Z)V",
+                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Lvenista/app/utils/IntegrityGuard$DigestResult;",
                   b"isDigestVerificationActive()Z",
                   b"verifyCoreClasses()Z",
                   b"isAllowedPackage(Ljava/lang/String;)Z",
