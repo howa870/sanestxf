@@ -241,12 +241,12 @@
 
 يمكنك الوصول إلى القائمة بالضغط المستمر على زر القائمة في تبويب الملف الشخصي.</string>
     <!-- HOME SHEETS -->
-    <string name="ifl_d5_01">INSTAVION Quick-menu</string>
-    <string name="ifl_d5_02">IFL Version v%1$s (Base: v%2$s)</string>
-    <string name="ifl_d5_03">Open INSTAVION Menu</string>
-    <string name="ifl_d5_04">Open IG Experiment Options</string>
-    <string name="ifl_d5_05">Join INSTAVION Community</string>
-    <string name="ifl_d5_06">Restart Instagram</string>
+    <string name="ifl_d5_01">القائمة السريعة لـ INSTAVION</string>
+    <string name="ifl_d5_02">إصدار INSTAVION: v%1$s (الأساس: v%2$s)</string>
+    <string name="ifl_d5_03">فتح قائمة INSTAVION</string>
+    <string name="ifl_d5_04">خيارات تجارب Meta والمطور</string>
+    <string name="ifl_d5_05">الانضمام لمجتمع INSTAVION</string>
+    <string name="ifl_d5_06">إعادة تشغيل Instagram</string>
     <!-- VOICE FROM FILE -->
     <string name="ifl_voice_tile_title">إرسال ملف صوتي كبصمة</string>
     <string name="ifl_voice_not_ready">افتح محادثة في إنستغرام أولًا ثم أعد المحاولة.</string>

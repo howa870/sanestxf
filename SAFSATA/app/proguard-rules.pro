@@ -84,7 +84,10 @@
     public <init>(android.content.Context);
 }
 -keep class venista.app.utils.AppHomeSheet {
-    public static void dismissSheetDialog();
+    public void dismissSheetDialog();
+    public void openDeveloperOptions();
+    public void openMetaConfig();
+    public void onDeveloperOptionsError(java.lang.Throwable);
 }
 -keep class venista.app.utils.DevHolder {
     public static com.instagram.mainactivity.InstagramMainActivity getActivity();

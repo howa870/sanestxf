@@ -25,6 +25,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import venista.app.AppEnv;
 import venista.app.R;
+import venista.app.activity.ifl_a_metaconfig;
+import venista.app.ui.Txt;
 import venista.app.utils.localization.LocalizationUtils;
 import venista.app.utils.localization.LocalizedStringGetter;
 
@@ -119,12 +121,14 @@ public class AppHomeSheet {
         textBox.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView title = venista.app.ui.SafsataStyle.text(act,
-                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_01"),
+                sheetLabel("ifl_d5_01", "القائمة السريعة لـ INSTAVION", "INSTAVION Quick-menu"),
                 18f, mainText, true);
         title.setTypeface(venista.app.ui.SafsataStyle.typeface(true), Typeface.BOLD);
 
         TextView sub = venista.app.ui.SafsataStyle.text(act,
-                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_02",
+                sheetLabel("ifl_d5_02",
+                        "إصدار INSTAVION: v" + AppEnv.IFL_VERSION + " (الأساس: v" + AppEnv.IG_VERSION + ")",
+                        "IFL Version v" + AppEnv.IFL_VERSION + " (Base: v" + AppEnv.IG_VERSION + ")",
                         AppEnv.IFL_VERSION, AppEnv.IG_VERSION),
                 12f, subText, false);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
@@ -148,22 +152,36 @@ public class AppHomeSheet {
         card.setClipToOutline(true);
 
         card.addView(menuItem(dark, R.drawable.ifl_menu,
-                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_03"),
+                sheetLabel("ifl_d5_03", "فتح قائمة INSTAVION", "Open INSTAVION Menu"),
                 mainText, p.accent, v -> {
                     dismissSheetDialog();
                     AppInit.startVenista(act);
                 }));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_metaoverrides,
-                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_04"),
-                mainText, p.sub, v -> openDeveloperOptions()));
+                sheetLabel("ifl_d5_04", "خيارات تجارب Meta والمطور", "Open IG Experiment Options"),
+                mainText, p.sub, v -> {
+                    try {
+                        openDeveloperOptions();
+                    } catch (Throwable t) {
+                        onDeveloperOptionsError(t);
+                    }
+                }));
+        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+        String mcLabel = Txt.s(R.string.ifl_mc_title);
+        if (mcLabel == null || mcLabel.trim().isEmpty()) {
+            mcLabel = isArabic() ? "إعدادات MetaConfig" : "MetaConfig settings";
+        }
+        card.addView(menuItem(dark, R.drawable.ifl_developer,
+                mcLabel,
+                mainText, p.sub, v -> openMetaConfig()));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_community_icon,
-                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_05"),
+                sheetLabel("ifl_d5_05", "الانضمام لمجتمع INSTAVION", "Join INSTAVION Community"),
                 mainText, p.sub, v -> GeneralFn.openInWebBrowser(act, venista.app.sec.Vt.g(0))));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_sheet_reload,
-                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_06"),
+                sheetLabel("ifl_d5_06", "إعادة تشغيل Instagram", "Restart Instagram"),
                 mainText, p.sub, v -> restartInstagram()));
 
         root.addView(card);
@@ -186,9 +204,71 @@ public class AppHomeSheet {
 
     public void openDeveloperOptions() {
         /*
-            This method should need to be filled by patcher.
-            If you want to inspect it, please see ChangeHomeLongClick patch.
+            Filled by ChangeHomeLongClick patch when QuickExperimentCategoriesFragment is available.
+            Falls back to MetaConfig when unpatched or unavailable.
          */
+        openMetaConfig();
+    }
+
+    public void openMetaConfig() {
+        try {
+            dismissSheetDialog();
+            if (act == null) return;
+            Intent intent = new Intent(act, ifl_a_metaconfig.class);
+            act.startActivity(intent);
+        } catch (Throwable t) {
+            if (act != null) {
+                Toast.makeText(
+                        act,
+                        isArabic() ? "تعذّر فتح إعدادات MetaConfig" : "Could not open MetaConfig settings",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        }
+    }
+
+    public void onDeveloperOptionsError(Throwable error) {
+        try {
+            dismissSheetDialog();
+            if (act != null) {
+                Toast.makeText(
+                        act,
+                        isArabic()
+                                ? "تعذّر فتح خيارات المطور، تم التحويل إلى MetaConfig"
+                                : "Could not open Developer Options; opening MetaConfig instead",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        } catch (Throwable ignored) { }
+        openMetaConfig();
+    }
+
+    private boolean isArabic() {
+        if (iflLocale != null && "ar".equals(iflLocale.getLanguage())) return true;
+        try {
+            return "ar".equals(Locale.getDefault().getLanguage());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private String sheetLabel(String key, String arFallback, String enFallback, Object... params) {
+        boolean ar = isArabic();
+        String localized = LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, key, params);
+        if (localized == null || localized.trim().isEmpty()) {
+            return ar ? arFallback : enFallback;
+        }
+        if (ar && isPureAscii(localized)) {
+            return arFallback;
+        }
+        return localized;
+    }
+
+    private static boolean isPureAscii(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) > 127) return false;
+        }
+        return true;
     }
 
     private View menuItem(boolean dark, int iconRes, String text, int textColor, int iconColor, View.OnClickListener onClickListener) {

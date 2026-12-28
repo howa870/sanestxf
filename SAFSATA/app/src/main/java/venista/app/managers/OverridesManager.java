@@ -82,7 +82,7 @@ public class OverridesManager {
 
     public boolean createOverrideFileDebug() {
         try {
-            File folder = new File(act.getExternalFilesDir(null), "ifl_update_files");
+            File folder = new File(act.getExternalFilesDir(null), "venista_files");
             File iflCrashlogFile = new File(folder.getPath(), "mc_overrides.json");
             if (!folder.exists()) {
                 folder.mkdirs();
@@ -174,6 +174,10 @@ public class OverridesManager {
 
     public String writeContentIntoOverridesFile(JSONObject content) {
         try {
+            File parent = overrideFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
             FileOutputStream fos = new FileOutputStream(overrideFile);
             OutputStreamWriter osw = new OutputStreamWriter(fos);
 

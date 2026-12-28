@@ -36,6 +36,7 @@ class ChangeHomeLongClick : InstafelPatch() {
 
     var fNavigatorConstructorParams = ""
     var fNavigatorSessionType = ""
+    var canOpenQuickExperiments = false
 
     override fun initializeTasks() = mutableListOf(
 
@@ -187,6 +188,13 @@ class ChangeHomeLongClick : InstafelPatch() {
 
                         iget-object v0, p0, LX/$activityVariableName;->$mainActivityVariable:Lcom/instagram/mainactivity/InstagramMainActivity;
 
+                        if-nez v0, :cond_has_activity
+
+                        const/4 v0, 0x0
+
+                        return v0
+
+                        :cond_has_activity
                         iget-object v1, p0, LX/$activityVariableName;->$userSessionVariable:Lcom/instagram/common/session/UserSession;
 
                         invoke-static {v0, v1}, Lvenista/app/utils/DevHolder;->set(Lcom/instagram/mainactivity/InstagramMainActivity;Lcom/instagram/common/session/UserSession;)V
@@ -256,6 +264,21 @@ class ChangeHomeLongClick : InstafelPatch() {
         )
         object : InstafelTask() {
             override fun execute() {
+                val qeFragment = smaliUtils
+                    .getSmaliFilesByName(
+                        "/com/instagram/debug/quickexperiment/QuickExperimentCategoriesFragment.smali"
+                    )
+                    .firstOrNull()
+
+                if (qeFragment == null) {
+                    canOpenQuickExperiments = false
+                    success(
+                        "QuickExperimentCategoriesFragment not found in this Instagram version; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
+                    )
+                    return
+                }
+
                 val refClass = smaliUtils
                     .getSmaliFilesByName(
                         "/com/instagram/profile/fragment/UserDetailFragment.smali"
@@ -263,8 +286,12 @@ class ChangeHomeLongClick : InstafelPatch() {
                     .firstOrNull()
 
                 if (refClass == null) {
-                    failure("UserDetailFragment.smali not found.")
-                    exitProcess(-1)
+                    canOpenQuickExperiments = false
+                    success(
+                        "UserDetailFragment.smali not found; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
+                    )
+                    return
                 }
 
                 val content =
@@ -277,16 +304,29 @@ class ChangeHomeLongClick : InstafelPatch() {
                 )
 
                 if (navigatorCall.isEmpty()) {
-                    failure("FragmentNavigator call not found.")
-                    exitProcess(-1)
+                    canOpenQuickExperiments = false
+                    success(
+                        "FragmentNavigator call not found; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
+                    )
+                    return
                 }
 
                 val matchLine = navigatorCall[0]
 
-                val creator = SmaliParser.parseInstruction(
-                    content[matchLine.num].trim(),
-                    matchLine.num
-                )
+                val creator = try {
+                    SmaliParser.parseInstruction(
+                        content[matchLine.num].trim(),
+                        matchLine.num
+                    )
+                } catch (e: Exception) {
+                    canOpenQuickExperiments = false
+                    success(
+                        "FragmentNavigator creator call could not be parsed; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
+                    )
+                    return
+                }
 
                 fNavigatorClassName =
                     creator.className
@@ -299,14 +339,27 @@ class ChangeHomeLongClick : InstafelPatch() {
                 val transitionIndex = matchLine.num + 2
 
                 if (transitionIndex >= content.size) {
-                    failure("FragmentNavigator transition call not found.")
-                    exitProcess(-1)
+                    canOpenQuickExperiments = false
+                    success(
+                        "FragmentNavigator transition call not found; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
+                    )
+                    return
                 }
 
-                val transition = SmaliParser.parseInstruction(
-                    content[transitionIndex].trim(),
-                    transitionIndex
-                )
+                val transition = try {
+                    SmaliParser.parseInstruction(
+                        content[transitionIndex].trim(),
+                        transitionIndex
+                    )
+                } catch (e: Exception) {
+                    canOpenQuickExperiments = false
+                    success(
+                        "FragmentNavigator transition call could not be parsed; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
+                    )
+                    return
+                }
 
                 fNavigatorTransitionMethodName =
                     transition.methodName
@@ -371,36 +424,34 @@ class ChangeHomeLongClick : InstafelPatch() {
                 }
 
                 if (fNavigatorConstructorParams.isEmpty()) {
-                    failure(
-                        "FragmentNavigator constructor parameters not found."
+                    canOpenQuickExperiments = false
+                    success(
+                        "FragmentNavigator constructor parameters not found; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
                     )
-                    exitProcess(-1)
+                    return
                 }
 
                 val constructorTypes =
                     tokenizeDescriptor(fNavigatorConstructorParams)
 
-                if (constructorTypes.size != 2) {
-                    failure(
-                        "Unsupported FragmentNavigator constructor."
-                    )
-                    exitProcess(-1)
-                }
-
                 if (
-                    constructorTypes[0] !=
-                    "Landroidx/fragment/app/FragmentActivity;"
+                    constructorTypes.size != 2 ||
+                    constructorTypes[0] != "Landroidx/fragment/app/FragmentActivity;"
                 ) {
-                    failure(
-                        "FragmentNavigator does not use FragmentActivity as first parameter."
+                    canOpenQuickExperiments = false
+                    success(
+                        "Unsupported FragmentNavigator constructor; " +
+                        "openDeveloperOptions will safely fall back to MetaConfig."
                     )
-                    exitProcess(-1)
+                    return
                 }
 
                 fNavigatorSessionType = constructorTypes[1]
+                canOpenQuickExperiments = true
 
                 success(
-                    "FragmentNavigator information found successfully."
+                    "FragmentNavigator and QuickExperimentCategoriesFragment verified successfully."
                 )
             }
         },
@@ -408,17 +459,6 @@ class ChangeHomeLongClick : InstafelPatch() {
         @PInfos.TaskInfo("Update openDeveloperOptions method")
         object : InstafelTask() {
             override fun execute() {
-                if (
-                    fNavigatorClassName.isEmpty() ||
-                    fNavigatorConstructorParams.isEmpty() ||
-                    fNavigatorSessionType.isEmpty()
-                ) {
-                    failure(
-                        "Required FragmentNavigator information is missing."
-                    )
-                    exitProcess(-1)
-                }
-
                 val sheetClass = smaliUtils
                     .getSmaliFilesByName(
                         "/venista/app/utils/AppHomeSheet.smali"
@@ -430,17 +470,31 @@ class ChangeHomeLongClick : InstafelPatch() {
                     exitProcess(-1)
                 }
 
-                val newMethod = """
-                    .method public openDeveloperOptions()V
-                        .registers 7
+                val canInjectDirect =
+                    canOpenQuickExperiments &&
+                        fNavigatorClassName.isNotEmpty() &&
+                        fNavigatorCreatorMethodName.isNotEmpty() &&
+                        fNavigatorTransitionMethodName.isNotEmpty() &&
+                        fNavigatorConstructorParams.isNotEmpty() &&
+                        fNavigatorSessionType.isNotEmpty()
 
+                val newMethod = if (canInjectDirect) {
+                    """
+                    .method public openDeveloperOptions()V
+                        .registers 6
+
+                        :try_start_0
                         invoke-static {}, Lvenista/app/utils/DevHolder;->getActivity()Lcom/instagram/mainactivity/InstagramMainActivity;
 
                         move-result-object v0
 
+                        if-eqz v0, :cond_fallback
+
                         invoke-static {}, Lvenista/app/utils/DevHolder;->getSession()Lcom/instagram/common/session/UserSession;
 
                         move-result-object v1
+
+                        if-eqz v1, :cond_fallback
 
                         check-cast v0, Landroidx/fragment/app/FragmentActivity;
 
@@ -459,10 +513,35 @@ class ChangeHomeLongClick : InstafelPatch() {
                         invoke-virtual {v3}, LX/$fNavigatorClassName;->$fNavigatorTransitionMethodName()V
 
                         invoke-virtual {p0}, Lvenista/app/utils/AppHomeSheet;->dismissSheetDialog()V
+                        :try_end_0
+                        .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+                        return-void
+
+                        :cond_fallback
+                        invoke-virtual {p0}, Lvenista/app/utils/AppHomeSheet;->openMetaConfig()V
+
+                        return-void
+
+                        :catchall_0
+                        move-exception v4
+
+                        invoke-virtual {p0, v4}, Lvenista/app/utils/AppHomeSheet;->onDeveloperOptionsError(Ljava/lang/Throwable;)V
 
                         return-void
                     .end method
-                """.trimIndent()
+                    """.trimIndent()
+                } else {
+                    """
+                    .method public openDeveloperOptions()V
+                        .registers 2
+
+                        invoke-virtual {p0}, Lvenista/app/utils/AppHomeSheet;->openMetaConfig()V
+
+                        return-void
+                    .end method
+                    """.trimIndent()
+                }
 
                 val content =
                     smaliUtils
@@ -487,7 +566,11 @@ class ChangeHomeLongClick : InstafelPatch() {
                 )
 
                 success(
-                    "openDeveloperOptions method successfully updated."
+                    if (canInjectDirect) {
+                        "openDeveloperOptions method successfully updated with null checks and exception fallback."
+                    } else {
+                        "openDeveloperOptions method updated to open MetaConfig fallback safely."
+                    }
                 )
             }
         }
