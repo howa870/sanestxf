@@ -250,7 +250,33 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          set +e
           ./gradlew --no-daemon --stacktrace :patcher:build-jar :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-build.log"
+          GRADLE_RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$GRADLE_RC" -ne 0 ]; then
+            echo "===== GRADLE FAILURE SUMMARY ====="
+            ERR_LINES="$(grep -nE '^e: |FAILURE:|What went wrong|Caused by:|Execution failed|Unresolved reference|Type mismatch|Cannot access|Overload resolution|Exception:|Error:' "$GITHUB_WORKSPACE/work/out/gradle-build.log" | head -n 80 || true)"
+            if [ -n "$ERR_LINES" ]; then
+              printf '%s\n' "$ERR_LINES"
+            else
+              head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-build.log" || true
+            fi
+            echo "===== END GRADLE FAILURE SUMMARY ====="
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Gradle build failure summary"
+                echo '```text'
+                if [ -n "$ERR_LINES" ]; then
+                  printf '%s\n' "$ERR_LINES"
+                else
+                  head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-build.log" || true
+                fi
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$GRADLE_RC"
+          fi
           ls -lh .output/
 
           python3 - <<'PY' .output
@@ -522,7 +548,33 @@ jobs:
           rm -f safsata_csrc_work/patcher_tools/.output/ifl-patcher-core-*.jar
           (
             cd safsata_csrc_work/patcher_tools
+            set +e
             ./gradlew --no-daemon --stacktrace :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild.log"
+            GRADLE_RC=${PIPESTATUS[0]}
+            set -e
+            if [ "$GRADLE_RC" -ne 0 ]; then
+              echo "===== GRADLE CORE REBUILD FAILURE SUMMARY ====="
+              ERR_LINES="$(grep -nE '^e: |FAILURE:|What went wrong|Caused by:|Execution failed|Unresolved reference|Type mismatch|Cannot access|Overload resolution|Exception:|Error:' "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild.log" | head -n 80 || true)"
+              if [ -n "$ERR_LINES" ]; then
+                printf '%s\n' "$ERR_LINES"
+              else
+                head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild.log" || true
+              fi
+              echo "===== END GRADLE CORE REBUILD FAILURE SUMMARY ====="
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "### Gradle core rebuild failure summary"
+                  echo '```text'
+                  if [ -n "$ERR_LINES" ]; then
+                    printf '%s\n' "$ERR_LINES"
+                  else
+                    head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild.log" || true
+                  fi
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit "$GRADLE_RC"
+            fi
           )
 
       - name: Verify embedded ifl_sources.zip in core JAR (full_patch)
