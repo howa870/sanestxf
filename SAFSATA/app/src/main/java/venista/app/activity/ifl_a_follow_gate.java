@@ -48,6 +48,12 @@ public class ifl_a_follow_gate extends Activity {
         builtDark = SafsataStyle.isDark(this);
         setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(savedInstanceState);
+        if (!venista.app.utils.SignatureGuard.verifyOrDie(this, "follow_gate")
+                || !venista.app.utils.IntegrityGuard.verifyOrDie(this, "follow_gate")) {
+            Toast.makeText(this, SafsataStyle.isArabic() ? "تعذّر التحقق من سلامة التطبيق" : "App integrity check failed", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         SafsataStyle.applySystemBars(this);
 
         // If already freshly verified for the active account, enter settings immediately.

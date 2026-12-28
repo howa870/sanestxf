@@ -63,6 +63,10 @@ public class AppInit {
         start("FollowListTools", () -> venista.app.ui.FollowListTools.start(application));
         start("EmojiImages", () -> venista.app.ui.EmojiImages.start(application));
         start("HiddenChats", () -> venista.app.ui.HiddenChatsUi.start(application));
+        start("HiddenChatsWarm", () -> {
+            venista.app.features.HiddenChats.warmNamesAsync(application);
+            venista.app.features.HiddenChats.warmCodeMigrationAsync(application);
+        });
         start("VisitLog", () -> venista.app.archive.VisitLog.start(application));
         start("Usage", () -> venista.app.features.Usage.start(application));
         start("TextShortcuts", () -> venista.app.features.TextShortcutsEngine.start(application));

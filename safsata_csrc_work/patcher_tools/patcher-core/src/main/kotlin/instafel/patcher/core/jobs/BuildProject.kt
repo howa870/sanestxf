@@ -9,6 +9,7 @@
 package instafel.patcher.core.jobs
 
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import instafel.patcher.core.source.APKSigner
 import instafel.patcher.core.source.SourceManager
 import instafel.patcher.core.source.SourceUtils
@@ -26,6 +27,7 @@ import instafel.patcher.core.utils.modals.pojo.PatcherData
 import org.apache.commons.io.FileUtils
 import org.apache.commons.io.filefilter.TrueFileFilter
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -78,8 +80,10 @@ object BuildProject: CLIJob {
             updateAppEnv(coreCommit, projectTag, projectVersion)
             generateAPKs()
             ensureResourcesArscStored(APK_UC, "Unclone")
+            embedIntegrityManifest(APK_UC, "Unclone")
             if (isCloneGenerated) {
                 ensureResourcesArscStored(APK_C, "Clone")
+                embedIntegrityManifest(APK_C, "Clone")
             }
             signOutputs()
             generateBuildInfo(coreCommit, projectTag, projectVersion)
@@ -113,6 +117,40 @@ object BuildProject: CLIJob {
     }
 
     /**
+     * Streams a ZIP entry as {@code ZIP_STORED} using constant 64 KB heap memory (two-pass CRC32 +
+     * copy) to avoid OutOfMemoryError on large uncompressed native {@code .so} libraries or
+     * {@code resources.arsc} inside ~200 MB APKs.
+     */
+    private fun copyEntryStored(zip: ZipFile, entry: ZipEntry, zos: ZipOutputStream, buf: ByteArray) {
+        val crc = CRC32()
+        var total = 0L
+        zip.getInputStream(entry).use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                crc.update(buf, 0, read)
+                total += read
+            }
+        }
+        val outEntry = ZipEntry(entry.name).apply {
+            method = ZipEntry.STORED
+            size = total
+            compressedSize = total
+            this.crc = crc.value
+            if (entry.time >= 0L) time = entry.time
+        }
+        zos.putNextEntry(outEntry)
+        zip.getInputStream(entry).use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                zos.write(buf, 0, read)
+            }
+        }
+        zos.closeEntry()
+    }
+
+    /**
      * Android 11+ (API 30+) strictly rejects APKs whose resources.arsc entry is compressed
      * (DEFLATED) or not 4-byte aligned. uber-apk-signer's zipalign pass aligns uncompressed
      * entries but does NOT decompress a DEFLATED resources.arsc, so convert it to ZIP_STORED
@@ -137,24 +175,16 @@ object BuildProject: CLIJob {
 
         val tempFile = File(apkFile.parentFile, "${apkFile.name}.arsc_stored_tmp")
         if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
+        val buf = ByteArray(64 * 1024)
         ZipFile(apkFile).use { zip ->
             ZipOutputStream(tempFile.outputStream().buffered()).use { zos ->
+                val seen = HashSet<String>()
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
+                    if (!seen.add(entry.name)) continue
                     if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
-                        val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                        val crc = CRC32().apply { update(bytes) }
-                        val outEntry = ZipEntry(entry.name).apply {
-                            method = ZipEntry.STORED
-                            size = bytes.size.toLong()
-                            compressedSize = bytes.size.toLong()
-                            this.crc = crc.value
-                            if (entry.time >= 0L) time = entry.time
-                        }
-                        zos.putNextEntry(outEntry)
-                        zos.write(bytes)
-                        zos.closeEntry()
+                        copyEntryStored(zip, entry, zos, buf)
                     } else {
                         val outEntry = ZipEntry(entry.name).apply {
                             method = ZipEntry.DEFLATED
@@ -177,6 +207,92 @@ object BuildProject: CLIJob {
             FileUtils.moveFile(tempFile, apkFile)
         }
         Log.info("$label APK rewritten with resources.arsc stored uncompressed (${apkFile.length()} bytes).")
+    }
+
+    /**
+     * Generates {@code assets/instavion_integrity.json} containing SHA-256 digests for root
+     * {@code classes*.dex}, {@code AndroidManifest.xml}, {@code resources.arsc}, and native
+     * {@code lib/&#42;&#42;/&#42;.so} libraries (explicitly excluding itself and {@code META-INF/*}),
+     * streaming {@code ZIP_STORED} entries in constant memory. Must run before {@link #signOutputs()}.
+     */
+    private fun embedIntegrityManifest(apkFile: File, label: String) {
+        val manifestEntryName = "assets/instavion_integrity.json"
+        val digests = sortedMapOf<String, String>()
+        val buf = ByteArray(64 * 1024)
+        ZipFile(apkFile).use { zip ->
+            val seenDigest = HashSet<String>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                val name = entry.name ?: continue
+                if (!seenDigest.add(name)) continue
+                if (name.equals(manifestEntryName, ignoreCase = true)) continue
+                if (name.startsWith("META-INF/", ignoreCase = true)) continue
+                val include = name == "AndroidManifest.xml"
+                    || name == "resources.arsc"
+                    || (!name.contains("/") && name.endsWith(".dex", ignoreCase = true))
+                    || (name.startsWith("lib/") && name.endsWith(".so", ignoreCase = true))
+                if (!include) continue
+                val md = MessageDigest.getInstance("SHA-256")
+                zip.getInputStream(entry).use { input ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        md.update(buf, 0, read)
+                    }
+                }
+                digests[name] = md.digest().joinToString("") { "%02x".format(it) }
+            }
+        }
+
+        if (digests.isEmpty()) {
+            Log.severe("Integrity manifest generation failed for $label APK: no target entries found.")
+            exitProcess(1)
+        }
+
+        val jsonPayload = GsonBuilder().disableHtmlEscaping().create()
+            .toJson(mapOf("version" to 1, "sha256" to digests))
+            .toByteArray(Charsets.UTF_8)
+        val tempFile = File(apkFile.parentFile, "${apkFile.name}.integrity_tmp")
+        if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
+        ZipFile(apkFile).use { zip ->
+            ZipOutputStream(tempFile.outputStream().buffered()).use { zos ->
+                val seen = HashSet<String>()
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.name.equals(manifestEntryName, ignoreCase = true)) continue
+                    if (!seen.add(entry.name)) continue
+                    if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
+                        copyEntryStored(zip, entry, zos, buf)
+                    } else {
+                        val outEntry = ZipEntry(entry.name).apply {
+                            method = ZipEntry.DEFLATED
+                            if (entry.time >= 0L) time = entry.time
+                        }
+                        zos.putNextEntry(outEntry)
+                        zip.getInputStream(entry).use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+                val outManifest = ZipEntry(manifestEntryName).apply {
+                    method = ZipEntry.DEFLATED
+                }
+                zos.putNextEntry(outManifest)
+                zos.write(jsonPayload)
+                zos.closeEntry()
+            }
+        }
+
+        if (!tempFile.isFile || tempFile.length() <= 0L) {
+            Log.severe("Failed to embed integrity manifest into $label APK: ${tempFile.absolutePath}")
+            exitProcess(1)
+        }
+        FileUtils.deleteQuietly(apkFile)
+        if (!tempFile.renameTo(apkFile)) {
+            FileUtils.moveFile(tempFile, apkFile)
+        }
+        Log.info("Embedded $manifestEntryName into $label APK (${digests.size} entries).")
     }
 
     fun signOutputs() {
@@ -202,6 +318,96 @@ object BuildProject: CLIJob {
         }
     }
 
+    private fun findZipAlignExecutable(tempDir: File): Pair<File, Map<String, String>>? {
+        // 1. Prefer Android SDK build-tools zipalign
+        for (envKey in listOf("ANDROID_HOME", "ANDROID_SDK_ROOT")) {
+            val root = System.getenv(envKey)?.trim().orEmpty()
+            if (root.isNotEmpty()) {
+                val bt = File(root, "build-tools")
+                if (bt.isDirectory) {
+                    val versions = bt.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+                    for (ver in versions) {
+                        val bin = File(ver, if (File.separatorChar == '\\') "zipalign.exe" else "zipalign")
+                        if (bin.isFile && bin.canExecute()) {
+                            return Pair(bin, emptyMap())
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Check PATH
+        val pathEnv = System.getenv("PATH").orEmpty()
+        val exeName = if (File.separatorChar == '\\') "zipalign.exe" else "zipalign"
+        for (dir in pathEnv.split(File.pathSeparator)) {
+            if (dir.isBlank()) continue
+            val cand = File(dir, exeName)
+            if (cand.isFile && cand.canExecute()) {
+                return Pair(cand, emptyMap())
+            }
+        }
+
+        // 3. Fallback: extract bundled linux-zipalign-33_0_2 from signer.jar on Linux x86_64/amd64 only
+        val osName = System.getProperty("os.name")?.lowercase().orEmpty()
+        val osArch = System.getProperty("os.arch")?.lowercase().orEmpty()
+        val isX86_64 = osArch == "amd64" || osArch == "x86_64"
+        if (osName.contains("linux") && APK_SIGNER_JAR.isFile) {
+            if (!isX86_64) {
+                Log.warning("Skipping bundled linux-zipalign-33_0_2 on unsupported architecture '$osArch' (requires x86_64/amd64). Install Android SDK build-tools zipalign.")
+                return null
+            }
+            try {
+                ZipFile(APK_SIGNER_JAR).use { zf ->
+                    val binEntry = zf.getEntry("linux-zipalign-33_0_2") ?: return null
+                    val extractDir = File(tempDir, "za_tmp")
+                    val libDir = File(extractDir, "lib64")
+                    FileUtils.forceMkdir(libDir)
+                    val outBin = File(extractDir, "zipalign")
+                    zf.getInputStream(binEntry).use { input ->
+                        outBin.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    outBin.setExecutable(true)
+                    val libEntry = zf.getEntry("binary-lib/linux-lib64-33_0_2/libc++.so")
+                    val extraEnv = if (libEntry != null) {
+                        val outLib = File(libDir, "libc++.so")
+                        zf.getInputStream(libEntry).use { input ->
+                            outLib.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        val existing = System.getenv("LD_LIBRARY_PATH").orEmpty()
+                        val merged = if (existing.isEmpty()) libDir.absolutePath else "${libDir.absolutePath}:$existing"
+                        mapOf("LD_LIBRARY_PATH" to merged)
+                    } else {
+                        emptyMap()
+                    }
+                    return Pair(outBin, extraEnv)
+                }
+            } catch (e: Exception) {
+                Log.warning("Could not extract bundled zipalign: ${e.message}")
+            }
+        }
+        return null
+    }
+
+    /**
+     * Transitional helper allowing builds to continue ONLY while testkey.keystore is still present
+     * and GitHub Secrets (INSTAVION_KEYSTORE_*) have not yet been configured. Remove this fallback
+     * once Secrets are verified end-to-end and set INSTAVION_REQUIRE_SECRET_KEYSTORE=true in CI.
+     */
+    private fun isTransitionalFallbackAllowed(): Boolean {
+        val requireSecretKs = System.getenv("INSTAVION_REQUIRE_SECRET_KEYSTORE")?.trim().equals("true", ignoreCase = true)
+        return !requireSecretKs && !APKSigner.hasAnyExternalKeystoreConfig()
+    }
+
+    private fun resolveTransitionalAlias(): String {
+        return System.getenv("INSTAVION_LEGACY_KS_ALIAS")?.trim()?.ifEmpty { null } ?: "testkey"
+    }
+
+    private fun resolveTransitionalPass(envName: String): String {
+        val fromEnv = System.getenv(envName)
+        if (!fromEnv.isNullOrEmpty()) return fromEnv
+        return "android"
+    }
+
     fun signAPKs(vararg APKs: File) {
         Log.info("Signing APKs")
 
@@ -209,7 +415,13 @@ object BuildProject: CLIJob {
         val extPass = System.getenv("INSTAVION_KEYSTORE_PASSWORD").orEmpty()
         val extAlias = System.getenv("INSTAVION_KEY_ALIAS")?.trim().orEmpty()
         val extKeyPass = System.getenv("INSTAVION_KEY_PASSWORD").orEmpty()
-        val hasExternalKs = extPath.isNotEmpty() && extPass.isNotEmpty() && extAlias.isNotEmpty() && extKeyPass.isNotEmpty()
+        val anyExternalSet = APKSigner.hasAnyExternalKeystoreConfig()
+        val hasExternalKs = APKSigner.hasCompleteExternalKeystoreConfig()
+
+        if (anyExternalSet && !hasExternalKs) {
+            Log.severe("Incomplete INSTAVION_KEYSTORE_* configuration: all four variables (PATH, PASSWORD, ALIAS, KEY_PASSWORD) are required.")
+            exitProcess(1)
+        }
 
         val signingKs: File
         val ksAlias: String
@@ -226,44 +438,97 @@ object BuildProject: CLIJob {
             ksAlias = extAlias
             ksPass = extPass
             ksKeyPass = extKeyPass
-            Log.info("Using external environment keystore for signing APKs (alias=$ksAlias)")
+            Log.info("Using external environment keystore for signing APKs.")
         } else {
+            if (!isTransitionalFallbackAllowed()) {
+                Log.severe("INSTAVION_REQUIRE_SECRET_KEYSTORE=true, but INSTAVION_KEYSTORE_* secrets are not configured.")
+                exitProcess(1)
+            }
             if (!TESTKEY_KS.isFile || TESTKEY_KS.length() <= 0L) {
                 Log.severe("Keystore file is missing or empty: ${TESTKEY_KS.absolutePath}")
                 exitProcess(1)
             }
             signingKs = TESTKEY_KS
-            ksAlias = "testkey"
-            ksPass = "android"
-            ksKeyPass = "android"
-            Log.info("Using default keystore for signing APKs")
+            ksAlias = resolveTransitionalAlias()
+            ksPass = resolveTransitionalPass("INSTAVION_LEGACY_KS_PASS")
+            ksKeyPass = resolveTransitionalPass("INSTAVION_LEGACY_KEY_PASS")
+            Log.warning("Using transitional built-in keystore fallback. Configure INSTAVION_KEYSTORE_* GitHub Secrets and enable INSTAVION_REQUIRE_SECRET_KEYSTORE=true.")
         }
 
-        val params = mutableListOf("-a").apply {
-            addAll(APKs.map { it.absolutePath })
-            addAll(
-                listOf(
-                    "--ks", signingKs.absolutePath,
-                    "--ksAlias", ksAlias,
-                    "--ksPass", ksPass,
-                    "--ksKeyPass", ksKeyPass,
-                    "--overwrite",
-                    "--verbose"
-                )
-            )
-        }
-
-        Log.info("Signing apks...")
-        val exitCode = APKSigner.execSigner(params, APK_SIGNER_JAR)
-
-        if (exitCode == 0) {
-            Log.info("All APKs successfully signed")
-        } else {
-            Log.severe("Error while signing APKs (exit code $exitCode), clearing /build directory and force exiting")
-            if (buildFolder.exists()) {
-                FileUtils.deleteQuietly(buildFolder)
-            }
+        val zipAlignInfo = findZipAlignExecutable(buildFolder)
+        if (zipAlignInfo == null) {
+            Log.severe("zipalign executable not found (checked ANDROID_HOME, ANDROID_SDK_ROOT, PATH, and bundled tool).")
             exitProcess(1)
+        }
+        val (zipAlignBin, zipAlignEnv) = zipAlignInfo
+
+        val envPassVars = mapOf(
+            "INSTAVION_SIGN_KS_PASS" to ksPass,
+            "INSTAVION_SIGN_KEY_PASS" to ksKeyPass
+        )
+        val secretsToMask = listOf(ksPass, ksKeyPass)
+
+        try {
+            for (apk in APKs) {
+                val alignedTmp = File(apk.parentFile, "${apk.name}.aligned_tmp")
+                val signedTmp = File(apk.parentFile, "${apk.name}.signed_tmp")
+                val idsigFile = File(apk.parentFile, "${signedTmp.name}.idsig")
+                try {
+                    FileUtils.deleteQuietly(alignedTmp)
+                    FileUtils.deleteQuietly(signedTmp)
+                    FileUtils.deleteQuietly(idsigFile)
+
+                    Log.info("Aligning ${apk.name}...")
+                    val alignExit = APKSigner.execBinary(
+                        listOf(zipAlignBin.absolutePath, "-p", "-f", "4", apk.absolutePath, alignedTmp.absolutePath),
+                        zipAlignEnv,
+                        "[ZIPALIGN]"
+                    )
+                    if (alignExit != 0 || !alignedTmp.isFile || alignedTmp.length() <= 0L) {
+                        Log.severe("zipalign failed for ${apk.name} (exit code $alignExit)")
+                        if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)
+                        exitProcess(1)
+                    }
+
+                    Log.info("Signing ${apk.name} with apksigner (env password passing, no --verbose)...")
+                    val signParams = listOf(
+                        "sign",
+                        "--ks", signingKs.absolutePath,
+                        "--ks-key-alias", ksAlias,
+                        "--ks-pass", "env:INSTAVION_SIGN_KS_PASS",
+                        "--key-pass", "env:INSTAVION_SIGN_KEY_PASS",
+                        "--v1-signing-enabled", "true",
+                        "--v2-signing-enabled", "true",
+                        "--v3-signing-enabled", "true",
+                        "--out", signedTmp.absolutePath,
+                        alignedTmp.absolutePath
+                    )
+                    val signExit = APKSigner.execToolWithEnv(
+                        "com.android.apksigner.ApkSignerTool",
+                        signParams,
+                        APK_SIGNER_JAR,
+                        envPassVars,
+                        secretsToMask
+                    )
+                    if (signExit != 0 || !signedTmp.isFile || signedTmp.length() <= 0L) {
+                        Log.severe("Error while signing ${apk.name} (exit code $signExit), clearing /build directory and force exiting")
+                        if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)
+                        exitProcess(1)
+                    }
+
+                    FileUtils.deleteQuietly(apk)
+                    if (!signedTmp.renameTo(apk)) {
+                        FileUtils.moveFile(signedTmp, apk)
+                    }
+                } finally {
+                    FileUtils.deleteQuietly(alignedTmp)
+                    FileUtils.deleteQuietly(signedTmp)
+                    FileUtils.deleteQuietly(idsigFile)
+                }
+            }
+            Log.info("All APKs successfully aligned and signed")
+        } finally {
+            FileUtils.deleteQuietly(File(buildFolder, "za_tmp"))
         }
     }
 

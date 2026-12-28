@@ -59,10 +59,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -106,22 +104,38 @@ tasks.register("generate-app-debug") {
     }
 }
 
+tasks.register("verifyReleaseSigningConfig") {
+    group = "verification"
+    description = "Fails release builds unless SAFSATA_KEYSTORE_* signing environment variables are configured."
+    doLast {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                "Release build refused: missing signing configuration. Set SAFSATA_KEYSTORE_PATH, " +
+                    "SAFSATA_KEYSTORE_PASSWORD, SAFSATA_KEY_ALIAS, and SAFSATA_KEY_PASSWORD before building release " +
+                    "(never falls back to the debug keystore)."
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn("verifyReleaseSigningConfig")
+}
+
 tasks.register("generate-app-release") {
     group = "safsata"
-    description = "Builds release APK and copies it to .output/ as ifl-app-<hash>-release.apk for Patcher compatibility"
-    dependsOn("assembleRelease")
+    description = "Builds signed release APK and copies it to .output/ as ifl-app-<hash>-release.apk for Patcher compatibility"
+    dependsOn("verifyReleaseSigningConfig", "assembleRelease")
     doLast {
         val outputName = "ifl-app-$gitShortHash-release.apk"
         val outDir = file("${rootProject.projectDir}/.output")
         outDir.mkdirs()
         val releaseApk = file("${project.projectDir}/build/outputs/apk/release/app-release.apk")
-        val sourceApk = if (releaseApk.exists()) {
-            releaseApk
-        } else {
-            file("${project.projectDir}/build/outputs/apk/release/app-release-unsigned.apk")
+        if (!releaseApk.exists() || releaseApk.length() <= 0L) {
+            throw GradleException("Signed release APK was not generated at ${releaseApk.absolutePath}.")
         }
-        sourceApk.copyTo(File(outDir, outputName), overwrite = true)
-        println("Release APK ready for Patcher: .output/$outputName")
+        releaseApk.copyTo(File(outDir, outputName), overwrite = true)
+        println("Signed release APK ready for Patcher: .output/$outputName")
     }
 }
 

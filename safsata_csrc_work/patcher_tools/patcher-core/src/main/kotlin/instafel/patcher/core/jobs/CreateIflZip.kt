@@ -52,22 +52,25 @@ override fun runJob(vararg args: Any) {
         )  
     )  
 
-    if (outputFolder.exists()) {  
-        Env.PROJECT_DIR = outputFolder.absolutePath  
-        Log.info("Output folder is exist")  
-    } else {  
-        Env.PROJECT_DIR = SourceUtils.createTempSourceDir(apkFile.name)  
-        val sourceManager = SourceManager().apply {  
-            config = SourceUtils.getDefaultIflConfigDecoder(config)  
-            config.frameworkDirectory = SourceUtils.getDefaultFrameworkDirectory()  
-            decompile(  
-                ExtFile(  
-                    Utils.mergePaths(apkFile.absolutePath)  
-                )  
-            )  
-        }  
-        Log.info("Base APK succesfully decompiled.")  
-    }  
+    if (outputFolder.exists()) {
+        if (!apkFile.isFile) {
+            Log.severe("Input APK does not exist: ${apkFile.absolutePath}")
+            exitProcess(1)
+        }
+        Log.info("Removing stale output folder before fresh decompile: ${outputFolder.absolutePath}")
+        FileUtils.deleteDirectory(outputFolder)
+    }
+    Env.PROJECT_DIR = SourceUtils.createTempSourceDir(apkFile.name)
+    val sourceManager = SourceManager().apply {
+        config = SourceUtils.getDefaultIflConfigDecoder(config)
+        config.frameworkDirectory = SourceUtils.getDefaultFrameworkDirectory()
+        decompile(
+            ExtFile(
+                Utils.mergePaths(apkFile.absolutePath)
+            )
+        )
+    }
+    Log.info("Base APK succesfully decompiled.")  
 
     baseValuesDir = File(  
         Utils.mergePaths(  
@@ -110,7 +113,11 @@ fun copyInstafelSmaliSources() {
         )
     }
 
-    val destAppRoot = File(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources", "app"))
+    val smaliRoot = File(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources"))
+    if (smaliRoot.exists()) {
+        FileUtils.deleteDirectory(smaliRoot)
+    }
+    val destAppRoot = File(Utils.mergePaths(smaliRoot.absolutePath, "app"))
     FileUtils.forceMkdir(destAppRoot)
 
     val seenOrigin = mutableMapOf<String, String>()
@@ -158,18 +165,29 @@ fun copyRawSources() {
     copyRawResource("layout")  
     parseResources()  
 
-    Utils.zipDirectory(  
-        Paths.get(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources")),  
-        Paths.get(Utils.mergePaths(Env.PROJECT_DIR, "ifl_sources.zip"))  
-    )  
-    Utils.zipDirectory(  
-        Paths.get(Utils.mergePaths(Env.PROJECT_DIR, "res")),  
-        Paths.get(Utils.mergePaths(Env.PROJECT_DIR, "ifl_resources.zip"))  
-    )  
+    val outSourcesZip = File(Utils.mergePaths(Env.PROJECT_DIR, "ifl_sources.zip"))
+    val outResourcesZip = File(Utils.mergePaths(Env.PROJECT_DIR, "ifl_resources.zip"))
+    val outDataXml = File(Utils.mergePaths(Env.PROJECT_DIR, "ifl_data.xml"))
 
-    Utils.deleteDirectory(Utils.mergePaths(Env.PROJECT_DIR, "sources"))  
-    Utils.deleteDirectory(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources"))  
-    Utils.deleteDirectory(Utils.mergePaths(Env.PROJECT_DIR, "res"))  
+    Utils.zipDirectory(
+        Paths.get(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources")),
+        outSourcesZip.toPath()
+    )
+    Utils.zipDirectory(
+        Paths.get(Utils.mergePaths(Env.PROJECT_DIR, "res")),
+        outResourcesZip.toPath()
+    )
+
+    for (outFile in listOf(outSourcesZip, outResourcesZip, outDataXml)) {
+        if (!outFile.isFile || outFile.length() <= 0L) {
+            Log.severe("Expected csrc output missing or empty: ${outFile.absolutePath}")
+            exitProcess(1)
+        }
+    }
+
+    Utils.deleteDirectory(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
+    Utils.deleteDirectory(Utils.mergePaths(Env.PROJECT_DIR, "smali_sources"))
+    Utils.deleteDirectory(Utils.mergePaths(Env.PROJECT_DIR, "res"))
 
     Log.info("Assets are ready!")  
 }  

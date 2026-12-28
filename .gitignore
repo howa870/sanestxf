@@ -16,3 +16,6 @@ coverage/
 keystore.properties
 # Required patcher-core signing resource embedded into ifl-patcher-core JAR
 !safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore
+# Local rollback backup created during security hardening (never commit)
+.security_backup_20261227/
+

@@ -4,31 +4,59 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.os.Debug;
 import android.os.Process;
+import android.os.SystemClock;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Enumeration;
+import java.util.Iterator;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import venista.app.trace.Trace;
 
 /**
- * Lightweight runtime anti-tamper & APK structure guard paired with {@link SignatureGuard}.
+ * Runtime anti-tamper & APK structure guard paired with {@link SignatureGuard}.
  *
  * Verifies:
  *  1. The running package ID belongs to the authorized INSTAVION / Instagram / dev payload allowlist
  *     (blocks repackaged forks renamed to another package ID).
- *  2. Critical APK archive entries exist (`AndroidManifest.xml`, `resources.arsc`, `classes.dex`)
- *     and `resources.arsc` remains uncompressed (`STORED`) — central-directory only, zero inflation.
- *  3. No keystore / private signing material was accidentally bundled inside the APK.
- *  4. Core protection classes are still loadable (catches partial DEX stripping).
+ *  2. Cross-checks {@link SignatureGuard#verifyState(Context)} so bypassing only one guard is caught
+ *     without bricking legitimate installs on transient PackageManager errors.
+ *  3. Core protection classes are still loadable (catches partial DEX stripping).
+ *  4. Off-main-thread single-pass APK archive scan (`AndroidManifest.xml`, `resources.arsc`,
+ *     root `classes*.dex`, zero bundled keystore/signing artifacts) using a single {@link ZipFile}.
+ *  5. Optional build-time reference SHA-256 digests from {@code assets/instavion_integrity.json}
+ *     when present (rejects self-references and {@code META-INF/*} entries).
+ *  6. Informational-only runtime signals ({@code TracerPid}, debugger flags, hooking library names
+ *     in {@code /proc/self/maps}) — strictly telemetry/logging only; NEVER kills the app or logs
+ *     users out.
  *
- * Conservative by design: transient I/O errors, launcher label quirks, or passive debuggers only
- * log warnings and never brick a legitimate installation.
+ * Note: Java/Smali checks raise the bar against casual repackaging and tampering; they cannot
+ * provide absolute protection against a determined attacker with full root/reverse-engineering access.
  */
 public final class IntegrityGuard {
+    public enum IntegrityState {
+        HEALTHY,
+        UNKNOWN,
+        TAMPERED
+    }
+
     private static final int MASK = 0x53;
+    private static final long RECHECK_INTERVAL_MS = 60_000L;
+    private static final long UNKNOWN_RETRY_INTERVAL_MS = 15_000L;
+    private static final String REF_ASSET = "instavion_integrity.json";
+    private static final String REF_ASSET_ENTRY = "assets/" + REF_ASSET;
 
     // XOR(MASK) encoded package allowlist so package checks are not trivial plaintext literals
     private static final int[] PKG_CLONE = {
@@ -42,26 +70,64 @@ public final class IntegrityGuard {
         0x25, 0x36, 0x3D, 0x3A, 0x20, 0x27, 0x32, 0x7D, 0x32, 0x23, 0x23
     }; // venista.app
 
-    private static volatile boolean healthy = true;
+    private static final ExecutorService SCAN_EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "InstavionIntegrity");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    private static final AtomicBoolean scanInFlight = new AtomicBoolean(false);
+
+    private static volatile IntegrityState state = IntegrityState.UNKNOWN;
+    private static volatile boolean apkScanCompleted;
+    private static volatile boolean apkTampered;
+    private static volatile boolean digestManifestPresent;
+    private static volatile boolean digestVerificationActive;
+    private static volatile boolean tamperDetected;
+    private static volatile long lastCheckElapsedMs;
 
     private IntegrityGuard() {}
 
     public static void check(Context c) {
         if (c == null) return;
+        IntegrityState res = evaluateFast(c, true);
+        if (res == IntegrityState.TAMPERED) {
+            stop();
+        }
+    }
+
+    private static IntegrityState evaluateFast(Context c, boolean scheduleScan) {
+        long now = SystemClock.elapsedRealtime();
         try {
             String pkg = c.getPackageName();
             if (!isAllowedPackage(pkg)) {
-                healthy = false;
+                state = IntegrityState.TAMPERED;
+                lastCheckElapsedMs = now;
                 Trace.step("IntegrityGuard", "unauthorized package identity — disabled");
-                stop();
-                return;
+                return IntegrityState.TAMPERED;
             }
 
             if (!verifyCoreClasses()) {
-                healthy = false;
+                state = IntegrityState.TAMPERED;
+                lastCheckElapsedMs = now;
                 Trace.step("IntegrityGuard", "core protection class missing — disabled");
-                stop();
-                return;
+                return IntegrityState.TAMPERED;
+            }
+
+            if (apkTampered) {
+                state = IntegrityState.TAMPERED;
+                lastCheckElapsedMs = now;
+                return IntegrityState.TAMPERED;
+            }
+
+            // Cross-check SignatureGuard using tri-state semantics so transient OS errors
+            // stay UNKNOWN instead of falsely flagging the build as TAMPERED.
+            SignatureGuard.VerifyResult sigState = SignatureGuard.verifyState(c);
+            if (sigState == SignatureGuard.VerifyResult.TAMPERED) {
+                state = IntegrityState.TAMPERED;
+                lastCheckElapsedMs = now;
+                Trace.step("IntegrityGuard", "cross-check: SignatureGuard reported TAMPERED");
+                return IntegrityState.TAMPERED;
             }
 
             boolean isClone = constEquals(pkg, decode(PKG_CLONE));
@@ -69,23 +135,85 @@ public final class IntegrityGuard {
                 verifyCloneIdentityResource(c);
             }
 
-            // Passive signal only: never kill legitimate users over OEM/profiling debugger flags.
-            if (Debug.isDebuggerConnected()) {
-                Trace.step("IntegrityGuard", "warn: debugger attached");
+            // Informational runtime telemetry only — never kills the app or logs users out.
+            tamperDetected = checkRuntimeTamper();
+
+            if (scheduleScan && !apkScanCompleted) {
+                ApplicationInfo ai = c.getApplicationInfo();
+                if (ai != null && ai.sourceDir != null) {
+                    boolean requireManifest = isClone || constEquals(pkg, decode(PKG_IG));
+                    scheduleApkScan(new File(ai.sourceDir), requireManifest);
+                }
             }
 
-            ApplicationInfo ai = c.getApplicationInfo();
-            if (ai != null && ai.sourceDir != null) {
-                checkApkStructure(new File(ai.sourceDir));
+            if (apkTampered) {
+                state = IntegrityState.TAMPERED;
+                lastCheckElapsedMs = now;
+                return IntegrityState.TAMPERED;
             }
+            if (sigState == SignatureGuard.VerifyResult.AUTHENTIC) {
+                state = IntegrityState.HEALTHY;
+            } else {
+                state = IntegrityState.UNKNOWN;
+            }
+            lastCheckElapsedMs = now;
+            return state;
         } catch (Throwable t) {
-            // Never disrupt legitimate startup over transient platform or storage errors.
+            // Never disrupt legitimate startup or lose user data over transient platform/storage errors.
+            state = IntegrityState.UNKNOWN;
+            lastCheckElapsedMs = now;
             Trace.step("IntegrityGuard", "check skipped: " + t.getClass().getSimpleName());
+            return IntegrityState.UNKNOWN;
         }
     }
 
+    /**
+     * Multi-point cooldown-cached integrity gate called from INSTAVION entry screens.
+     * Returns {@code true} for {@link IntegrityState#HEALTHY} or transient {@link IntegrityState#UNKNOWN}.
+     * Calls {@link #stop()} and returns {@code false} ONLY on confirmed {@link IntegrityState#TAMPERED}.
+     */
+    public static boolean verifyOrDie(Context c, String site) {
+        if (c == null) return true;
+        long now = SystemClock.elapsedRealtime();
+        long elapsed = now - lastCheckElapsedMs;
+        if (lastCheckElapsedMs > 0L && elapsed >= 0L) {
+            if (state == IntegrityState.HEALTHY && elapsed < RECHECK_INTERVAL_MS) {
+                return true;
+            }
+            if (state == IntegrityState.UNKNOWN && elapsed < UNKNOWN_RETRY_INTERVAL_MS) {
+                return true;
+            }
+        }
+        IntegrityState res = evaluateFast(c, true);
+        if (res == IntegrityState.TAMPERED) {
+            Trace.step("IntegrityGuard", "secondary verification TAMPERED at " + site);
+            stop();
+            return false;
+        }
+        if (res == IntegrityState.UNKNOWN) {
+            Trace.step("IntegrityGuard", "secondary verification transient UNKNOWN at " + site);
+        }
+        return true;
+    }
+
+    public static IntegrityState getState() {
+        return state;
+    }
+
     public static boolean isHealthy() {
-        return healthy;
+        return state == IntegrityState.HEALTHY;
+    }
+
+    public static boolean isDigestVerificationActive() {
+        return digestManifestPresent && digestVerificationActive;
+    }
+
+    /**
+     * Informational runtime telemetry signal only ({@code TracerPid}, debugger attached, or known
+     * hooking framework names in {@code /proc/self/maps}). NEVER terminates the app or affects state.
+     */
+    public static boolean isRuntimeTamperSignalPresent() {
+        return tamperDetected;
     }
 
     private static boolean isAllowedPackage(String pkg) {
@@ -99,6 +227,7 @@ public final class IntegrityGuard {
         try {
             Class.forName("venista.app.utils.SignatureGuard");
             Class.forName("venista.app.utils.AppInit");
+            Class.forName("venista.app.features.FollowGate");
             return true;
         } catch (ClassNotFoundException e) {
             return false;
@@ -114,45 +243,305 @@ public final class IntegrityGuard {
         } catch (Throwable ignored) { }
     }
 
-    private static void checkApkStructure(File apkFile) {
-        if (!apkFile.isFile()) return;
+    private static boolean checkRuntimeTamper() {
+        boolean signal = false;
+        try {
+            if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) {
+                Trace.step("IntegrityGuard", "info: debugger attached");
+                signal = true;
+            }
+        } catch (Throwable ignored) { }
+
+        if (hasTracerPid()) {
+            Trace.step("IntegrityGuard", "info: TracerPid active");
+            signal = true;
+        }
+
+        if (hasHookFrameworkInMaps()) {
+            Trace.step("IntegrityGuard", "info: instrumentation library signal detected");
+            signal = true;
+        }
+        return signal;
+    }
+
+    private static boolean hasTracerPid() {
+        BufferedReader br = null;
+        try {
+            br = new BufferedReader(new FileReader("/proc/self/status"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("TracerPid:")) {
+                    String val = line.substring("TracerPid:".length()).trim();
+                    int pid = Integer.parseInt(val);
+                    return pid > 0;
+                }
+            }
+        } catch (Throwable ignored) {
+            // SELinux / restricted procfs is normal on modern Android; ignore safely.
+        } finally {
+            if (br != null) {
+                try { br.close(); } catch (Throwable ignored) { }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasHookFrameworkInMaps() {
+        BufferedReader br = null;
+        try {
+            br = new BufferedReader(new FileReader("/proc/self/maps"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                String lower = line.toLowerCase(Locale.ROOT);
+                if (lower.contains("frida-agent")
+                        || lower.contains("frida-gadget")
+                        || lower.contains("xposedbridge")
+                        || lower.contains("libxposed")
+                        || lower.contains("substrate")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // Normal on restricted devices; never treat read error as tampering.
+        } finally {
+            if (br != null) {
+                try { br.close(); } catch (Throwable ignored) { }
+            }
+        }
+        return false;
+    }
+
+    private static void scheduleApkScan(final File apkFile, final boolean requireManifest) {
+        if (apkFile == null || !apkFile.isFile()) return;
+        if (!scanInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            SCAN_EXEC.execute(() -> {
+                try {
+                    scanApkOnce(apkFile, requireManifest);
+                } finally {
+                    scanInFlight.set(false);
+                }
+            });
+        } catch (Throwable t) {
+            scanInFlight.set(false);
+            Trace.step("IntegrityGuard", "scan dispatch skipped: " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Opens the APK archive exactly once off the main thread for structure + digest checks. */
+    private static void scanApkOnce(File apkFile, boolean requireManifest) {
         ZipFile zf = null;
         try {
             zf = new ZipFile(apkFile);
-            ZipEntry manifest = zf.getEntry("AndroidManifest.xml");
-            ZipEntry arsc = zf.getEntry("resources.arsc");
-            ZipEntry dex = zf.getEntry("classes.dex");
-
-            if (manifest == null || arsc == null || dex == null) {
-                Trace.step("IntegrityGuard", "warn: missing core APK entry");
-            } else if (arsc.getMethod() != ZipEntry.STORED) {
-                Trace.step("IntegrityGuard", "warn: resources.arsc is not STORED");
+            boolean structureOk = checkApkStructure(zf);
+            if (!structureOk) {
+                apkTampered = true;
+                state = IntegrityState.TAMPERED;
+                apkScanCompleted = true;
+                return;
             }
-
-            Enumeration<? extends ZipEntry> entries = zf.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry e = entries.nextElement();
-                String name = e.getName();
-                if (name == null) continue;
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (lower.endsWith(".keystore")
-                        || lower.endsWith(".jks")
-                        || lower.endsWith(".p12")
-                        || lower.endsWith(".pfx")
-                        || lower.endsWith(".pk8")
-                        || lower.endsWith("signer.jar")
-                        || lower.endsWith("uber-apk-signer.jar")) {
-                    healthy = false;
-                    Trace.step("IntegrityGuard", "forbidden signing artifact inside APK — disabled");
-                    stop();
-                    return;
-                }
+            boolean digestOk = verifyApkDigest(zf, requireManifest);
+            if (!digestOk) {
+                apkTampered = true;
+                state = IntegrityState.TAMPERED;
             }
+            apkScanCompleted = true;
         } catch (Throwable t) {
-            Trace.step("IntegrityGuard", "apk check skipped: " + t.getClass().getSimpleName());
+            Trace.step("IntegrityGuard", "apk scan skipped: " + t.getClass().getSimpleName());
         } finally {
             if (zf != null) {
                 try { zf.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    private static boolean checkApkStructure(ZipFile zf) {
+        ZipEntry manifest = zf.getEntry("AndroidManifest.xml");
+        ZipEntry arsc = zf.getEntry("resources.arsc");
+
+        int dexCount = 0;
+        Enumeration<? extends ZipEntry> entries = zf.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry e = entries.nextElement();
+            String name = e.getName();
+            if (name == null) continue;
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (!name.contains("/") && lower.endsWith(".dex")) {
+                dexCount++;
+            }
+            if (lower.endsWith(".keystore")
+                    || lower.endsWith(".jks")
+                    || lower.endsWith(".p12")
+                    || lower.endsWith(".pfx")
+                    || lower.endsWith(".pk8")
+                    || lower.endsWith("signer.jar")
+                    || lower.endsWith("uber-apk-signer.jar")) {
+                Trace.step("IntegrityGuard", "forbidden signing artifact inside APK — tampered");
+                return false;
+            }
+        }
+
+        if (manifest == null || arsc == null || dexCount == 0) {
+            Trace.step("IntegrityGuard", "warn: missing core APK entry (dexCount=" + dexCount + ")");
+        } else if (arsc.getMethod() != ZipEntry.STORED) {
+            Trace.step("IntegrityGuard", "warn: resources.arsc is not STORED");
+        }
+        return true;
+    }
+
+    private static String normalizeEntryPath(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        while (s.startsWith("./")) s = s.substring(2);
+        while (s.startsWith("/")) s = s.substring(1);
+        return s;
+    }
+
+    /**
+     * Verifies build-time reference SHA-256 digests from {@code assets/instavion_integrity.json}
+     * (keys: entry names relative to APK root, values: lowercase 64-char SHA-256 hex).
+     * Rejects self-reference ({@code assets/instavion_integrity.json}) and {@code META-INF/*}.
+     * On patched Instagram / clone builds ({@code requireManifest=true}), stripping or corrupting
+     * the integrity manifest is treated as tampering; standalone dev debug builds may omit it.
+     */
+    private static boolean verifyApkDigest(ZipFile zf, boolean requireManifest) {
+        try {
+            ZipEntry refEntry = zf.getEntry(REF_ASSET_ENTRY);
+            if (refEntry == null) {
+                digestManifestPresent = false;
+                digestVerificationActive = false;
+                if (requireManifest) {
+                    Trace.step("IntegrityGuard", "required integrity manifest missing — tampered");
+                    return false;
+                }
+                return true;
+            }
+            digestManifestPresent = true;
+            byte[] refBytes = readEntryLimited(zf, refEntry, 512 * 1024);
+            if (refBytes == null) {
+                digestVerificationActive = false;
+                if (requireManifest) {
+                    Trace.step("IntegrityGuard", "integrity manifest unreadable or oversized — tampered");
+                    return false;
+                }
+                return true;
+            }
+            JSONObject obj = new JSONObject(new String(refBytes, StandardCharsets.UTF_8));
+            JSONObject entries = obj.optJSONObject("sha256");
+            if (entries == null || entries.length() == 0) {
+                digestVerificationActive = false;
+                if (requireManifest) {
+                    Trace.step("IntegrityGuard", "integrity manifest has no sha256 entries — tampered");
+                    return false;
+                }
+                return true;
+            }
+
+            Iterator<String> keys = entries.keys();
+            int checked = 0;
+            int mismatches = 0;
+            while (keys.hasNext()) {
+                String rawName = keys.next();
+                String entryName = normalizeEntryPath(rawName);
+                String lower = entryName.toLowerCase(Locale.ROOT);
+                if (entryName.isEmpty()
+                        || lower.equals(REF_ASSET_ENTRY.toLowerCase(Locale.ROOT))
+                        || lower.startsWith("meta-inf/")) {
+                    Trace.step("IntegrityGuard", "warn: ignored disallowed reference entry: " + entryName);
+                    continue;
+                }
+                String expectedHex = entries.optString(rawName, "").toLowerCase(Locale.ROOT).trim();
+                if (!isValidHexSha256(expectedHex)) {
+                    mismatches++;
+                    continue;
+                }
+                ZipEntry target = zf.getEntry(entryName);
+                if (target == null) {
+                    Trace.step("IntegrityGuard", "warn: reference entry missing: " + entryName);
+                    mismatches++;
+                    continue;
+                }
+                String actualHex = sha256Entry(zf, target);
+                if (actualHex == null) continue; // transient read issue
+                checked++;
+                if (!constEquals(actualHex, expectedHex)) {
+                    Trace.step("IntegrityGuard", "warn: digest mismatch for " + entryName);
+                    mismatches++;
+                }
+            }
+            digestVerificationActive = checked > 0;
+            if (requireManifest && checked == 0) {
+                Trace.step("IntegrityGuard", "integrity manifest produced zero verified entries — tampered");
+                return false;
+            }
+            if (mismatches > 0) {
+                Trace.step("IntegrityGuard", "reference digest check found " + mismatches + " mismatch(es)");
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            Trace.step("IntegrityGuard", "digest check failed: " + t.getClass().getSimpleName());
+            return !requireManifest;
+        }
+    }
+
+    private static boolean isValidHexSha256(String s) {
+        if (s == null || s.length() != 64) return false;
+        for (int i = 0; i < 64; i++) {
+            char ch = s.charAt(i);
+            boolean ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    private static byte[] readEntryLimited(ZipFile zf, ZipEntry entry, int maxBytes) {
+        if (entry.getSize() > maxBytes) return null;
+        InputStream in = null;
+        try {
+            in = zf.getInputStream(entry);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            int total = 0;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > maxBytes) return null;
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    private static String sha256Entry(ZipFile zf, ZipEntry entry) {
+        InputStream in = null;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            in = zf.getInputStream(entry);
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                md.update(buf, 0, n);
+            }
+            byte[] digest = md.digest();
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16))
+                  .append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Throwable ignored) { }
             }
         }
     }

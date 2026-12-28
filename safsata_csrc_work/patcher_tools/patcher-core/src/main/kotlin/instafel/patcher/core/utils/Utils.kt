@@ -91,9 +91,11 @@ object Utils {
 
     fun zipDirectory(sourceDir: Path, zipFilePath: Path) {
         ZipOutputStream(FileOutputStream(zipFilePath.toFile())).use { zipOut ->
-            Files.walk(sourceDir).forEach { path ->
-                val zipEntryName = sourceDir.relativize(path).toString().replace("\\", "/")
-                try {
+            Files.walk(sourceDir).use { stream ->
+                val it = stream.iterator()
+                while (it.hasNext()) {
+                    val path = it.next()
+                    val zipEntryName = sourceDir.relativize(path).toString().replace("\\", "/")
                     if (Files.isDirectory(path)) {
                         if (zipEntryName.isNotEmpty()) {
                             zipOut.putNextEntry(ZipEntry("$zipEntryName/"))
@@ -104,8 +106,6 @@ object Utils {
                         Files.copy(path, zipOut)
                         zipOut.closeEntry()
                     }
-                } catch (e: IOException) {
-                    e.printStackTrace()
                 }
             }
         }

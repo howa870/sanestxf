@@ -58,7 +58,8 @@ public class GeneralFn {
     }
 
     public static String encodeString(String string) {
-        return Base64.encodeToString(string.getBytes(), Base64.NO_WRAP);
+        if (string == null) return "";
+        return Base64.encodeToString(string.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
     public static String decodeString(String string) {

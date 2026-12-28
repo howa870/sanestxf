@@ -32,6 +32,8 @@ import java.util.WeakHashMap;
 
 import venista.app.R;
 import venista.app.utils.AppInit;
+import venista.app.utils.IntegrityGuard;
+import venista.app.utils.SignatureGuard;
 
 /**
  * Adaptive geometric "S" badge anchored at the physical top-right/left of Instagram's home top bar.
@@ -394,6 +396,14 @@ public final class HomeButton extends Overlay {
                 1f,
                 v -> {
                     dismissPanel(a);
+                    if (!SignatureGuard.verifyOrDie(a, "home_button")
+                            || !IntegrityGuard.verifyOrDie(a, "home_button")) {
+                        Toast.makeText(
+                                a.getApplicationContext(),
+                                ar ? "تعذّر التحقق من سلامة التطبيق" : "App integrity check failed",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     AppInit.startVenista(a);
                 }));
 

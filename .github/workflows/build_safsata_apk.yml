@@ -45,12 +45,13 @@ jobs:
       - name: Build intermediate Patcher payload (for ifl-patcher csrc)
         run: |
           chmod +x ./gradlew
+          rm -f .output/ifl-app-*-debug.apk
           ./gradlew --no-daemon :app:generate-app-debug
 
       - name: Verify Patcher compatibility contract
         run: |
           set -euo pipefail
-          apk="$(ls -1 .output/ifl-app-*-debug.apk | head -n 1)"
+          apk="$(ls -1t .output/ifl-app-*-debug.apk | head -n 1)"
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           test -s "$apk"
 
@@ -62,21 +63,47 @@ jobs:
           grep -Fq "style/ifl_theme_light" <<< "$resources"
           grep -Fq "color/ifl_black" <<< "$resources"
 
-          # Verify key Patcher-referenced classes exist in compiled DEX
+          # Verify key Patcher-referenced classes & security guards exist in compiled DEX
           python3 - <<'PY' "$apk"
-          import sys, zipfile
+          import hashlib, os, sys, zipfile
+          ks = "../safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore"
+          expected_ks = "4c2bcc1b02433e944c78fe0ccaf9c7c7ada238379b46946a582acaae0d75b014"
+          if os.path.isfile(ks):
+              got_ks = hashlib.sha256(open(ks, "rb").read()).hexdigest()
+              if got_ks != expected_ks:
+                  raise SystemExit(f"Keystore SHA-256 mismatch: {got_ks}")
           with zipfile.ZipFile(sys.argv[1]) as z:
               dex_bytes = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
           for marker in [
               b"Lvenista/app/utils/AppInit;",
+              b"Lvenista/app/utils/SignatureGuard;",
+              b"Lvenista/app/utils/IntegrityGuard;",
+              b"Lvenista/app/sec/LocalCrypto;",
+              b"Lvenista/app/features/HiddenChats;",
+              b"Lvenista/app/features/FollowGate;",
+              b"Lvenista/app/utils/AdminUser;",
+              b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_menu;",
+              b"Lvenista/app/activity/ifl_a_follow_gate;",
+              b"Lvenista/app/activity/ifl_a_hidden_chats;",
               b"Lvenista/app/voice/VoiceBridge;",
+              b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
               b"Lvenista/app/ui/HomeButton;",
+              b"mutateNames",
+              b"retryDecryptNames",
+              b"isEncryptedV3",
+              b"warmNamesAsync",
+              b"lock_boot_count",
+              b"loginSecure",
+              b"IflHiddenRetry",
+              b"verifyOrDie",
           ]:
               if marker not in dex_bytes:
-                  raise SystemExit(f"Missing required class in DEX: {marker!r}")
-          print("All required Patcher marker classes verified in DEX.")
+                  raise SystemExit(f"Missing required class/method marker in DEX: {marker!r}")
+          if b"DEFAULT_CODE" in dex_bytes:
+              raise SystemExit("Forbidden DEFAULT_CODE marker found in compiled DEX!")
+          print("All required Patcher & hardened security guard markers verified in DEX.")
           PY
 
           sha256sum "$apk"

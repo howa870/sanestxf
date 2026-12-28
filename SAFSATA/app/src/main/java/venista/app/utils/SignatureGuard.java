@@ -8,6 +8,7 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.os.Build;
 import android.os.Process;
+import android.os.SystemClock;
 
 import java.security.MessageDigest;
 
@@ -36,6 +37,18 @@ public final class SignatureGuard {
         0x4A, 0x59, 0x52, 0x55, 0x4F, 0x48, 0x5D, 0x12, 0x5D, 0x4C, 0x4C
     }; // "venista.app" XOR MASK
 
+    public enum VerifyResult {
+        AUTHENTIC,
+        UNKNOWN,
+        TAMPERED
+    }
+
+    private static final long RECHECK_INTERVAL_MS = 60_000L;
+    private static final long UNKNOWN_RETRY_INTERVAL_MS = 15_000L;
+    private static volatile VerifyResult lastResult = VerifyResult.UNKNOWN;
+    private static volatile boolean lastVerified;
+    private static volatile long lastCheckElapsedMs;
+
     private SignatureGuard() {}
 
     /**
@@ -55,51 +68,135 @@ public final class SignatureGuard {
     /** Must be the first thing INSTAVION runs. Never lets a re-signed copy continue. */
     public static void check(Context c) {
         if (c == null) return;
+        VerifyResult result = evaluate(c);
+        if (result == VerifyResult.TAMPERED) {
+            die(c);
+        }
+    }
+
+    private static VerifyResult evaluate(Context c) {
+        if (c == null) return VerifyResult.UNKNOWN;
+        long now = SystemClock.elapsedRealtime();
         try {
             if (isStandaloneDevDebug(c)) {
+                lastResult = VerifyResult.AUTHENTIC;
+                lastVerified = true;
+                lastCheckElapsedMs = now;
                 Trace.step("SignatureGuard", "dev standalone debug build — check skipped");
-                return;
+                return VerifyResult.AUTHENTIC;
             }
             SharedPreferences sp = c.getSharedPreferences(SYS, Context.MODE_PRIVATE);
             String want = expected();
             if (want == null || want.isEmpty()) {
                 String live = liveHash(c);
+                lastResult = VerifyResult.UNKNOWN;
+                lastVerified = false;
+                lastCheckElapsedMs = now;
                 Trace.step("SignatureGuard", "no expected hash set; signature=" + live);
-                return;
+                return VerifyResult.UNKNOWN;
             }
 
             SigState state = inspectSignatures(c);
             if (state == null) {
                 // Transient PackageManager failure: do not brick a legitimate install on an unreadable state.
                 // Still respect a previously confirmed tamper flag.
-                if (sp.getBoolean(DEAD, false)) die(c);
+                if (sp.getBoolean(DEAD, false)) {
+                    lastResult = VerifyResult.TAMPERED;
+                    lastVerified = false;
+                    lastCheckElapsedMs = now;
+                    return VerifyResult.TAMPERED;
+                }
+                lastResult = VerifyResult.UNKNOWN;
+                lastVerified = false;
+                lastCheckElapsedMs = now;
                 Trace.step("SignatureGuard", "signature unreadable (transient) — skipped");
-                return;
+                return VerifyResult.UNKNOWN;
             }
             if (state.multipleSigners) {
-                sp.edit().putBoolean(DEAD, true).apply();
+                sp.edit().putBoolean(DEAD, true).commit();
+                lastResult = VerifyResult.TAMPERED;
+                lastVerified = false;
+                lastCheckElapsedMs = now;
                 Trace.step("SignatureGuard", "unauthorized multiple signers detected — disabled");
-                die(c);
-                return;
+                return VerifyResult.TAMPERED;
             }
             if (!isValidHexSha256(state.activeSha256)) {
-                if (sp.getBoolean(DEAD, false)) die(c);
+                if (sp.getBoolean(DEAD, false)) {
+                    lastResult = VerifyResult.TAMPERED;
+                    lastVerified = false;
+                    lastCheckElapsedMs = now;
+                    return VerifyResult.TAMPERED;
+                }
+                lastResult = VerifyResult.UNKNOWN;
+                lastVerified = false;
+                lastCheckElapsedMs = now;
                 Trace.step("SignatureGuard", "invalid digest shape — skipped");
-                return;
+                return VerifyResult.UNKNOWN;
             }
             if (!constEquals(state.activeSha256, want)) {
-                sp.edit().putBoolean(DEAD, true).apply();
+                sp.edit().putBoolean(DEAD, true).commit();
+                lastResult = VerifyResult.TAMPERED;
+                lastVerified = false;
+                lastCheckElapsedMs = now;
                 Trace.step("SignatureGuard", "signature mismatch: build was re-signed or repackaged — disabled");
-                die(c);
-                return;
+                return VerifyResult.TAMPERED;
             }
             // Genuine match verified right now: clear any stale flag to prevent false-positive lockouts.
+            lastResult = VerifyResult.AUTHENTIC;
+            lastVerified = true;
+            lastCheckElapsedMs = now;
             if (sp.getBoolean(DEAD, false)) {
-                sp.edit().remove(DEAD).apply();
+                sp.edit().remove(DEAD).commit();
             }
+            return VerifyResult.AUTHENTIC;
         } catch (Throwable t) {
+            lastResult = VerifyResult.UNKNOWN;
+            lastVerified = false;
+            lastCheckElapsedMs = now;
             Trace.step("SignatureGuard", "check skipped: " + t.getClass().getSimpleName());
+            return VerifyResult.UNKNOWN;
         }
+    }
+
+    /**
+     * Returns cached signing verification state within cooldown windows:
+     * {@link #RECHECK_INTERVAL_MS} for {@link VerifyResult#AUTHENTIC},
+     * {@link #UNKNOWN_RETRY_INTERVAL_MS} for transient {@link VerifyResult#UNKNOWN}.
+     * Confirmed {@link VerifyResult#TAMPERED} is never bypassed.
+     */
+    public static VerifyResult verifyState(Context c) {
+        if (c == null) return VerifyResult.UNKNOWN;
+        long now = SystemClock.elapsedRealtime();
+        long elapsed = now - lastCheckElapsedMs;
+        if (elapsed >= 0L && lastCheckElapsedMs > 0L) {
+            if (lastResult == VerifyResult.AUTHENTIC && elapsed < RECHECK_INTERVAL_MS) {
+                return VerifyResult.AUTHENTIC;
+            }
+            if (lastResult == VerifyResult.UNKNOWN && elapsed < UNKNOWN_RETRY_INTERVAL_MS) {
+                return VerifyResult.UNKNOWN;
+            }
+        }
+        return evaluate(c);
+    }
+
+    /**
+     * Multi-point verification gate called from INSTAVION entry screens.
+     * Returns {@code true} for {@link VerifyResult#AUTHENTIC} or transient {@link VerifyResult#UNKNOWN}
+     * (never bricks legitimate installs on OS errors). Calls {@link #die(Context)} and returns
+     * {@code false} ONLY for confirmed {@link VerifyResult#TAMPERED}.
+     */
+    public static boolean verifyOrDie(Context c, String site) {
+        if (c == null) return true;
+        VerifyResult result = verifyState(c);
+        if (result == VerifyResult.TAMPERED) {
+            Trace.step("SignatureGuard", "secondary verification TAMPERED at " + site);
+            die(c);
+            return false;
+        }
+        if (result == VerifyResult.UNKNOWN) {
+            Trace.step("SignatureGuard", "secondary verification transient UNKNOWN at " + site);
+        }
+        return true;
     }
 
     /** Returns true only when this installation passes signing verification (or is standalone dev debug). */
@@ -113,7 +210,13 @@ public final class SignatureGuard {
             if (state == null || state.multipleSigners || !isValidHexSha256(state.activeSha256)) {
                 return false;
             }
-            return constEquals(state.activeSha256, want);
+            boolean ok = constEquals(state.activeSha256, want);
+            if (ok) {
+                lastResult = VerifyResult.AUTHENTIC;
+                lastVerified = true;
+                lastCheckElapsedMs = SystemClock.elapsedRealtime();
+            }
+            return ok;
         } catch (Throwable ignored) {
             return false;
         }

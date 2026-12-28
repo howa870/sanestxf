@@ -10,10 +10,12 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Holds a few short constants that must not be readable in a decompiled dump. Each is kept as an
- * AES-GCM blob and only assembled in memory when first asked for; the key is never present as a
- * literal — it is rebuilt from a scrambled table at call time and immediately hashed. There is no
- * telling string anywhere in here, so a search of the dex turns up nothing useful.
+ * Obfuscated table of non-secret public URLs and short UI constants (Telegram/Instagram links, etc.).
+ *
+ * SECURITY CLASSIFICATION: OBFUSCATION ONLY — NOT cryptographic secrecy.
+ * Because the key derivation table is embedded inside the compiled DEX, a reverse engineer can
+ * extract the values directly. Never store private keys, passwords, or real secrets here; use
+ * {@link LocalCrypto} (Android Keystore AES-256-GCM) for sensitive local data.
  */
 public final class Vt {
     private static final int[] M = {0x5A, 0x3C, 0x71, 0x2E, 0x6B};
@@ -57,9 +59,13 @@ public final class Vt {
     private static byte[] sk() throws Exception {
         char[] seed = new char[K.length];
         for (int j = 0; j < K.length; j++) seed[j] = (char) (K[j] ^ M[j % M.length]);
-        byte[] h = MessageDigest.getInstance("SHA-256").digest(new String(seed).getBytes(StandardCharsets.UTF_8));
-        java.util.Arrays.fill(seed, '\0');
-        return h;
+        byte[] seedBytes = new String(seed).getBytes(StandardCharsets.UTF_8);
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(seedBytes);
+        } finally {
+            LocalCrypto.wipe(seed);
+            LocalCrypto.wipe(seedBytes);
+        }
     }
 
     private Vt() {}

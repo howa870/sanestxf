@@ -1,7 +1,8 @@
 # INSTAVION / SAFSATA R8 & ProGuard rules
-# Enables obfuscation, shrinking, and metadata reduction on release builds while
-# preserving every class, method, and field referenced by Smali hooks, Patcher,
-# AndroidManifest (ifl_data.xml), resources, and reflection.
+# Tight surgical rules: obfuscates and shrinks internal code, security helper
+# internals, crypto wrappers, and unhooked UI classes on release builds while
+# preserving ONLY exact Patcher/Smali hook signatures, AndroidManifest components,
+# and Class.forName(...) reflection targets.
 
 # --- Obfuscation & structural hardening ---
 -repackageclasses 'venista.app.internal'
@@ -25,89 +26,151 @@
     @androidx.annotation.Keep *;
 }
 
-# --- Patcher BuildProject.kt direct Smali edits ---
--keep class venista.app.AppEnv { *; }
-
-# --- AndroidManifest / ifl_data.xml components ---
--keep public class venista.app.activity.** extends android.app.Activity { *; }
--keep public class venista.app.activity.** {
-    public <init>(...);
-    protected void onCreate(...);
+# --- Patcher BuildProject.kt direct Smali field patch ---
+-keep class venista.app.AppEnv {
+    public static boolean PRODUCTION_MODE;
+    public static java.lang.String IFL_VERSION;
+    public static java.lang.String GENERATION_ID;
+    public static java.lang.String IG_VERSION;
+    public static java.lang.String IG_VERSION_CODE;
+    public static java.lang.String PATCHER_VERSION;
+    public static java.lang.String PATCHER_TAG;
+    public static java.lang.String COMMIT;
+    public static java.lang.String BRANCH;
+    public static java.lang.String APPLIED_PATCHES;
+    public static boolean isPatchApplied(java.lang.String);
 }
--keep public class venista.app.utils.AppFileProvider { *; }
 
-# --- Patcher & Smali hook entry points (exact names required) ---
--keep class venista.app.utils.AppInit { *; }
--keep class venista.app.utils.AppCrashHandler { *; }
--keep class venista.app.utils.AppHomeSheet { *; }
--keep class venista.app.utils.DevHolder { *; }
--keep class venista.app.utils.HomeSheetHandler { *; }
--keep class venista.app.utils.SignatureGuard { *; }
--keep class venista.app.utils.IntegrityGuard { *; }
+# --- AndroidManifest / ifl_data.xml components (constructors & lifecycle only) ---
+-keep public class venista.app.activity.** extends android.app.Activity {
+    public <init>();
+    protected void onCreate(android.os.Bundle);
+}
+-keep public class venista.app.utils.AppFileProvider {
+    public <init>();
+}
 
--keep class venista.app.features.Features { *; }
--keep class venista.app.features.HiddenChats { *; }
--keep class venista.app.features.LocalBadge { *; }
--keep class venista.app.features.MediaCapture { *; }
--keep class venista.app.features.ViewOnce { *; }
--keep class venista.app.features.FollowGate { *; }
--keep class venista.app.features.Usage { *; }
--keep class venista.app.features.TextShortcutsEngine { *; }
+# --- Core guard entry points & Class.forName(...) targets ---
+# Class names and public entry methods stay intact; all internal helpers,
+# constants, XOR tables, and digest routines are obfuscated by R8.
+-keep class venista.app.utils.SignatureGuard {
+    public static void check(android.content.Context);
+    public static boolean verifyOrDie(android.content.Context, java.lang.String);
+    public static boolean isAuthentic(android.content.Context);
+}
+-keep class venista.app.utils.IntegrityGuard {
+    public static void check(android.content.Context);
+    public static boolean verifyOrDie(android.content.Context, java.lang.String);
+    public static boolean isHealthy();
+    public static boolean isRuntimeTamperSignalPresent();
+}
+-keep class venista.app.features.FollowGate {
+    public static void openSettings(android.content.Context);
+}
 
--keep class venista.app.ghost.GhostMode { *; }
--keep class venista.app.call.CallRecorder { *; }
--keep class venista.app.font.FontManager { *; }
--keep class venista.app.dm.DmDates { *; }
--keep class venista.app.dm.DmHistory { *; }
+# --- Exact Patcher / Smali hook entry points (verified against patcher-core) ---
+-keep class venista.app.utils.AppInit {
+    public static void setContext(android.app.Application);
+    public static void triggerCheckUpdates(android.app.Activity);
+    public static void triggerUploadMapping(android.app.Activity);
+    public static void startVenista();
+    public static void startVenista(android.app.Activity);
+}
+-keep class venista.app.utils.AppCrashHandler {
+    public <init>(android.content.Context);
+}
+-keep class venista.app.utils.AppHomeSheet {
+    public static void dismissSheetDialog();
+}
+-keep class venista.app.utils.DevHolder {
+    public static com.instagram.mainactivity.InstagramMainActivity getActivity();
+    public static com.instagram.common.session.UserSession getSession();
+    public static void set(com.instagram.mainactivity.InstagramMainActivity, com.instagram.common.session.UserSession);
+}
+-keep class venista.app.utils.HomeSheetHandler {
+    public <init>(android.content.Context);
+}
 
--keep class venista.app.media.UrlCatalog { *; }
--keep class venista.app.media.StoryMentions { *; }
--keep class venista.app.media.DownloadProgress { *; }
--keep class venista.app.media.CommentTools { *; }
--keep class venista.app.media.BioTools { *; }
--keep class venista.app.media.StoryTools { *; }
--keep class venista.app.media.ChatTools { *; }
--keep class venista.app.media.ThreadsHider { *; }
--keep class venista.app.media.StoryMentionBadge { *; }
+-keep class venista.app.call.CallRecorder {
+    public static void onMic(android.media.AudioRecord, java.nio.ByteBuffer, int);
+    public static void onPlayout(android.media.AudioTrack, java.nio.ByteBuffer, int);
+    public static void onPlayoutAny(android.media.AudioTrack, java.nio.ByteBuffer, int);
+    public static void onPlayoutBytes(android.media.AudioTrack, byte[], int, int);
+    public static void onPlayoutFloats(android.media.AudioTrack, float[], int, int);
+    public static void onPlayoutHybrid(android.media.AudioTrack, java.nio.ByteBuffer, int);
+    public static void onPlayoutShorts(android.media.AudioTrack, short[], int, int);
+}
 
--keep class venista.app.sec.NetBlock { *; }
--keep class venista.app.sec.St { *; }
--keep class venista.app.sec.Vt { *; }
--keep class venista.app.sec.RemoteConfig { *; }
--keep class venista.app.sec.UpdateGate { *; }
+-keep class venista.app.font.FontManager {
+    public static boolean emojiReplaced();
+    public static android.graphics.Typeface map(android.graphics.Typeface);
+}
 
--keep class venista.app.voice.VoiceBridge { *; }
--keep class venista.app.voice.VoiceGlue { *; }
--keep class venista.app.story.StoryFonts { *; }
--keep class venista.app.story.StoryFontBar { *; }
--keep class venista.app.trace.Trace { *; }
--keep class venista.app.diag.Diag { *; }
--keep class venista.app.archive.VisitLog { *; }
--keep class venista.app.ota.CheckUpdates { *; }
--keep class venista.app.managers.OverridesManager { *; }
--keep class venista.app.utils.localization.LocalizationUtils { *; }
--keep class venista.app.utils.AdminUser { *; }
--keep class venista.app.utils.UploadMapping { *; }
+-keep class venista.app.dm.DmDates {
+    public static java.lang.String format(android.content.Context, long);
+}
 
--keep class venista.app.ui.InstagramChromeLayout { *; }
--keep class venista.app.ui.HomeButton { *; }
--keep class venista.app.ui.MenuView { *; }
--keep class venista.app.ui.GhostModeSheet { *; }
--keep class venista.app.ui.SheetExtras { *; }
--keep class venista.app.ui.SafsataStyle { *; }
--keep class venista.app.ui.InstagramThemeEngine { *; }
--keep class venista.app.ui.Txt { *; }
--keep class venista.app.ui.MenuExtras { *; }
--keep class venista.app.ui.WelcomeDialog { *; }
--keep class venista.app.ui.ChatLayer { *; }
--keep class venista.app.ui.VerifiedMark { *; }
--keep class venista.app.ui.FeedHider { *; }
--keep class venista.app.ui.UiHider { *; }
--keep class venista.app.ui.BadgePainter { *; }
--keep class venista.app.ui.Cleaner { *; }
--keep class venista.app.ui.FollowListTools { *; }
--keep class venista.app.ui.EmojiImages { *; }
--keep class venista.app.ui.HiddenChatsUi { *; }
+-keep class venista.app.features.Features {
+    public static boolean employee();
+    public static boolean screenshotShield();
+    public static boolean maxVideoQuality();
+}
+
+-keep class venista.app.features.LocalBadge {
+    static java.lang.String SESSION_USER_ID_FIELD;
+    public static void forObject(java.lang.Object);
+    public static java.lang.Boolean pando(java.lang.Object, java.lang.Boolean);
+    public static java.lang.Boolean tree(java.lang.Object, int, java.lang.Boolean);
+    public static boolean treeZ(java.lang.Object, int, boolean);
+    public static void self(java.lang.String);
+}
+
+-keep class venista.app.ghost.GhostMode {
+    public static boolean isStoryGhost();
+}
+
+-keep class venista.app.features.HiddenChats {
+    public static void notify(android.app.NotificationManager, ...);
+}
+
+-keep class venista.app.media.UrlCatalog {
+    public static void record(java.lang.String);
+}
+
+-keep class venista.app.trace.Trace {
+    public static void http(java.lang.String, java.lang.String);
+}
+
+-keep class venista.app.sec.NetBlock {
+    public static void onRequest(java.net.URI);
+}
+
+-keep class venista.app.features.MediaCapture {
+    public static void considerReels(java.util.List);
+}
+
+-keep class venista.app.voice.VoiceBridge {
+    public static void attachLongPress(android.view.View);
+}
+
+-keep class venista.app.voice.VoiceGlue {
+    public java.lang.String path;
+    public <init>(java.lang.String);
+    public static void onController(java.lang.Object);
+}
+
+-keep class venista.app.story.StoryFonts {
+    public static java.lang.Class[] allow(java.lang.Class[]);
+}
+
+-keep class venista.app.media.StoryMentions {
+    public static void media(java.lang.Object);
+    public static void mention(java.lang.Object);
+}
+
+-keep class venista.app.features.ViewOnce {
+    public static void keep(java.lang.Object);
+}
 
 # --- Preserve generated resource IDs for runtime getIdentifier / Patcher merge ---
 -keep class venista.app.R$* {

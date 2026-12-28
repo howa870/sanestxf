@@ -408,11 +408,14 @@ export class GitHubActionsRunner implements PatcherRunner {
         job.patcherLog = logText.slice(-3000);
       }
 
-      job.verified = filesMeta.every((f) => f.valid);
+      const missingMarkers = verified.markers.filter((m) => !m.found).map((m) => m.name);
+      job.verified = filesMeta.every((f) => f.valid) && missingMarkers.length === 0;
       job.updatedAt = new Date().toISOString();
       if (!job.verified) {
         job.status = 'failed';
-        job.error = 'Output verification failed on server.';
+        job.error = missingMarkers.length > 0
+          ? `Output verification failed: stale or missing Smali markers (${missingMarkers.join(', ')}).`
+          : 'Output verification failed on server.';
       }
       this.saveJob(job);
     } catch (err) {
@@ -639,10 +642,10 @@ export class GitHubActionsRunner implements PatcherRunner {
           // ignore cleanup
         }
       }
-    } else if (input.sourceMode === 'build_repo') {
-      workflowSourceMode = 'build_repo';
-    } else {
+    } else if (input.sourceMode === 'latest_payload') {
       workflowSourceMode = 'latest_payload';
+    } else {
+      workflowSourceMode = 'build_repo';
     }
 
     try {

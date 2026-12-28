@@ -52,23 +52,28 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
             }
             URL url = new URL(f_url[0]);
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("ifl-admin-username", Base64.encodeToString(uname.getBytes(), Base64.NO_WRAP));
-            connection.setRequestProperty("ifl-admin-password", Base64.encodeToString(pass.getBytes(), Base64.NO_WRAP));
-            int responseCode = connection.getResponseCode();
-            if (responseCode == HttpURLConnection.HTTP_OK) {
-                BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()));
-                String inputLine;
-                StringBuilder response = new StringBuilder();
-                while ((inputLine = in.readLine()) != null) {
-                    response.append(inputLine);
+            try {
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("ifl-admin-username", Base64.encodeToString(uname.getBytes(), Base64.NO_WRAP));
+                connection.setRequestProperty("ifl-admin-password", Base64.encodeToString(pass.getBytes(), Base64.NO_WRAP));
+                int responseCode = connection.getResponseCode();
+                if (responseCode == HttpURLConnection.HTTP_OK) {
+                    try (BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                        String inputLine;
+                        StringBuilder response = new StringBuilder();
+                        while ((inputLine = in.readLine()) != null) {
+                            response.append(inputLine);
+                        }
+                        venistaResponse = new AppResponse(response.toString());
+                    }
+                } else {
+                    Log.v("SAFSATA", "Request failed with code " + responseCode);
                 }
-                in.close();
-                venistaResponse = new AppResponse(response.toString());
-            } else {
-                Log.v("SAFSATA", "Request failed with code " + responseCode);
-                venistaDialog.hide();
+            } finally {
+                connection.disconnect();
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -78,40 +83,70 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
 
     @Override
     protected void onPostExecute(AppResponse venistaResponse) {
+        if (venistaDialog != null) {
+            try { venistaDialog.hide(); } catch (Throwable ignored) { }
+        }
+        boolean canShowUi = activity != null && !activity.isFinishing() && !activity.isDestroyed();
         if (venistaResponse != null) {
             Log.v("SAFSATA", venistaResponse.getStatus());
-            
-            if (venistaResponse.getStatus().equals("SUCCESS")) {
-                AdminUser.login(activity, uname, pass);
-                AppDialog venistaDialog2 = AppDialog.createSimpleDialog(activity,
-                        "Welcome",
-                        venistaResponse.getDesc() +"\n\nDo you want a shortcut created in the menu for quick access to admin dashboard?",
-                        "Yes",
-                        "No",
-                        view -> {
-                            PreferenceManager preferenceManager = new PreferenceManager(activity);
-                            preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_show_admin_dash_as_tile, true);
 
-                            activity.finish();
-                            FollowGate.openSettings(activity);
-                        },
-                        view -> {
-                            activity.finish();
-                            GeneralFn.startIntent(activity, ifl_a_admin_dashboard.class);
-                        }
-                );
-                venistaDialog.hide();
-                venistaDialog2.show();
-            } else if (venistaResponse.getStatus().equals("AUTHENTICATION_REJECTED")){
-                venistaDialog.hide();
-                AppDialog.createSimpleAlertDialog(activity, "Error", "Authentication rejected, please check your credentials");
+            if (venistaResponse.getStatus().equals("SUCCESS")) {
+                boolean persisted = AdminUser.loginSecure(activity, uname, pass);
+                pass = null;
+                if (!canShowUi) {
+                    super.onPostExecute(venistaResponse);
+                    return;
+                }
+                boolean ar = "ar".equals(java.util.Locale.getDefault().getLanguage());
+                if (!persisted) {
+                    String title = ar ? "تنبيه أمني" : "Security Warning";
+                    String msg = ar
+                            ? "تم التحقق من الحساب، لكن فشل الحفظ الآمن عبر Keystore.\nالجلسة مؤقتة في الذاكرة فقط ولن يتم حفظها أو إنشاء اختصار، وستنتهي عند إغلاق التطبيق."
+                            : "Authentication succeeded, but secure Keystore persistence failed.\nYour session is temporary in memory only (no shortcut was created) and will expire when the app closes.";
+                    AppDialog warnDialog = AppDialog.createSimpleDialog(activity,
+                            title,
+                            msg,
+                            ar ? "متابعة مؤقتة" : "Continue",
+                            ar ? "إغلاق" : "Close",
+                            view -> {
+                                activity.finish();
+                                GeneralFn.startIntent(activity, ifl_a_admin_dashboard.class);
+                            },
+                            view -> activity.finish()
+                    );
+                    warnDialog.show();
+                } else {
+                    AppDialog venistaDialog2 = AppDialog.createSimpleDialog(activity,
+                            "Welcome",
+                            venistaResponse.getDesc() + "\n\nDo you want a shortcut created in the menu for quick access to admin dashboard?",
+                            "Yes",
+                            "No",
+                            view -> {
+                                PreferenceManager preferenceManager = new PreferenceManager(activity);
+                                preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_show_admin_dash_as_tile, true);
+
+                                activity.finish();
+                                FollowGate.openSettings(activity);
+                            },
+                            view -> {
+                                activity.finish();
+                                GeneralFn.startIntent(activity, ifl_a_admin_dashboard.class);
+                            }
+                    );
+                    venistaDialog2.show();
+                }
+            } else if (venistaResponse.getStatus().equals("AUTHENTICATION_REJECTED")) {
+                pass = null;
+                if (canShowUi) {
+                    AppDialog.createSimpleAlertDialog(activity, "Error", "Authentication rejected, please check your credentials");
+                }
+            } else {
+                pass = null;
             }
         } else {
+            pass = null;
             Log.v("SAFSATA", "venistaResponse is null on postExcute");
-            if (venistaDialog != null) {
-                venistaDialog.hide();
-            }
-            if (activity != null && !activity.isFinishing()) {
+            if (canShowUi) {
                 String msg = refusedInsecureUrl
                         ? "Secure HTTPS endpoint is required for admin login."
                         : "Request failed. Please check your connection and try again.";

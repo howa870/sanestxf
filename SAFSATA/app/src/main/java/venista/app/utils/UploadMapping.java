@@ -27,6 +27,8 @@ import java.security.NoSuchAlgorithmException;
 
 public class UploadMapping implements ApiCallbackInterface {
 
+    private static final String MAPPING_CHECK_URL = "";
+    private static final String MAPPING_UPLOAD_URL = "";
     private final String LOG_TAG = "IFL_ADMIN_MPU";
     private final Activity act;
     private final OverridesManager overridesManager;
@@ -56,9 +58,11 @@ public class UploadMapping implements ApiCallbackInterface {
                 JSONObject reqBody = new JSONObject();
                 reqBody.put("ig_version", AppEnv.IG_VERSION);
 
-                new ApiPostAdmin(this, 17, aUsername, aPassword, reqBody).execute(
-                        ""
-                );
+                if (!AdminUser.isHttpsUrl(MAPPING_CHECK_URL) || !AdminUser.isHttpsUrl(MAPPING_UPLOAD_URL)) {
+                    Log.i(LOG_TAG, "Mapping upload endpoints are disabled; skipping upload.");
+                    return;
+                }
+                new ApiPostAdmin(this, 17, aUsername, aPassword, reqBody).execute(MAPPING_CHECK_URL);
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -93,9 +97,13 @@ public class UploadMapping implements ApiCallbackInterface {
                             Toast.makeText(act, "Error while checking mapping status (EC: 4)", Toast.LENGTH_LONG).show();
                             break;
                         case "NOT_EXIST":
+                            if (!AdminUser.isHttpsUrl(MAPPING_UPLOAD_URL)) {
+                                Log.i(LOG_TAG, "Mapping upload endpoint disabled; skipping.");
+                                break;
+                            }
                             Log.i(LOG_TAG, "Mapping uploading request is sending...");
                             new AdminUploadMapping(this, 10,
-                                    aUsername, aPassword, overridesManager.getMappingFile()).execute("");
+                                    aUsername, aPassword, overridesManager.getMappingFile()).execute(MAPPING_UPLOAD_URL);
                             break;
                     }
                     break;

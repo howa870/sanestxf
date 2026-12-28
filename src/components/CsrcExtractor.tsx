@@ -122,7 +122,7 @@ export function CsrcExtractor({ lang }: { lang: PreviewLang }) {
 
   const [status, setStatus] = useState<PatcherStatus | null>(null);
   const [statusErr, setStatusErr] = useState<string | null>(null);
-  const [sourceMode, setSourceMode] = useState<PatcherSourceMode>('latest_payload');
+  const [sourceMode, setSourceMode] = useState<PatcherSourceMode>('build_repo');
   const [patcherTag, setPatcherTag] = useState('latest');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 

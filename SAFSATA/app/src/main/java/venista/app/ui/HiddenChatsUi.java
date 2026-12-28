@@ -27,6 +27,11 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import venista.app.R;
 import venista.app.diag.Diag;
@@ -46,6 +51,13 @@ public final class HiddenChatsUi {
     private static boolean installed;
     private static final WeakHashMap<Activity, Tracker> TRACKERS = new WeakHashMap<>();
     private static final WeakHashMap<EditText, Boolean> WATCHED = new WeakHashMap<>();
+    private static final ScheduledExecutorService SEARCH_CRYPTO_EXEC = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "InstavionHiddenSearch");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    private static final long SEARCH_DEBOUNCE_MS = 450L;
     /** A hidden chat the user chose to open: not covered in the search results meanwhile. */
     private static String revealed;
 
@@ -65,6 +77,7 @@ public final class HiddenChatsUi {
             @Override public void onActivityDestroyed(Activity a) {
                 Tracker t = TRACKERS.remove(a);
                 if (t != null) {
+                    t.cancelPendingSearch();
                     try {
                         a.getWindow().getDecorView().getViewTreeObserver().removeOnPreDrawListener(t);
                     } catch (Throwable ignored) { }
@@ -117,8 +130,26 @@ public final class HiddenChatsUi {
         new AlertDialog.Builder(a, dialogTheme(a))
                 .setMessage(Txt.s(R.string.ifl_hidden_confirm, name))
                 .setPositiveButton(Txt.s(R.string.ifl_hidden_hide), (d, w) -> {
-                    HiddenChats.hide(a, name);
-                    Toast.makeText(a, Txt.s(R.string.ifl_hidden_done, name, HiddenChats.MASKED_CODE), Toast.LENGTH_LONG).show();
+                    boolean ar = "ar".equals(java.util.Locale.getDefault().getLanguage());
+                    Runnable doHide = () -> {
+                        if (HiddenChats.hide(a, name)) {
+                            Toast.makeText(a, Txt.s(R.string.ifl_hidden_done, name, HiddenChats.MASKED_CODE), Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(a,
+                                    HiddenChats.isDecryptLocked()
+                                            ? (ar ? "تعذّر حفظ التغييرات لحماية بياناتك المشفرة القديمة"
+                                                  : "Save blocked to protect existing encrypted hidden chats")
+                                            : (ar ? "تعذّر حفظ المحادثة المخفية بأمان"
+                                                  : "Could not save hidden chat securely"),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    };
+                    if (!HiddenChats.hasCustomCodeFast(a)) {
+                        promptSetupCode(a, doHide);
+                        return;
+                    }
+                    HiddenChats.warmCodeMigrationAsync(a);
+                    doHide.run();
                 })
                 .setNegativeButton(Txt.s(android.R.string.cancel), null)
                 .show();
@@ -253,6 +284,7 @@ public final class HiddenChatsUi {
         long lastScan;
         final Rect r = new Rect();
         final int[] origin = new int[2];
+        private ScheduledFuture<?> pendingSearch;
         int color = 0xFF000000;
 
         Tracker(Activity a) {
@@ -262,10 +294,23 @@ public final class HiddenChatsUi {
                     && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) color = tv.data | 0xFF000000;
         }
 
+        void cancelPendingSearch() {
+            ScheduledFuture<?> f = pendingSearch;
+            pendingSearch = null;
+            if (f != null) {
+                f.cancel(false);
+            }
+        }
+
         @Override public boolean onPreDraw() {
             try {
                 watchSearch();
-                if (HiddenChats.names().isEmpty()) {
+                java.util.Set<String> cached = HiddenChats.namesIfLoaded();
+                if (cached == null) {
+                    HiddenChats.warmNamesAsync(a);
+                    return true;
+                }
+                if (cached.isEmpty()) {
                     clear();
                     return true;
                 }
@@ -399,7 +444,10 @@ public final class HiddenChatsUi {
                 else if (who == null && isFolded && !nodes.isEmpty()) { unfold(row); changed = true; }
             }
             // rows whose chat was unhidden
-            if (HiddenChats.names().isEmpty()) for (View r : new ArrayList<>(folded.keySet())) { unfold(r); changed = true; }
+            java.util.Set<String> cachedNames = HiddenChats.namesIfLoaded();
+            if (cachedNames == null || cachedNames.isEmpty()) {
+                for (View r : new ArrayList<>(folded.keySet())) { unfold(r); changed = true; }
+            }
             return changed;
         }
 
@@ -499,25 +547,42 @@ public final class HiddenChatsUi {
             for (View r : new ArrayList<>(folded.keySet())) unfold(r);
         }
 
-        /** The inbox search field: the secret code opens the hidden chats. */
+        /**
+         * The inbox search field: checks the secret code strictly off the main thread with debounce
+         * and read-only verification so normal searches never freeze or trigger lockouts.
+         */
         private void watchSearch() {
             int sid = id(a, "search_bar_real_field");
             View v = sid == 0 ? null : a.getWindow().getDecorView().findViewById(sid);
             if (!(v instanceof EditText) || WATCHED.containsKey(v)) return;
             final EditText field = (EditText) v;
             WATCHED.put(field, Boolean.TRUE);
-            Diag.note("hidden.search", "watching the inbox search field");
+            Diag.note("hidden.search", "watching the inbox search field (debounced background)");
+            final AtomicInteger seq = new AtomicInteger(0);
             field.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) { }
                 @Override public void onTextChanged(CharSequence s, int st, int b, int c) { }
                 @Override public void afterTextChanged(Editable s) {
-                    if (!HiddenChats.matchesCode(a, s.toString())) return;
-                    field.post(() -> {
-                        field.setText("");
-                        // the hidden chats open on their own page, never inside the chats list
-                        unlock(a, () -> a.startActivity(new android.content.Intent(a, venista.app.activity.ifl_a_hidden_chats.class)
-                                .putExtra("vault", true)));
-                    });
+                    final int token = seq.incrementAndGet();
+                    cancelPendingSearch();
+                    if (!HiddenChats.hasCustomCodeFast(a)) return;
+                    final String raw = s == null ? "" : s.toString();
+                    final String cleaned = HiddenChats.clean(raw);
+                    if (cleaned.length() < 3) return;
+                    pendingSearch = SEARCH_CRYPTO_EXEC.schedule(() -> {
+                        if (seq.get() != token || a.isFinishing() || a.isDestroyed()) return;
+                        if (!HiddenChats.matchesCodeForSearch(a, raw)) return;
+                        if (seq.get() != token || a.isFinishing() || a.isDestroyed()) return;
+                        field.post(() -> {
+                            if (seq.get() != token || a.isFinishing() || a.isDestroyed()) return;
+                            Editable cur = field.getText();
+                            if (cur == null || !raw.equals(cur.toString())) return;
+                            field.setText("");
+                            // the hidden chats open on their own page, never inside the chats list
+                            unlock(a, () -> a.startActivity(new android.content.Intent(a, venista.app.activity.ifl_a_hidden_chats.class)
+                                    .putExtra("vault", true)));
+                        });
+                    }, SEARCH_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
                 }
             });
         }
@@ -531,66 +596,107 @@ public final class HiddenChatsUi {
         return HiddenChats.clean(s);
     }
 
-    // ---- the hidden chats list --------------------------------------------------------------------
+    // ---- hidden chats settings & code setup -------------------------------------------------------
 
-    private static void showHidden(Activity a, EditText search) {
-        final List<String> names = new ArrayList<>(HiddenChats.names());
-        java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-        AlertDialog.Builder b = new AlertDialog.Builder(a, dialogTheme(a))
-                .setTitle(Txt.s(R.string.ifl_hidden_title));
-        if (names.isEmpty()) b.setMessage(Txt.s(R.string.ifl_hidden_empty));
-        else b.setItems(names.toArray(new String[0]), (d, which) -> {
-            String name = names.get(which);
-            String[] acts = {Txt.s(R.string.ifl_hidden_open), Txt.s(R.string.ifl_hidden_unhide)};
-            new AlertDialog.Builder(a, dialogTheme(a))
-                    .setTitle(name)
-                    .setItems(acts, (d2, w2) -> {
-                        if (w2 == 0) {
-                            // show it in the search results, uncovered, so a tap opens it
-                            revealed = name;
-                            if (search != null) {
-                                search.setText(name);
-                                search.setSelection(search.length());
-                            }
-                        } else {
-                            HiddenChats.unhide(a, name);
-                            Toast.makeText(a, Txt.s(R.string.ifl_hidden_unhidden, name), Toast.LENGTH_SHORT).show();
-                        }
-                    })
-                    .show();
-        });
-        b.setNegativeButton(Txt.s(android.R.string.cancel), null).show();
-    }
-
-    /** Settings: change the code, mute or mask notifications, unhide everything. Behind the lock. */
     /** Lets one hidden chat show while it is opened from the hidden chats page. */
     public static void reveal(String name) {
         revealed = name;
     }
 
-    /** Opens the hidden chats page, after the phone's lock check. */
+    /** Opens the hidden chats page, prompting for initial code setup on first activation. */
     public static void settings(Activity a) {
+        HiddenChats.warmNamesAsync(a);
+        HiddenChats.warmCodeMigrationAsync(a);
+        if (!HiddenChats.hasCustomCodeFast(a)) {
+            unlock(a, () -> promptSetupCode(a, () ->
+                    a.startActivity(new android.content.Intent(a, venista.app.activity.ifl_a_hidden_chats.class))));
+            return;
+        }
         unlock(a, () -> a.startActivity(new android.content.Intent(a, venista.app.activity.ifl_a_hidden_chats.class)));
     }
 
     public static void changeCode(Activity a) {
-        EditText e = new EditText(a);
-        e.setHint(HiddenChats.MASKED_CODE);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        promptSetupCode(a, null);
+    }
+
+    private static void promptSetupCode(Activity a, Runnable onSaved) {
+        boolean ar = "ar".equals(java.util.Locale.getDefault().getLanguage());
+        boolean firstTime = !HiddenChats.hasCustomCodeFast(a);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(a);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
         int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
-        FrameLayout box = new FrameLayout(a);
         box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(e);
-        new AlertDialog.Builder(a, dialogTheme(a))
-                .setTitle(Txt.s(R.string.ifl_hidden_code_title))
+
+        EditText first = new EditText(a);
+        first.setHint(ar ? "أدخل رمزاً سرياً خاصاً (4 أحرف على الأقل)" : "Enter secret code (min 4 characters)");
+        first.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(first);
+
+        EditText confirm = new EditText(a);
+        confirm.setHint(ar ? "أعد إدخال الرمز للتأكيد" : "Confirm secret code");
+        confirm.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = Math.round(10 * a.getResources().getDisplayMetrics().density);
+        box.addView(confirm, clp);
+
+        final AlertDialog dialog = new AlertDialog.Builder(a, dialogTheme(a))
+                .setTitle(firstTime
+                        ? (ar ? "تعيين رمز المحادثات المخفية" : "Set Hidden Chats Code")
+                        : Txt.s(R.string.ifl_hidden_code_title))
+                .setMessage(firstTime
+                        ? (ar ? "لحماية خصوصيتك، يجب تعيين رمز سري خاص بك قبل استخدام المحادثات المخفية."
+                              : "For your privacy, set a personal secret code before using hidden chats.")
+                        : null)
                 .setView(box)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String c = e.getText().toString().trim();
-                    if (c.length() >= 3) HiddenChats.setCode(a, c);
-                    else Toast.makeText(a, Txt.s(R.string.ifl_hidden_code_short), Toast.LENGTH_SHORT).show();
-                })
+                .setPositiveButton(android.R.string.ok, null)
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+
+        dialog.setOnShowListener(di -> {
+            final android.widget.Button okBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            okBtn.setOnClickListener(v -> {
+                String c1 = first.getText().toString().trim();
+                String c2 = confirm.getText().toString().trim();
+                if (HiddenChats.clean(c1).length() < HiddenChats.MIN_NEW_CODE_LENGTH) {
+                    Toast.makeText(a,
+                            ar ? "يجب أن يتكون الرمز من 4 أحرف على الأقل" : "Secret code must be at least 4 characters",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (!HiddenChats.clean(c1).equals(HiddenChats.clean(c2))) {
+                    Toast.makeText(a,
+                            ar ? "الرمزان غير متطابقين" : "Secret codes do not match",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                okBtn.setEnabled(false);
+                first.setEnabled(false);
+                confirm.setEnabled(false);
+                final android.content.Context appCtx = a.getApplicationContext();
+                SEARCH_CRYPTO_EXEC.execute(() -> {
+                    final boolean ok = HiddenChats.setCode(appCtx, c1);
+                    a.runOnUiThread(() -> {
+                        if (a.isFinishing() || a.isDestroyed()) return;
+                        if (ok) {
+                            dialog.dismiss();
+                            Toast.makeText(a,
+                                    ar ? "تم حفظ الرمز السري بنجاح" : "Secret code saved",
+                                    Toast.LENGTH_SHORT).show();
+                            if (onSaved != null) onSaved.run();
+                        } else {
+                            okBtn.setEnabled(true);
+                            first.setEnabled(true);
+                            confirm.setEnabled(true);
+                            Toast.makeText(a,
+                                    ar ? "تعذّر حفظ الرمز السري" : "Could not save secret code",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
+            });
+        });
+        dialog.show();
     }
 
     // ---- fingerprint / screen lock -----------------------------------------------------------------
@@ -598,8 +704,13 @@ public final class HiddenChatsUi {
     static void unlock(Activity a, Runnable ok) {
         KeyguardManager km = (KeyguardManager) a.getSystemService(Context.KEYGUARD_SERVICE);
         boolean secure = km != null && km.isDeviceSecure();
-        if (!secure) { // no lock on this phone: the secret code is the only key
-            ok.run();
+        if (!secure) {
+            // No screen lock on this phone: if a custom secret code exists, NEVER bypass it.
+            if (HiddenChats.hasCustomCodeFast(a)) {
+                promptCode(a, ok);
+            } else {
+                ok.run();
+            }
             return;
         }
         try {
@@ -653,12 +764,34 @@ public final class HiddenChatsUi {
                 .setMessage(ar ? "أدخل الرمز السري للمتابعة" : "Enter your secret code to continue")
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String input = e.getText().toString().trim();
-                    if (HiddenChats.matchesCode(a, input)) {
-                        ok.run();
-                    } else {
-                        Toast.makeText(a, ar ? "الرمز السري غير صحيح" : "Incorrect secret code", Toast.LENGTH_SHORT).show();
+                    long remMs = HiddenChats.remainingLockoutMs(a);
+                    if (remMs > 0L) {
+                        long sec = Math.max(1L, (remMs + 999L) / 1000L);
+                        Toast.makeText(a,
+                                ar ? ("محاولات كثيرة، انتظر " + sec + " ثانية")
+                                   : ("Too many attempts, wait " + sec + "s"),
+                                Toast.LENGTH_SHORT).show();
+                        return;
                     }
+                    final String input = e.getText().toString().trim();
+                    SEARCH_CRYPTO_EXEC.execute(() -> {
+                        final boolean matched = HiddenChats.matchesCode(a, input);
+                        final long afterRem = matched ? 0L : HiddenChats.remainingLockoutMs(a);
+                        a.runOnUiThread(() -> {
+                            if (a.isFinishing() || a.isDestroyed()) return;
+                            if (matched) {
+                                ok.run();
+                            } else if (afterRem > 0L) {
+                                long sec = Math.max(1L, (afterRem + 999L) / 1000L);
+                                Toast.makeText(a,
+                                        ar ? ("محاولات كثيرة، انتظر " + sec + " ثانية")
+                                           : ("Too many attempts, wait " + sec + "s"),
+                                        Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(a, ar ? "الرمز السري غير صحيح" : "Incorrect secret code", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    });
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

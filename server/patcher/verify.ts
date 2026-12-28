@@ -18,11 +18,18 @@ export const ALLOWED_DOWNLOADS = new Set([
 ]);
 
 export const SAFSATA_MARKERS = [
-  'AppInit',
-  'ifl_a_menu',
-  'ifl_a_look',
-  'VoiceBridge',
-  'InstagramThemeEngine',
+  'app/utils/AppInit.smali',
+  'app/activity/ifl_a_menu.smali',
+  'app/activity/ifl_a_hidden_chats.smali',
+  'app/voice/VoiceBridge.smali',
+  'app/ui/InstagramThemeEngine.smali',
+  'app/ui/MenuView.smali',
+  'app/sec/LocalCrypto.smali',
+  'app/features/HiddenChats.smali',
+  'app/utils/SignatureGuard.smali',
+  'app/utils/IntegrityGuard.smali',
+  'app/utils/AdminUser.smali',
+  'app/api/requests/admin/AdminLogin.smali',
 ] as const;
 
 export function isValidJobId(id: string): boolean {
@@ -161,9 +168,82 @@ for name in ("ifl_sources.zip", "ifl_resources.zip", "ifl_data.xml"):
             names = z.namelist()
             res["files"][name] = {"valid": True, "details": f"{len(names)} entries"}
             if name == "ifl_sources.zip":
-                joined = "\\n".join(names)
+                name_set = set(names)
+                smali_names = [n for n in names if n.endswith(".smali")]
+                bad_paths = [n for n in smali_names if not n.startswith("app/")]
+                res["markers"].append({"name": "paths.strictlyUnderApp", "found": len(bad_paths) == 0})
                 for m in markers_list:
-                    res["markers"].append({"name": m, "found": m in joined})
+                    res["markers"].append({"name": m, "found": m in name_set})
+                if "app/sec/LocalCrypto.smali" in name_set:
+                    lc = z.read("app/sec/LocalCrypto.smali")
+                    res["markers"].append({
+                        "name": "LocalCrypto.hardened",
+                        "found": (
+                            b"enc:v3:" in lc
+                            and b"getExistingKey(Ljava/lang/String;)Ljavax/crypto/SecretKey;" in lc
+                            and b"inspectKeyStatus(Ljava/lang/String;)Lvenista/app/sec/LocalCrypto$KeyStatus;" in lc
+                            and b"isEncryptedV3(Ljava/lang/String;)Z" in lc
+                        ),
+                    })
+                else:
+                    res["markers"].append({"name": "LocalCrypto.hardened", "found": False})
+                if "app/features/HiddenChats.smali" in name_set:
+                    hc = z.read("app/features/HiddenChats.smali")
+                    res["markers"].append({"name": "HiddenChats.noDefaultCode", "found": b"DEFAULT_CODE" not in hc})
+                    res["markers"].append({"name": "HiddenChats.boolHideSignature", "found": b"hide(Landroid/content/Context;Ljava/lang/String;)Z" in hc})
+                    res["markers"].append({
+                        "name": "HiddenChats.hardenedMethods",
+                        "found": (
+                            b"mutateNames(Landroid/content/Context;Lvenista/app/features/HiddenChats$NamesMutator;)Z" in hc
+                            and b"retryDecryptNames(Landroid/content/Context;)Z" in hc
+                            and b"warmNamesAsync(Landroid/content/Context;)V" in hc
+                            and b"lock_boot_count" in hc
+                            and b"Lvenista/app/sec/LocalCrypto;->isEncryptedV3(Ljava/lang/String;)Z" in hc
+                        ),
+                    })
+                else:
+                    res["markers"].append({"name": "HiddenChats.noDefaultCode", "found": False})
+                    res["markers"].append({"name": "HiddenChats.boolHideSignature", "found": False})
+                    res["markers"].append({"name": "HiddenChats.hardenedMethods", "found": False})
+                if "app/utils/AppInit.smali" in name_set:
+                    ai = z.read("app/utils/AppInit.smali")
+                    res["markers"].append({
+                        "name": "AppInit.hardenedCalls",
+                        "found": (
+                            b"Lvenista/app/utils/SignatureGuard;->check(Landroid/content/Context;)V" in ai
+                            and b"Lvenista/app/utils/IntegrityGuard;->check(Landroid/content/Context;)V" in ai
+                            and b"Lvenista/app/features/HiddenChats;->warmNamesAsync(Landroid/content/Context;)V" in ai
+                        ),
+                    })
+                else:
+                    res["markers"].append({"name": "AppInit.hardenedCalls", "found": False})
+                if "app/ui/MenuView.smali" in name_set:
+                    mv = z.read("app/ui/MenuView.smali")
+                    res["markers"].append({"name": "MenuView.floatTextSignature", "found": b"text(Ljava/lang/String;FIZ)Landroid/widget/TextView;" in mv})
+                else:
+                    res["markers"].append({"name": "MenuView.floatTextSignature", "found": False})
+                if "app/utils/AdminUser.smali" in name_set:
+                    au = z.read("app/utils/AdminUser.smali")
+                    res["markers"].append({"name": "AdminUser.loginSecure", "found": b"Lvenista/app/sec/LocalCrypto;" in au and b"loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" in au})
+                else:
+                    res["markers"].append({"name": "AdminUser.loginSecure", "found": False})
+                if "app/api/requests/admin/AdminLogin.smali" in name_set:
+                    al = z.read("app/api/requests/admin/AdminLogin.smali")
+                    res["markers"].append({"name": "AdminLogin.hardenedWarning", "found": b"Lvenista/app/utils/AdminUser;->loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" in al and b"Security Warning" in al})
+                else:
+                    res["markers"].append({"name": "AdminLogin.hardenedWarning", "found": False})
+                if "app/activity/ifl_a_hidden_chats.smali" in name_set:
+                    hca = z.read("app/activity/ifl_a_hidden_chats.smali")
+                    res["markers"].append({
+                        "name": "ifl_a_hidden_chats.hardened",
+                        "found": (
+                            b"Lvenista/app/utils/SignatureGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" in hca
+                            and b"Lvenista/app/utils/IntegrityGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" in hca
+                            and b"IflHiddenRetry" in hca
+                        ),
+                    })
+                else:
+                    res["markers"].append({"name": "ifl_a_hidden_chats.hardened", "found": False})
     else:
         tree = ET.parse(p)
         root = tree.getroot()

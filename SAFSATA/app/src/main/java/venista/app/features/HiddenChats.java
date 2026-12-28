@@ -8,24 +8,36 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Base64;
+import android.view.View;
+
+import org.json.JSONArray;
+import org.json.JSONException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 import venista.app.diag.Diag;
+import venista.app.sec.LocalCrypto;
+import venista.app.utils.AppInit;
 
 /**
- * Hidden chats, kept on this phone only: the chats' names, the secret code typed into the inbox
- * search to see them, and whether their notifications are muted or shown without name and text.
+ * Hidden chats, kept on this phone only: the chats' names (encrypted at rest via Android Keystore
+ * AES-256-GCM with non-destructive migration and explicit decrypt-failure lock), the user-chosen
+ * secret code (PBKDF2-HMAC-SHA256 with random 16-byte salt and 120,000 iterations — NO hardcoded
+ * default code), and whether their notifications are muted or shown without name and text.
  * Also the target of the hidden_chats patch, which routes Instagram's notifications through
  * {@link #notify} so a hidden chat never shows its name or words there.
  */
@@ -36,16 +48,62 @@ public final class HiddenChats {
     private static final String KEY_CODE_SALT = "code_salt";
     private static final String KEY_CODE_ITERS = "code_iters";
     private static final String KEY_CODE_VER = "code_ver";
+    private static final String KEY_LEGACY_NAMES = "names";
+    private static final String KEY_NAMES_ENC = "names_enc";
+    private static final String KEY_FAIL_COUNT = "lock_fails";
+    private static final String KEY_LOCK_ELAPSED = "lock_until_elapsed";
+    private static final String KEY_LOCK_WALL = "lock_until_wall";
+    private static final String KEY_LOCK_REF_ELAPSED = "lock_ref_elapsed";
+    private static final String KEY_LOCK_REF_WALL = "lock_ref_wall";
+    private static final String KEY_LOCK_BOOT_COUNT = "lock_boot_count";
+    private static final String NAMES_KEY_ALIAS = "ifl_hidden_chats_names_aes_key";
+
     private static final int CODE_VER_PBKDF2 = 1;
     private static final int PBKDF2_ITERS = 120000;
     private static final int PBKDF2_KEY_BITS = 256;
     private static final int SALT_BYTES = 16;
     private static final String PBKDF2_ALGO = "PBKDF2WithHmacSHA256";
-    public static final String DEFAULT_CODE = "..سيف";
+    public static final int MIN_NEW_CODE_LENGTH = 4;
+    private static final int MIN_LEGACY_VERIFY_LENGTH = 3;
     public static final String MASKED_CODE = "••••";
 
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final long LOCKOUT_MS = 15_000L;
+
+    public enum NamesState {
+        UNLOADED,
+        READY,
+        LEGACY_ONLY,
+        DECRYPT_FAILED_LOCKED
+    }
+
+    private interface NamesMutator {
+        void apply(Set<String> mutable);
+    }
+
+    private static final Object LOCK_MONITOR = new Object();
+    private static final Object CODE_MONITOR = new Object();
+    private static final Object NAMES_MONITOR = new Object();
+    private static final AtomicBoolean WARM_IN_FLIGHT = new AtomicBoolean(false);
+    private static final AtomicBoolean CODE_MIGRATION_IN_FLIGHT = new AtomicBoolean(false);
+    private static final ExecutorService WARM_EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "InstavionHiddenWarm");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+
     private static volatile Set<String> names;
-    private static final SecureRandom RNG = new SecureRandom();
+    private static volatile NamesState namesState = NamesState.UNLOADED;
+    private static volatile Boolean cachedHasCustomCode;
+
+    private static int failedAttempts;
+    private static long lockoutUntilElapsedMs;
+    private static long lockoutUntilWallMs;
+    private static long lockRefElapsedMs;
+    private static long lockRefWallMs;
+    private static int lockBootCount = -1;
+    private static boolean lockLoaded;
 
     private HiddenChats() {}
 
@@ -54,8 +112,14 @@ public final class HiddenChats {
     }
 
     private static Context app() {
+        if (AppInit.ctx != null) {
+            return AppInit.ctx.getApplicationContext();
+        }
         try {
-            return (Application) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            Object inst = Class.forName("android.app.ActivityThread")
+                    .getMethod("currentApplication")
+                    .invoke(null);
+            return inst instanceof Application ? (Application) inst : null;
         } catch (Throwable t) {
             return null;
         }
@@ -75,11 +139,47 @@ public final class HiddenChats {
                 .toLowerCase(Locale.ROOT).replace("\u0640", "");
     }
 
+    private static boolean containsRtlChar(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            byte dir = Character.getDirectionality(s.charAt(i));
+            if (dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT
+                    || dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+                    || dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING
+                    || dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_OVERRIDE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isRtlUi(Context c) {
+        try {
+            if ("ar".equals(Locale.getDefault().getLanguage())) return true;
+            if (c != null && c.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
+                return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    private static boolean hasEnoughCoreChars(String s) {
+        int alnum = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isLetterOrDigit(s.charAt(i))) {
+                alnum++;
+                if (alnum >= MIN_LEGACY_VERIFY_LENGTH) return true;
+            }
+        }
+        return false;
+    }
+
     /**
-     * In a right-to-left field "..سيف" and "سيف.." look the same, so dots typed after the word
-     * count as well as dots typed before it.
+     * In a right-to-left field prefix and suffix punctuation can look identical, so punctuation
+     * moved to the opposite end is also accepted during RTL lookups only.
      */
     public static String swapEnds(String code) {
+        if (code == null || code.isEmpty()) return "";
         int i = 0;
         while (i < code.length() && !Character.isLetterOrDigit(code.charAt(i))) i++;
         if (i > 0) return code.substring(i) + code.substring(0, i);
@@ -89,40 +189,58 @@ public final class HiddenChats {
     }
 
     private static byte[] deriveHash(String normalized, byte[] salt, int iters) throws Exception {
-        PBEKeySpec spec = new PBEKeySpec(normalized.toCharArray(), salt, iters, PBKDF2_KEY_BITS);
+        char[] chars = normalized.toCharArray();
+        PBEKeySpec spec = new PBEKeySpec(chars, salt, iters, PBKDF2_KEY_BITS);
         try {
             SecretKeyFactory skf = SecretKeyFactory.getInstance(PBKDF2_ALGO);
             return skf.generateSecret(spec).getEncoded();
         } finally {
             spec.clearPassword();
+            LocalCrypto.wipe(chars);
         }
     }
 
-    private static boolean verifyStored(SharedPreferences p, String candidate) {
-        if (candidate == null || candidate.isEmpty()) return false;
+    private static boolean hasValidHashedCode(SharedPreferences p) {
         int ver = p.getInt(KEY_CODE_VER, 0);
         String hashB64 = p.getString(KEY_CODE_HASH, null);
         String saltB64 = p.getString(KEY_CODE_SALT, null);
         int iters = p.getInt(KEY_CODE_ITERS, 0);
-        if (ver != CODE_VER_PBKDF2 || hashB64 == null || saltB64 == null || iters <= 0) {
-            return false;
-        }
+        return ver == CODE_VER_PBKDF2
+                && hashB64 != null && !hashB64.isEmpty()
+                && saltB64 != null && !saltB64.isEmpty()
+                && iters > 0;
+    }
+
+    private static boolean verifyStored(SharedPreferences p, String candidate) {
+        if (candidate == null || candidate.isEmpty()) return false;
+        if (!hasValidHashedCode(p)) return false;
+        String hashB64 = p.getString(KEY_CODE_HASH, null);
+        String saltB64 = p.getString(KEY_CODE_SALT, null);
+        int iters = p.getInt(KEY_CODE_ITERS, 0);
+        byte[] expected = null;
+        byte[] salt = null;
+        byte[] actual = null;
         try {
-            byte[] expected = Base64.decode(hashB64, Base64.NO_WRAP);
-            byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
-            byte[] actual = deriveHash(candidate, salt, iters);
+            expected = Base64.decode(hashB64, Base64.NO_WRAP);
+            salt = Base64.decode(saltB64, Base64.NO_WRAP);
+            actual = deriveHash(candidate, salt, iters);
             return MessageDigest.isEqual(expected, actual);
         } catch (Throwable t) {
             return false;
+        } finally {
+            LocalCrypto.wipe(expected);
+            LocalCrypto.wipe(salt);
+            LocalCrypto.wipe(actual);
         }
     }
 
     private static boolean persistHashedCode(SharedPreferences p, String normalized) {
         if (normalized == null || normalized.isEmpty()) return false;
+        byte[] salt = null;
+        byte[] hash = null;
         try {
-            byte[] salt = new byte[SALT_BYTES];
-            RNG.nextBytes(salt);
-            byte[] hash = deriveHash(normalized, salt, PBKDF2_ITERS);
+            salt = LocalCrypto.randomBytes(SALT_BYTES);
+            hash = deriveHash(normalized, salt, PBKDF2_ITERS);
             String hashB64 = Base64.encodeToString(hash, Base64.NO_WRAP);
             String saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP);
             boolean saved = p.edit()
@@ -131,36 +249,313 @@ public final class HiddenChats {
                     .putInt(KEY_CODE_ITERS, PBKDF2_ITERS)
                     .putInt(KEY_CODE_VER, CODE_VER_PBKDF2)
                     .commit();
-            return saved && verifyStored(p, normalized);
+            if (!saved) return false;
+            // Verify the persisted copy exactly once using in-memory derived bytes (no duplicate PBKDF2).
+            String storedHash = p.getString(KEY_CODE_HASH, null);
+            String storedSalt = p.getString(KEY_CODE_SALT, null);
+            int storedIters = p.getInt(KEY_CODE_ITERS, 0);
+            int storedVer = p.getInt(KEY_CODE_VER, 0);
+            boolean ok = storedVer == CODE_VER_PBKDF2
+                    && storedIters == PBKDF2_ITERS
+                    && hashB64.equals(storedHash)
+                    && saltB64.equals(storedSalt);
+            if (ok) cachedHasCustomCode = Boolean.TRUE;
+            return ok;
         } catch (Throwable t) {
+            Diag.note("hidden.code", "persist failed: " + t.getClass().getSimpleName());
             return false;
+        } finally {
+            LocalCrypto.wipe(hash);
+            LocalCrypto.wipe(salt);
         }
     }
 
+    /**
+     * Safely migrates a legacy plaintext code only when no valid hashed code exists yet.
+     * If a valid {@code KEY_CODE_HASH} is already present, NEVER overwrite it with stale legacy data;
+     * simply drop the obsolete legacy key without running PBKDF2.
+     */
     private static void migrateLegacyCodeIfNeeded(SharedPreferences p) {
-        if (!p.contains(KEY_LEGACY_CODE)) return;
-        String legacy = p.getString(KEY_LEGACY_CODE, null);
-        if (legacy == null || legacy.trim().isEmpty()) {
-            p.edit().remove(KEY_LEGACY_CODE).commit();
-            return;
-        }
-        String normalized = clean(legacy);
-        if (verifyStored(p, normalized) || persistHashedCode(p, normalized)) {
-            if (verifyStored(p, normalized)) {
+        if (p == null || !p.contains(KEY_LEGACY_CODE)) return;
+        synchronized (CODE_MONITOR) {
+            if (!p.contains(KEY_LEGACY_CODE)) return;
+            if (hasValidHashedCode(p)) {
+                p.edit().remove(KEY_LEGACY_CODE).commit();
+                cachedHasCustomCode = Boolean.TRUE;
+                return;
+            }
+            String legacy = p.getString(KEY_LEGACY_CODE, null);
+            if (legacy == null || legacy.trim().isEmpty()) {
+                p.edit().remove(KEY_LEGACY_CODE).commit();
+                return;
+            }
+            String normalized = clean(legacy);
+            if (normalized.isEmpty()) {
+                p.edit().remove(KEY_LEGACY_CODE).commit();
+                return;
+            }
+            if (persistHashedCode(p, normalized)) {
                 p.edit().remove(KEY_LEGACY_CODE).commit();
             }
         }
     }
 
+    /** Schedules any legacy plaintext-code PBKDF2 migration off the main thread. */
+    public static void warmCodeMigrationAsync(final Context c) {
+        if (c == null) return;
+        final SharedPreferences p = prefs(c);
+        if (!p.contains(KEY_LEGACY_CODE)) return;
+        if (!CODE_MIGRATION_IN_FLIGHT.compareAndSet(false, true)) return;
+        WARM_EXEC.execute(() -> {
+            try {
+                migrateLegacyCodeIfNeeded(p);
+            } catch (Throwable t) {
+                Diag.note("hidden.code", "async migration deferred: " + t.getClass().getSimpleName());
+            } finally {
+                CODE_MIGRATION_IN_FLIGHT.set(false);
+            }
+        });
+    }
+
+    // ---- encrypted hidden-chat list storage --------------------------------------------------------
+
+    private static Set<String> decodeNamesJson(String json) throws JSONException {
+        if (json == null || json.trim().isEmpty()) {
+            throw new JSONException("Empty hidden-chats JSON payload");
+        }
+        Set<String> out = new HashSet<>();
+        JSONArray arr = new JSONArray(json);
+        for (int i = 0; i < arr.length(); i++) {
+            String s = arr.optString(i, "").trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        return out;
+    }
+
+    private static String encodeNamesJson(Set<String> set) {
+        JSONArray arr = new JSONArray();
+        for (String s : set) {
+            if (s != null && !s.trim().isEmpty()) arr.put(s.trim());
+        }
+        return arr.toString();
+    }
+
+    public static NamesState getNamesState() {
+        return namesState;
+    }
+
+    public static boolean isDecryptLocked() {
+        return namesState == NamesState.DECRYPT_FAILED_LOCKED;
+    }
+
+    /** Attempts to recover and decrypt {@code KEY_NAMES_ENC} if Keystore became available again. */
+    public static boolean retryDecryptNames(Context c) {
+        if (c == null) return false;
+        synchronized (NAMES_MONITOR) {
+            names = loadNamesLocked(prefs(c));
+            return namesState != NamesState.DECRYPT_FAILED_LOCKED;
+        }
+    }
+
+    private static Set<String> loadNamesLocked(SharedPreferences p) {
+        String enc = p.getString(KEY_NAMES_ENC, null);
+        Set<String> legacyCopy = new HashSet<>(p.getStringSet(KEY_LEGACY_NAMES, Collections.<String>emptySet()));
+
+        if (enc != null && !enc.isEmpty()) {
+            if (!LocalCrypto.isEncrypted(enc)) {
+                // Unknown/corrupted ciphertext format: lock writes so data is never destroyed.
+                namesState = NamesState.DECRYPT_FAILED_LOCKED;
+                Diag.note("hidden.names", "unrecognized encrypted format; locked to preserve data");
+                return Collections.unmodifiableSet(legacyCopy);
+            }
+            try {
+                String json = LocalCrypto.decrypt(NAMES_KEY_ALIAS, enc);
+                Set<String> decoded = decodeNamesJson(json);
+                // Safe upgrade from enc:v2: -> enc:v3: (AAD bound) with commit & read-back verification.
+                if (!LocalCrypto.isEncryptedV3(enc)) {
+                    try {
+                        String upgraded = LocalCrypto.encrypt(NAMES_KEY_ALIAS, json);
+                        if (json.equals(LocalCrypto.decrypt(NAMES_KEY_ALIAS, upgraded))) {
+                            boolean committed = p.edit().putString(KEY_NAMES_ENC, upgraded).commit();
+                            if (committed) {
+                                String verify = p.getString(KEY_NAMES_ENC, null);
+                                if (verify == null
+                                        || !LocalCrypto.isEncryptedV3(verify)
+                                        || !json.equals(LocalCrypto.decrypt(NAMES_KEY_ALIAS, verify))) {
+                                    p.edit().putString(KEY_NAMES_ENC, enc).commit();
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        // Roll back / keep existing enc:v2: entry untouched if upgrade cannot be verified.
+                        try {
+                            String cur = p.getString(KEY_NAMES_ENC, null);
+                            if (cur != null && !cur.equals(enc)) {
+                                p.edit().putString(KEY_NAMES_ENC, enc).commit();
+                            }
+                        } catch (Throwable ignoredRollback) { }
+                    }
+                }
+                namesState = NamesState.READY;
+                return Collections.unmodifiableSet(decoded);
+            } catch (Throwable t) {
+                // Critical: DO NOT treat list as empty and DO NOT regenerate key or overwrite KEY_NAMES_ENC.
+                namesState = NamesState.DECRYPT_FAILED_LOCKED;
+                Diag.note("hidden.names", "decrypt failed (" + t.getClass().getSimpleName() + "); locked to preserve existing data");
+                return Collections.unmodifiableSet(legacyCopy);
+            }
+        }
+
+        if (!legacyCopy.isEmpty()) {
+            // Safe verified migration to Android Keystore AES-256-GCM; keep legacy if Keystore fails.
+            try {
+                String json = encodeNamesJson(legacyCopy);
+                String cipher = LocalCrypto.encrypt(NAMES_KEY_ALIAS, json);
+                if (json.equals(LocalCrypto.decrypt(NAMES_KEY_ALIAS, cipher))) {
+                    boolean ok = p.edit().putString(KEY_NAMES_ENC, cipher).commit();
+                    if (ok) {
+                        String roundTrip = LocalCrypto.decrypt(NAMES_KEY_ALIAS, p.getString(KEY_NAMES_ENC, null));
+                        if (json.equals(roundTrip)) {
+                            p.edit().remove(KEY_LEGACY_NAMES).commit();
+                            namesState = NamesState.READY;
+                            return Collections.unmodifiableSet(legacyCopy);
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Diag.note("hidden.names", "legacy migration deferred: " + t.getClass().getSimpleName());
+            }
+            namesState = NamesState.LEGACY_ONLY;
+            return Collections.unmodifiableSet(legacyCopy);
+        }
+
+        namesState = NamesState.READY;
+        return Collections.unmodifiableSet(new HashSet<String>());
+    }
+
+    private static boolean mutateNames(Context c, NamesMutator mutator) {
+        if (c == null || mutator == null) return false;
+        synchronized (NAMES_MONITOR) {
+            SharedPreferences p = prefs(c);
+            // Always ensure disk state is loaded first so we never clobber an unreadable KEY_NAMES_ENC.
+            if (names == null || namesState == NamesState.UNLOADED) {
+                names = loadNamesLocked(p);
+            }
+            if (namesState == NamesState.DECRYPT_FAILED_LOCKED) {
+                // One retry in case Keystore recovered transiently.
+                names = loadNamesLocked(p);
+                if (namesState == NamesState.DECRYPT_FAILED_LOCKED) {
+                    Diag.note("hidden.names", "save refused: locked due to decrypt failure");
+                    return false;
+                }
+            }
+            // Build the mutated set STRICTLY AFTER verifying/recovering the live disk list.
+            Set<String> updated = new HashSet<>(names != null ? names : Collections.<String>emptySet());
+            mutator.apply(updated);
+            return saveNamesLocked(p, updated);
+        }
+    }
+
+    private static boolean saveNamesLocked(SharedPreferences p, Set<String> set) {
+        // Refuse to overwrite an existing encrypted blob if key is invalidated or missing.
+        if (p.contains(KEY_NAMES_ENC)) {
+            LocalCrypto.KeyStatus ks = LocalCrypto.inspectKeyStatus(NAMES_KEY_ALIAS);
+            if (ks != LocalCrypto.KeyStatus.VALID) {
+                namesState = NamesState.DECRYPT_FAILED_LOCKED;
+                Diag.note("hidden.names", "save refused: keystore key state=" + ks);
+                return false;
+            }
+        }
+        String prevEnc = p.getString(KEY_NAMES_ENC, null);
+        boolean wroteNewEnc = false;
+        try {
+            String json = encodeNamesJson(set);
+            String cipher = LocalCrypto.encrypt(NAMES_KEY_ALIAS, json);
+            if (!json.equals(LocalCrypto.decrypt(NAMES_KEY_ALIAS, cipher))) {
+                throw new IllegalStateException("round-trip mismatch");
+            }
+            boolean ok = p.edit()
+                    .putString(KEY_NAMES_ENC, cipher)
+                    .commit();
+            if (!ok) {
+                throw new IllegalStateException("commit failed");
+            }
+            wroteNewEnc = true;
+            String persisted = p.getString(KEY_NAMES_ENC, null);
+            if (persisted == null
+                    || !LocalCrypto.isEncryptedV3(persisted)
+                    || !json.equals(LocalCrypto.decrypt(NAMES_KEY_ALIAS, persisted))) {
+                throw new IllegalStateException("persisted round-trip mismatch");
+            }
+            if (p.contains(KEY_LEGACY_NAMES)) {
+                p.edit().remove(KEY_LEGACY_NAMES).commit();
+            }
+            names = Collections.unmodifiableSet(new HashSet<>(set));
+            namesState = NamesState.READY;
+            return true;
+        } catch (Throwable t) {
+            if (wroteNewEnc) {
+                // Immediately roll back KEY_NAMES_ENC so a failed persisted verification never leaves unreadable data.
+                try {
+                    SharedPreferences.Editor rb = p.edit();
+                    if (prevEnc != null) rb.putString(KEY_NAMES_ENC, prevEnc);
+                    else rb.remove(KEY_NAMES_ENC);
+                    rb.commit();
+                } catch (Throwable ignoredRollback) { }
+            }
+            // Do NOT mutate in-memory cache or destroy persisted data when save fails.
+            Diag.note("hidden.names", "encrypted save failed: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Returns the already-loaded cache without ever triggering Keystore I/O on the calling thread. */
+    public static Set<String> namesIfLoaded() {
+        return names;
+    }
+
     public static Set<String> names() {
         Set<String> n = names;
-        if (n == null) {
-            Context c = app();
-            n = c == null ? Collections.<String>emptySet()
-                    : Collections.unmodifiableSet(new HashSet<>(prefs(c).getStringSet("names", Collections.<String>emptySet())));
-            names = n;
+        if (n != null) return n;
+        Context c = app();
+        if (c == null) return Collections.emptySet();
+        synchronized (NAMES_MONITOR) {
+            if (names == null) {
+                names = loadNamesLocked(prefs(c));
+            }
+            return names;
         }
-        return n;
+    }
+
+    public static void warmNamesAsync(final Context c) {
+        if (c == null || names != null) return;
+        if (!WARM_IN_FLIGHT.compareAndSet(false, true)) return;
+        final Context appCtx = c.getApplicationContext();
+        WARM_EXEC.execute(() -> {
+            try {
+                synchronized (NAMES_MONITOR) {
+                    if (names == null) {
+                        names = loadNamesLocked(prefs(appCtx));
+                    }
+                }
+            } catch (Throwable t) {
+                Diag.note("hidden.names", "async warm failed: " + t.getClass().getSimpleName());
+            } finally {
+                WARM_IN_FLIGHT.set(false);
+            }
+        });
+    }
+
+    private static boolean hasPersistedNamesHint(Context c) {
+        try {
+            SharedPreferences p = prefs(c);
+            String enc = p.getString(KEY_NAMES_ENC, null);
+            if (enc != null && !enc.isEmpty()) return true;
+            Set<String> legacy = p.getStringSet(KEY_LEGACY_NAMES, Collections.<String>emptySet());
+            return legacy != null && !legacy.isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /** The hidden chat's name found in this text (a row's description, a notification), or null. */
@@ -176,76 +571,285 @@ public final class HiddenChats {
     }
 
     public static boolean isHidden(String name) {
+        if (name == null) return false;
         String k = norm(name);
         for (String n : names()) if (norm(n).equals(k)) return true;
         return false;
     }
 
-    public static void hide(Context c, String name) {
-        Set<String> n = new HashSet<>(names());
-        n.add(name.trim());
-        prefs(c).edit().putStringSet("names", n).apply();
-        names = Collections.unmodifiableSet(n);
-        Diag.note("hidden.chats", "count=" + n.size());
+    /** Returns true ONLY when the updated hidden-chat list was encrypted and persisted to disk. */
+    public static boolean hide(Context c, String name) {
+        if (c == null || name == null || name.trim().isEmpty()) return false;
+        final String trimmed = name.trim();
+        boolean saved = mutateNames(c, updated -> updated.add(trimmed));
+        java.util.Set<String> cur = names;
+        if (saved && cur != null) Diag.note("hidden.chats", "count=" + cur.size());
+        return saved;
     }
 
-    public static void unhide(Context c, String name) {
-        Set<String> n = new HashSet<>();
-        for (String x : names()) if (!norm(x).equals(norm(name))) n.add(x);
-        prefs(c).edit().putStringSet("names", n).apply();
-        names = Collections.unmodifiableSet(n);
+    /** Returns true ONLY when the updated hidden-chat list was encrypted and persisted to disk. */
+    public static boolean unhide(Context c, String name) {
+        if (c == null || name == null) return false;
+        final String target = norm(name);
+        return mutateNames(c, updated -> {
+            Set<String> keep = new HashSet<>();
+            for (String x : updated) {
+                if (!norm(x).equals(target)) keep.add(x);
+            }
+            updated.clear();
+            updated.addAll(keep);
+        });
     }
 
-    public static void unhideAll(Context c) {
-        prefs(c).edit().putStringSet("names", new HashSet<String>()).apply();
-        names = Collections.emptySet();
+    /** Returns true ONLY when the cleared hidden-chat list was encrypted and persisted to disk. */
+    public static boolean unhideAll(Context c) {
+        if (c == null) return false;
+        return mutateNames(c, Set::clear);
+    }
+
+    /** Fast non-PBKDF2 check suitable for UI gating and search debouncing. */
+    public static boolean hasCustomCodeFast(Context c) {
+        Boolean cached = cachedHasCustomCode;
+        if (cached != null) return cached;
+        if (c == null) return false;
+        SharedPreferences p = prefs(c);
+        boolean has = hasValidHashedCode(p);
+        if (!has) {
+            String legacy = p.getString(KEY_LEGACY_CODE, null);
+            has = legacy != null && !legacy.trim().isEmpty();
+        }
+        cachedHasCustomCode = has;
+        return has;
+    }
+
+    /** True only after a user has configured a custom secret code (or holds a legacy saved code). */
+    public static boolean hasCustomCode(Context c) {
+        if (c == null) return false;
+        SharedPreferences p = prefs(c);
+        migrateLegacyCodeIfNeeded(p);
+        boolean has = hasValidHashedCode(p);
+        if (!has) {
+            String legacy = p.getString(KEY_LEGACY_CODE, null);
+            has = legacy != null && !legacy.trim().isEmpty();
+        }
+        cachedHasCustomCode = has;
+        return has;
     }
 
     /** Returns masked placeholder so the secret code is never exposed to UI or logs. */
     public static String code(Context c) {
-        migrateLegacyCodeIfNeeded(prefs(c));
+        if (c != null) migrateLegacyCodeIfNeeded(prefs(c));
         return MASKED_CODE;
     }
 
-    public static boolean matchesCode(Context c, String input) {
-        String typed = clean(input);
-        if (typed.length() < 3) return false;
-        SharedPreferences p = prefs(c);
-        migrateLegacyCodeIfNeeded(p);
-        String swapped = swapEnds(typed);
+    // ---- persistent, clock-skew-clamped lockout ---------------------------------------------------
 
-        if (p.contains(KEY_CODE_HASH)) {
-            if (verifyStored(p, typed)) return true;
-            return !swapped.equals(typed) && verifyStored(p, swapped);
+    private static int currentBootCount(Context c) {
+        if (c == null) return -1;
+        try {
+            return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Throwable ignored) {
+            return -1;
         }
-
-        // If migration failed earlier and legacy plaintext is still preserved, keep matching safely.
-        if (p.contains(KEY_LEGACY_CODE)) {
-            String legacy = clean(p.getString(KEY_LEGACY_CODE, DEFAULT_CODE));
-            if (MessageDigest.isEqual(typed.getBytes(StandardCharsets.UTF_8), legacy.getBytes(StandardCharsets.UTF_8))) {
-                return true;
-            }
-            return !swapped.equals(typed) &&
-                    MessageDigest.isEqual(swapped.getBytes(StandardCharsets.UTF_8), legacy.getBytes(StandardCharsets.UTF_8));
-        }
-
-        // Default fallback when no custom code has been set yet.
-        String def = clean(DEFAULT_CODE);
-        if (MessageDigest.isEqual(typed.getBytes(StandardCharsets.UTF_8), def.getBytes(StandardCharsets.UTF_8))) {
-            return true;
-        }
-        return !swapped.equals(typed) &&
-                MessageDigest.isEqual(swapped.getBytes(StandardCharsets.UTF_8), def.getBytes(StandardCharsets.UTF_8));
     }
 
-    public static void setCode(Context c, String code) {
-        if (code == null) return;
-        String normalized = clean(code.trim());
-        if (normalized.length() < 3) return;
+    private static void loadLockStateLocked(Context c) {
+        if (lockLoaded || c == null) return;
         SharedPreferences p = prefs(c);
-        if (persistHashedCode(p, normalized) && verifyStored(p, normalized)) {
-            p.edit().remove(KEY_LEGACY_CODE).commit();
+        failedAttempts = Math.max(0, p.getInt(KEY_FAIL_COUNT, 0));
+        lockoutUntilElapsedMs = p.getLong(KEY_LOCK_ELAPSED, 0L);
+        lockoutUntilWallMs = p.getLong(KEY_LOCK_WALL, 0L);
+        lockRefElapsedMs = p.getLong(KEY_LOCK_REF_ELAPSED, 0L);
+        lockRefWallMs = p.getLong(KEY_LOCK_REF_WALL, 0L);
+        lockBootCount = p.getInt(KEY_LOCK_BOOT_COUNT, -1);
+        lockLoaded = true;
+    }
+
+    private static void saveLockStateLocked(Context c) {
+        if (c == null) return;
+        prefs(c).edit()
+                .putInt(KEY_FAIL_COUNT, failedAttempts)
+                .putLong(KEY_LOCK_ELAPSED, lockoutUntilElapsedMs)
+                .putLong(KEY_LOCK_WALL, lockoutUntilWallMs)
+                .putLong(KEY_LOCK_REF_ELAPSED, lockRefElapsedMs)
+                .putLong(KEY_LOCK_REF_WALL, lockRefWallMs)
+                .putInt(KEY_LOCK_BOOT_COUNT, lockBootCount)
+                .commit();
+    }
+
+    private static long remainingLockoutMsLocked(Context c) {
+        loadLockStateLocked(c);
+        if (lockoutUntilElapsedMs == 0L && lockoutUntilWallMs == 0L) return 0L;
+
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long nowWall = System.currentTimeMillis();
+        int curBoot = currentBootCount(c);
+        boolean sameBoot;
+        if (lockBootCount >= 0 && curBoot >= 0) {
+            sameBoot = (curBoot == lockBootCount) && nowElapsed >= lockRefElapsedMs;
+        } else {
+            sameBoot = lockRefElapsedMs > 0L && nowElapsed >= lockRefElapsedMs;
         }
+        long remaining = 0L;
+
+        if (sameBoot && lockoutUntilElapsedMs > 0L) {
+            // Monotonic clock immune to user changing device date/time within the same boot.
+            remaining = lockoutUntilElapsedMs - nowElapsed;
+        } else if (lockoutUntilWallMs > 0L) {
+            // After reboot, fall back to wall-clock difference clamped strictly to LOCKOUT_MS.
+            long delta = lockoutUntilWallMs - nowWall;
+            if (lockRefWallMs > 0L && nowWall < lockRefWallMs) {
+                // Clock rolled backward after lockout was recorded: hold full remaining window up to LOCKOUT_MS.
+                remaining = LOCKOUT_MS;
+            } else {
+                remaining = Math.min(delta, LOCKOUT_MS);
+            }
+        }
+
+        if (remaining <= 0L) {
+            lockoutUntilElapsedMs = 0L;
+            lockoutUntilWallMs = 0L;
+            lockRefElapsedMs = 0L;
+            lockRefWallMs = 0L;
+            lockBootCount = -1;
+            saveLockStateLocked(c);
+            return 0L;
+        }
+        return Math.min(remaining, LOCKOUT_MS);
+    }
+
+    public static boolean isTemporarilyLockedOut() {
+        return remainingLockoutMs(app()) > 0L;
+    }
+
+    public static boolean isTemporarilyLockedOut(Context c) {
+        return remainingLockoutMs(c) > 0L;
+    }
+
+    public static long remainingLockoutMs(Context c) {
+        synchronized (LOCK_MONITOR) {
+            return remainingLockoutMsLocked(c);
+        }
+    }
+
+    private static void recordFailureLocked(Context c) {
+        loadLockStateLocked(c);
+        int fails = ++failedAttempts;
+        if (fails >= MAX_FAILED_ATTEMPTS) {
+            long nowElapsed = SystemClock.elapsedRealtime();
+            long nowWall = System.currentTimeMillis();
+            lockRefElapsedMs = nowElapsed;
+            lockRefWallMs = nowWall;
+            lockBootCount = currentBootCount(c);
+            lockoutUntilElapsedMs = nowElapsed + LOCKOUT_MS;
+            lockoutUntilWallMs = nowWall + LOCKOUT_MS;
+            failedAttempts = 0;
+        }
+        saveLockStateLocked(c);
+    }
+
+    private static void resetFailuresLocked(Context c) {
+        loadLockStateLocked(c);
+        if (failedAttempts == 0 && lockoutUntilElapsedMs == 0L && lockoutUntilWallMs == 0L) {
+            return;
+        }
+        failedAttempts = 0;
+        lockoutUntilElapsedMs = 0L;
+        lockoutUntilWallMs = 0L;
+        lockRefElapsedMs = 0L;
+        lockRefWallMs = 0L;
+        lockBootCount = -1;
+        saveLockStateLocked(c);
+    }
+
+    /** Dedicated prompt verification: enforces lockout and increments failed attempts on mismatch. */
+    public static boolean matchesCode(Context c, String input) {
+        return matchesCodeInternal(c, input, true);
+    }
+
+    /**
+     * Read-only verification for background debounced search matching:
+     * NEVER increments failed attempts or triggers lockout on normal Instagram searches.
+     */
+    public static boolean matchesCodeForSearch(Context c, String input) {
+        return matchesCodeInternal(c, input, false);
+    }
+
+    private static boolean matchesCodeInternal(Context c, String input, boolean countAttempt) {
+        if (c == null || input == null) return false;
+        String typed = clean(input);
+        if (typed.length() < MIN_LEGACY_VERIFY_LENGTH) return false;
+        SharedPreferences p = prefs(c);
+        // Perform any legacy code migration before acquiring LOCK_MONITOR to preserve strict lock order.
+        migrateLegacyCodeIfNeeded(p);
+
+        String swapped = swapEnds(typed);
+        boolean trySwap = !swapped.equals(typed)
+                && hasEnoughCoreChars(typed)
+                && (containsRtlChar(typed) || isRtlUi(c));
+
+        synchronized (LOCK_MONITOR) {
+            if (remainingLockoutMsLocked(c) > 0L) return false;
+
+            if (hasValidHashedCode(p)) {
+                boolean ok = verifyStored(p, typed) || (trySwap && verifyStored(p, swapped));
+                if (countAttempt) {
+                    if (ok) resetFailuresLocked(c); else recordFailureLocked(c);
+                } else if (ok) {
+                    resetFailuresLocked(c);
+                }
+                return ok;
+            }
+
+            // Preserve access only for users migrating from a previously saved legacy code whose hash migration failed.
+            if (p.contains(KEY_LEGACY_CODE)) {
+                String rawLegacy = p.getString(KEY_LEGACY_CODE, null);
+                if (rawLegacy == null || rawLegacy.trim().isEmpty()) return false;
+                String legacy = clean(rawLegacy);
+                byte[] typedBytes = typed.getBytes(StandardCharsets.UTF_8);
+                byte[] legacyBytes = legacy.getBytes(StandardCharsets.UTF_8);
+                byte[] swappedBytes = trySwap ? swapped.getBytes(StandardCharsets.UTF_8) : null;
+                try {
+                    boolean ok = MessageDigest.isEqual(typedBytes, legacyBytes)
+                            || (swappedBytes != null && MessageDigest.isEqual(swappedBytes, legacyBytes));
+                    if (countAttempt) {
+                        if (ok) resetFailuresLocked(c); else recordFailureLocked(c);
+                    } else if (ok) {
+                        resetFailuresLocked(c);
+                    }
+                    return ok;
+                } finally {
+                    LocalCrypto.wipe(typedBytes);
+                    LocalCrypto.wipe(legacyBytes);
+                    LocalCrypto.wipe(swappedBytes);
+                }
+            }
+
+            // No hardcoded default code is ever accepted for new activations.
+            return false;
+        }
+    }
+
+    /** Enforces unified minimum length ({@link #MIN_NEW_CODE_LENGTH}) for all new or changed codes. */
+    public static boolean setCode(Context c, String code) {
+        if (c == null || code == null) return false;
+        String normalized = clean(code.trim());
+        if (normalized.length() < MIN_NEW_CODE_LENGTH) return false;
+        SharedPreferences p = prefs(c);
+        boolean ok;
+        synchronized (CODE_MONITOR) {
+            ok = persistHashedCode(p, normalized);
+            if (ok) {
+                p.edit().remove(KEY_LEGACY_CODE).commit();
+            }
+        }
+        if (ok) {
+            synchronized (LOCK_MONITOR) {
+                resetFailuresLocked(c);
+            }
+            return true;
+        }
+        return false;
     }
 
     /** True: hidden chats' notifications are dropped. False: shown without name and text. */
@@ -264,18 +868,39 @@ public final class HiddenChats {
     }
 
     public static void notify(NotificationManager nm, String tag, int id, Notification n) {
+        if (nm == null) return;
         Notification out = n;
         try {
-            if (n != null && !names().isEmpty()) {
-                String who = match(describe(n));
-                if (who != null) {
-                    Context c = app();
-                    if (c != null && mute(c)) {
-                        Diag.hit("hidden.notification_muted");
-                        return;
+            if (n != null) {
+                Context c = app();
+                Set<String> cached = names;
+                NamesState st = namesState;
+
+                if (cached == null) {
+                    // Never run heavy Android Keystore decryption on the notification thread.
+                    if (c != null) {
+                        warmNamesAsync(c);
+                        if (hasPersistedNamesHint(c)) {
+                            out = anonymous(c, n);
+                            Diag.hit("hidden.notification_masked_warming");
+                        }
                     }
-                    out = anonymous(c, n);
-                    Diag.hit("hidden.notification_masked");
+                } else if (st == NamesState.DECRYPT_FAILED_LOCKED) {
+                    // Fail-safe privacy: encrypted hidden list exists but cannot be read right now.
+                    if (c != null) {
+                        out = anonymous(c, n);
+                        Diag.hit("hidden.notification_masked_locked");
+                    }
+                } else if (!cached.isEmpty()) {
+                    String who = match(describe(n));
+                    if (who != null) {
+                        if (c != null && mute(c)) {
+                            Diag.hit("hidden.notification_muted");
+                            return;
+                        }
+                        out = anonymous(c, n);
+                        Diag.hit("hidden.notification_masked");
+                    }
                 }
             }
         } catch (Throwable t) {

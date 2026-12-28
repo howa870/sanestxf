@@ -39,11 +39,22 @@ public class ifl_a_hidden_chats extends Activity {
     private List<ChatList.Chat> chats = new ArrayList<>();
     private String filter = "";
     private boolean dark;
+    private boolean warmingNames;
     private SafsataStyle.Palette p;
 
     @Override protected void onCreate(Bundle b) {
         setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
+        if (!venista.app.utils.SignatureGuard.verifyOrDie(this, "hidden_chats")
+                || !venista.app.utils.IntegrityGuard.verifyOrDie(this, "hidden_chats")) {
+            Toast.makeText(this,
+                    venista.app.ui.SafsataStyle.isArabic()
+                            ? "تعذّر التحقق من سلامة النسخة"
+                            : "App integrity verification failed",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         dark = SafsataStyle.isDark(this);
         p = SafsataStyle.palette(dark);
@@ -167,19 +178,72 @@ public class ifl_a_hidden_chats extends Activity {
     private void render() {
         hiddenBox.removeAllViews();
         allBox.removeAllViews();
+        if (HiddenChats.isDecryptLocked()) {
+            boolean ar = venista.app.ui.SafsataStyle.isArabic();
+            TextView warn = SafsataStyle.text(
+                    this,
+                    ar ? "تعذّر فك تشفير القائمة المحفوظة حالياً. تم قفل التعديل لمنع فقدان محادثاتك المخفية."
+                       : "Saved hidden chats cannot be decrypted right now. Changes are locked to protect your data.",
+                    12.5f, p.danger, true);
+            warn.setPadding(dp(14), dp(10), dp(14), dp(10));
+            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wlp.bottomMargin = dp(8);
+            warn.setBackground(SafsataStyle.cardBg(this, dark, 12));
+            warn.setOnClickListener(v -> {
+                warn.setEnabled(false);
+                final android.content.Context appCtx = getApplicationContext();
+                new Thread(() -> {
+                    boolean ok = HiddenChats.retryDecryptNames(appCtx);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        warn.setEnabled(true);
+                        Toast.makeText(this,
+                                ok ? (ar ? "تم فك تشفير القائمة بنجاح" : "List decrypted successfully")
+                                   : (ar ? "لا يزال مفتاح التشفير غير متاح" : "Encryption key is still unavailable"),
+                                Toast.LENGTH_SHORT).show();
+                        render();
+                    });
+                }, "IflHiddenRetry").start();
+            });
+            hiddenBox.addView(warn, wlp);
+        }
+        java.util.Set<String> loaded = HiddenChats.namesIfLoaded();
+        if (loaded == null && !HiddenChats.isDecryptLocked()) {
+            if (!warmingNames) {
+                warmingNames = true;
+                new Thread(() -> {
+                    HiddenChats.names();
+                    runOnUiThread(() -> {
+                        warmingNames = false;
+                        if (!isFinishing() && !isDestroyed()
+                                && (HiddenChats.namesIfLoaded() != null || HiddenChats.isDecryptLocked())) {
+                            render();
+                        }
+                    });
+                }, "IflHiddenWarm").start();
+            }
+            return;
+        }
+        java.util.Set<String> hiddenSnap = loaded != null ? new java.util.HashSet<>(loaded) : java.util.Collections.emptySet();
+        java.util.Set<String> hiddenNorm = new java.util.HashSet<>();
+        for (String n : hiddenSnap) {
+            if (n != null) hiddenNorm.add(n.trim().toLowerCase(Locale.ROOT));
+        }
         int hiddenShown = 0;
-        for (String n : new ArrayList<>(HiddenChats.names())) {
+        for (String n : new ArrayList<>(hiddenSnap)) {
             if (!filter.isEmpty() && !n.toLowerCase(Locale.ROOT).contains(filter)) continue;
             hiddenBox.addView(row(n, true));
             hiddenShown++;
         }
-        if (hiddenShown == 0) {
+        if (hiddenShown == 0 && !HiddenChats.isDecryptLocked()) {
             hiddenBox.addView(SafsataStyle.emptyState(this, Txt.s(R.string.ifl_hidden_empty), null, dark));
         }
 
         int shown = 0;
         for (ChatList.Chat c : chats) {
-            if (HiddenChats.isHidden(c.title)) continue;
+            String titleNorm = c.title != null ? c.title.trim().toLowerCase(Locale.ROOT) : "";
+            if (!titleNorm.isEmpty() && hiddenNorm.contains(titleNorm)) continue;
             String hay = (c.title + " " + c.usernames).toLowerCase(Locale.ROOT);
             if (!filter.isEmpty() && !hay.contains(filter)) continue;
             if (shown++ > 300) break;
@@ -205,7 +269,18 @@ public class ifl_a_hidden_chats extends Activity {
         act.setPadding(dp(12), dp(6), dp(12), dp(6));
         act.setBackground(SafsataStyle.roundedBg(actBg, dpF(10), 0, 0));
         act.setOnClickListener(v -> {
-            if (hidden) HiddenChats.unhide(this, name); else HiddenChats.hide(this, name);
+            boolean saved = hidden ? HiddenChats.unhide(this, name) : HiddenChats.hide(this, name);
+            if (!saved) {
+                boolean ar = venista.app.ui.SafsataStyle.isArabic();
+                Toast.makeText(this,
+                        HiddenChats.isDecryptLocked()
+                                ? (ar ? "تم منع التعديل لحماية البيانات المشفرة القديمة"
+                                      : "Edit blocked to protect existing encrypted data")
+                                : (ar ? "تعذّر حفظ التغييرات بأمان"
+                                      : "Could not save changes securely"),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
             render();
         });

@@ -69,6 +69,12 @@ public class ifl_a_menu extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         updateIflUi(this);
         super.onCreate(savedInstanceState);
+        if (!venista.app.utils.SignatureGuard.verifyOrDie(this, "menu")
+                || !venista.app.utils.IntegrityGuard.verifyOrDie(this, "menu")) {
+            Toast.makeText(this, isArabic() ? "تعذّر التحقق من سلامة التطبيق" : "App integrity check failed", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         if (!venista.app.features.FollowGate.allowMenuOrRedirect(this)) {
             finish();
             return;

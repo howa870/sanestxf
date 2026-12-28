@@ -50,6 +50,7 @@ jobs:
       REFRESH_IFL_SOURCES: ${{ inputs.refresh_ifl_sources }}
       DEVVV_REPO: "howa870/devvv"
       APKEDITOR_URL: "https://github.com/REAndroid/APKEditor/releases/download/V1.4.5/APKEditor-1.4.5.jar"
+      APKEDITOR_SHA256: ${{ vars.APKEDITOR_SHA256 || secrets.APKEDITOR_SHA256 }}
       # Optional: leave unset while howa870/devvv is public.
       # If devvv is switched to private later, add a read-only secret named DEVVV_READ_TOKEN.
       DEVVV_READ_TOKEN: ${{ secrets.DEVVV_READ_TOKEN }}
@@ -165,6 +166,16 @@ jobs:
               -o work/APKEditor-1.4.5.jar \
               "$APKEDITOR_URL"
 
+            if [[ -n "$APKEDITOR_SHA256" ]]; then
+              if [[ ! "$APKEDITOR_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+                echo "Invalid APKEDITOR_SHA256 format."
+                exit 1
+              fi
+              echo "${APKEDITOR_SHA256}  work/APKEditor-1.4.5.jar" | sha256sum -c -
+            else
+              echo "INFO: APKEDITOR_SHA256 not configured; skipping optional pin check."
+            fi
+
             python3 - <<'PY' work/APKEditor-1.4.5.jar
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1], "r") as z:
@@ -233,6 +244,9 @@ jobs:
         working-directory: safsata_csrc_work/patcher_tools
         env:
           INSTAVION_KEYSTORE_B64: ${{ secrets.INSTAVION_KEYSTORE_B64 }}
+          INSTAVION_KEYSTORE_PASSWORD: ${{ secrets.INSTAVION_KEYSTORE_PASSWORD }}
+          INSTAVION_KEY_ALIAS: ${{ secrets.INSTAVION_KEY_ALIAS }}
+          INSTAVION_KEY_PASSWORD: ${{ secrets.INSTAVION_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
@@ -248,7 +262,16 @@ jobs:
           if not core_jars or not cli_jars:
               raise SystemExit(f"Expected both CLI and core JARs in .output/, found: {files}")
           core_path = os.path.join(out_dir, core_jars[0])
-          has_ext_ks = bool(os.environ.get("INSTAVION_KEYSTORE_B64", "").strip())
+          ks_vals = [
+              os.environ.get("INSTAVION_KEYSTORE_B64", "").strip(),
+              os.environ.get("INSTAVION_KEYSTORE_PASSWORD", ""),
+              os.environ.get("INSTAVION_KEY_ALIAS", "").strip(),
+              os.environ.get("INSTAVION_KEY_PASSWORD", ""),
+          ]
+          ks_set = sum(1 for v in ks_vals if bool(v))
+          if 0 < ks_set < 4:
+              raise SystemExit(f"Incomplete INSTAVION_KEYSTORE_* secret configuration ({ks_set}/4 set).")
+          has_ext_ks = (ks_set == 4)
           with zipfile.ZipFile(core_path, "r") as z:
               names = set(z.namelist())
               for req in (
@@ -290,13 +313,14 @@ jobs:
           set -euo pipefail
 
           echo "=== 1/4 Building SAFSATA APK ==="
+          rm -f SAFSATA/.output/ifl-app-*-debug.apk
           (
             cd SAFSATA
             chmod +x ./gradlew
             ./gradlew --no-daemon :app:generate-app-debug 2>&1 | tee "$GITHUB_WORKSPACE/work/out/safsata-apk-build.log"
           )
 
-          APK_SRC="$(ls -1 SAFSATA/.output/ifl-app-*-debug.apk | head -n 1)"
+          APK_SRC="$(ls -1t SAFSATA/.output/ifl-app-*-debug.apk | head -n 1)"
           test -s "$APK_SRC"
 
           python3 - <<'PY' "$APK_SRC"
@@ -310,14 +334,30 @@ jobs:
               b"Lvenista/app/utils/AppInit;",
               b"Lvenista/app/utils/SignatureGuard;",
               b"Lvenista/app/utils/IntegrityGuard;",
+              b"Lvenista/app/sec/LocalCrypto;",
+              b"Lvenista/app/features/HiddenChats;",
+              b"Lvenista/app/utils/AdminUser;",
+              b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_menu;",
+              b"Lvenista/app/activity/ifl_a_hidden_chats;",
               b"Lvenista/app/voice/VoiceBridge;",
+              b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
               b"Lvenista/app/ui/HomeButton;",
+              b"mutateNames",
+              b"retryDecryptNames",
+              b"isEncryptedV3",
+              b"warmNamesAsync",
+              b"lock_boot_count",
+              b"loginSecure",
+              b"IflHiddenRetry",
+              b"verifyOrDie",
           ):
               if marker not in dex_bytes:
-                  raise SystemExit(f"Missing required class in SAFSATA APK DEX: {marker!r}")
-          print(f"Verified SAFSATA APK DEX markers: {sys.argv[1]}")
+                  raise SystemExit(f"Missing required class/method marker in SAFSATA APK DEX: {marker!r}")
+          if b"DEFAULT_CODE" in dex_bytes:
+              raise SystemExit("Forbidden DEFAULT_CODE found in SAFSATA APK DEX before csrc!")
+          print(f"Verified SAFSATA APK hardened DEX markers: {sys.argv[1]}")
           PY
 
           echo "=== 2/4 Running local patcher csrc to extract fresh Smali ==="
@@ -347,6 +387,10 @@ jobs:
               "An error occurred while executing",
               "Exception in thread",
               "Error while parsing / extracting resources",
+              "OutOfMemoryError",
+              "FileNotFoundException",
+              "IllegalStateException",
+              "Conflicting class file",
               "FAILURE:",
           ):
               if pat in log_txt:
@@ -358,29 +402,113 @@ jobs:
               if bad is not None:
                   raise SystemExit(f"Corrupt entry in generated ifl_sources.zip: {bad}")
               names = set(z.namelist())
-              joined = "\n".join(names)
-              for m in ("AppInit", "ifl_a_menu", "ifl_a_follow_gate", "FollowGate", "LocalBadge", "VoiceBridge", "InstagramThemeEngine", "InstagramChromeLayout", "HomeButton"):
-                  if m not in joined:
-                      raise SystemExit(f"Missing expected entry/marker {m!r} in generated ifl_sources.zip")
+              smali_names = [n for n in names if n.endswith(".smali")]
+              bad_paths = [n for n in smali_names if not n.startswith("app/")]
+              if bad_paths:
+                  raise SystemExit(f"Unexpected smali paths outside app/ in generated ifl_sources.zip: {bad_paths[:5]}")
               for req in (
+                  "app/activity/ifl_a_follow_gate.smali",
+                  "app/activity/ifl_a_reel_story.smali",
+                  "app/activity/ifl_a_text_shortcuts.smali",
+                  "app/activity/ifl_a_hidden_chats.smali",
+                  "app/features/FollowGate.smali",
+                  "app/features/TextShortcutsEngine.smali",
+                  "app/features/TextShortcutsStore.smali",
+                  "app/features/HiddenChats.smali",
+                  "app/features/LocalBadge.smali",
+                  "app/sec/LocalCrypto.smali",
+                  "app/ui/GhostModeSheet.smali",
                   "app/ui/InstagramChromeLayout.smali",
+                  "app/ui/SafsataStyle.smali",
                   "app/ui/HomeButton.smali",
+                  "app/ui/MenuView.smali",
+                  "app/ui/HiddenChatsUi.smali",
                   "app/utils/AppInit.smali",
                   "app/utils/SignatureGuard.smali",
                   "app/utils/IntegrityGuard.smali",
-                  "app/features/FollowGate.smali",
-                  "app/features/LocalBadge.smali",
-                  "app/activity/ifl_a_follow_gate.smali",
+                  "app/utils/AdminUser.smali",
+                  "app/api/requests/admin/AdminLogin.smali",
               ):
                   if req not in names:
                       raise SystemExit(f"Missing required smali file in generated ifl_sources.zip: {req}")
               chrome_smali = z.read("app/ui/InstagramChromeLayout.smali")
               home_smali = z.read("app/ui/HomeButton.smali")
+              sg_smali = z.read("app/utils/SignatureGuard.smali")
+              ig_smali = z.read("app/utils/IntegrityGuard.smali")
+              lc_smali = z.read("app/sec/LocalCrypto.smali")
+              hc_smali = z.read("app/features/HiddenChats.smali")
+              ai_smali = z.read("app/utils/AppInit.smali")
+              mv_smali = z.read("app/ui/MenuView.smali")
+              au_smali = z.read("app/utils/AdminUser.smali")
+              al_smali = z.read("app/api/requests/admin/AdminLogin.smali")
+              hca_smali = z.read("app/activity/ifl_a_hidden_chats.smali")
               if b"SBadgeDrawable" not in chrome_smali or b"resolvePalette" not in chrome_smali:
                   raise SystemExit("Generated InstagramChromeLayout.smali missing SBadgeDrawable or resolvePalette.")
               if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
                   raise SystemExit("Generated HomeButton.smali missing SBadgeDrawable or WeakReference.")
-              smali_count = sum(1 for n in names if n.endswith(".smali"))
+              for tok in (
+                  b"inspectSignatures(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$SigState;",
+                  b"isAuthentic(Landroid/content/Context;)Z",
+                  b"verifyState(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$VerifyResult;",
+                  b"verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"isStandaloneDevDebug(Landroid/content/Context;)Z",
+                  b"constEquals(Ljava/lang/String;Ljava/lang/String;)Z",
+                  b"5f58095a",
+              ):
+                  if tok not in sg_smali:
+                      raise SystemExit(f"Generated SignatureGuard.smali missing hardened marker: {tok!r}")
+              for tok in (
+                  b"isHealthy()Z",
+                  b"getState()Lvenista/app/utils/IntegrityGuard$IntegrityState;",
+                  b"scanApkOnce(Ljava/io/File;Z)V",
+                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Z",
+                  b"isDigestVerificationActive()Z",
+                  b"verifyCoreClasses()Z",
+                  b"isAllowedPackage(Ljava/lang/String;)Z",
+                  b"checkRuntimeTamper()Z",
+                  b"apkTampered",
+              ):
+                  if tok not in ig_smali:
+                      raise SystemExit(f"Generated IntegrityGuard.smali missing hardened marker: {tok!r}")
+              for tok in (
+                  b"enc:v3:",
+                  b"getExistingKey(Ljava/lang/String;)Ljavax/crypto/SecretKey;",
+                  b"inspectKeyStatus(Ljava/lang/String;)Lvenista/app/sec/LocalCrypto$KeyStatus;",
+                  b"isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in lc_smali:
+                      raise SystemExit(f"Generated LocalCrypto.smali missing hardened marker: {tok!r}")
+              if b"DEFAULT_CODE" in hc_smali:
+                  raise SystemExit("Generated HiddenChats.smali still contains DEFAULT_CODE.")
+              for tok in (
+                  b"hide(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"mutateNames(Landroid/content/Context;Lvenista/app/features/HiddenChats$NamesMutator;)Z",
+                  b"retryDecryptNames(Landroid/content/Context;)Z",
+                  b"warmNamesAsync(Landroid/content/Context;)V",
+                  b"lock_boot_count",
+                  b"Lvenista/app/sec/LocalCrypto;->isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in hc_smali:
+                      raise SystemExit(f"Generated HiddenChats.smali missing hardened marker: {tok!r}")
+              if b"text(Ljava/lang/String;FIZ)Landroid/widget/TextView;" not in mv_smali:
+                  raise SystemExit("Generated MenuView.smali missing float text() signature.")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->check(Landroid/content/Context;)V" not in ai_smali
+                  or b"Lvenista/app/utils/IntegrityGuard;->check(Landroid/content/Context;)V" not in ai_smali
+                  or b"Lvenista/app/features/HiddenChats;->warmNamesAsync(Landroid/content/Context;)V" not in ai_smali
+              ):
+                  raise SystemExit("Generated AppInit.smali missing SignatureGuard/IntegrityGuard/HiddenChats warm calls.")
+              if b"loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in au_smali or b"Lvenista/app/sec/LocalCrypto;" not in au_smali:
+                  raise SystemExit("Generated AdminUser.smali missing loginSecure/LocalCrypto.")
+              if b"Lvenista/app/utils/AdminUser;->loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in al_smali or b"Security Warning" not in al_smali:
+                  raise SystemExit("Generated AdminLogin.smali missing hardened loginSecure warning flow.")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_smali
+                  or b"Lvenista/app/utils/IntegrityGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_smali
+                  or b"IflHiddenRetry" not in hca_smali
+              ):
+                  raise SystemExit("Generated ifl_a_hidden_chats.smali missing verifyOrDie or async retry marker.")
+              smali_count = len(smali_names)
           h = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
           print(f"Verified fresh ifl_sources.zip: {os.path.getsize(zip_path)} B, {smali_count} .smali files, sha256={h}")
           PY
@@ -391,6 +519,7 @@ jobs:
           rm -rf work/csrc
 
           echo "=== 4/4 Rebuilding patcher-core JAR with fresh ifl_sources.zip ==="
+          rm -f safsata_csrc_work/patcher_tools/.output/ifl-patcher-core-*.jar
           (
             cd safsata_csrc_work/patcher_tools
             ./gradlew --no-daemon --stacktrace :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild.log"
@@ -404,10 +533,10 @@ jobs:
           import hashlib, io, os, sys, zipfile
           out_dir, refreshed_zip = sys.argv[1], sys.argv[2]
           refresh_enabled = os.environ.get("REFRESH_IFL_SOURCES", "true").lower() == "true"
-          files = os.listdir(out_dir)
+          files = sorted(os.listdir(out_dir))
           core_jars = [f for f in files if f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
-          if not core_jars:
-              raise SystemExit(f"Core JAR missing in {out_dir}: {files}")
+          if len(core_jars) != 1:
+              raise SystemExit(f"Expected exactly 1 core JAR in {out_dir}, found: {core_jars}")
           core_path = os.path.join(out_dir, core_jars[0])
           with zipfile.ZipFile(core_path, "r") as z:
               src_bytes = z.read("ifl_sources/ifl_sources.zip")
@@ -429,15 +558,32 @@ jobs:
               if bad is not None:
                   raise SystemExit(f"Corrupt entry inside embedded ifl_sources.zip: {bad}")
               snames = set(sz.namelist())
+              smali_names = [n for n in snames if n.endswith(".smali")]
+              bad_paths = [n for n in smali_names if not n.startswith("app/")]
+              if bad_paths:
+                  raise SystemExit(f"Embedded ifl_sources.zip has unexpected paths outside app/: {bad_paths[:5]}")
               for req_smali in (
+                  "app/activity/ifl_a_follow_gate.smali",
+                  "app/activity/ifl_a_reel_story.smali",
+                  "app/activity/ifl_a_text_shortcuts.smali",
+                  "app/activity/ifl_a_hidden_chats.smali",
+                  "app/features/FollowGate.smali",
+                  "app/features/TextShortcutsEngine.smali",
+                  "app/features/TextShortcutsStore.smali",
+                  "app/features/HiddenChats.smali",
+                  "app/features/LocalBadge.smali",
+                  "app/sec/LocalCrypto.smali",
+                  "app/ui/GhostModeSheet.smali",
                   "app/ui/InstagramChromeLayout.smali",
+                  "app/ui/SafsataStyle.smali",
                   "app/ui/HomeButton.smali",
+                  "app/ui/MenuView.smali",
+                  "app/ui/HiddenChatsUi.smali",
                   "app/utils/AppInit.smali",
                   "app/utils/SignatureGuard.smali",
                   "app/utils/IntegrityGuard.smali",
-                  "app/features/FollowGate.smali",
-                  "app/features/LocalBadge.smali",
-                  "app/activity/ifl_a_follow_gate.smali",
+                  "app/utils/AdminUser.smali",
+                  "app/api/requests/admin/AdminLogin.smali",
               ):
                   if req_smali not in snames:
                       raise SystemExit(
@@ -446,11 +592,100 @@ jobs:
                       )
               chrome_smali = sz.read("app/ui/InstagramChromeLayout.smali")
               home_smali = sz.read("app/ui/HomeButton.smali")
+              sg_smali = sz.read("app/utils/SignatureGuard.smali")
+              ig_smali = sz.read("app/utils/IntegrityGuard.smali")
+              lc_smali = sz.read("app/sec/LocalCrypto.smali")
+              hc_smali = sz.read("app/features/HiddenChats.smali")
+              ai_smali = sz.read("app/utils/AppInit.smali")
+              mv_smali = sz.read("app/ui/MenuView.smali")
+              au_smali = sz.read("app/utils/AdminUser.smali")
+              al_smali = sz.read("app/api/requests/admin/AdminLogin.smali")
+              hca_smali = sz.read("app/activity/ifl_a_hidden_chats.smali")
               if b"SBadgeDrawable" not in chrome_smali or b"resolvePalette" not in chrome_smali:
                   raise SystemExit("InstagramChromeLayout.smali missing SBadgeDrawable or resolvePalette marker.")
               if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
                   raise SystemExit("HomeButton.smali is stale (missing SBadgeDrawable or WeakReference).")
-          print(f"Verified core JAR embedded ifl_sources.zip ({len(src_bytes)} B, sha256={embedded_sha})")
+              for tok in (
+                  b"inspectSignatures(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$SigState;",
+                  b"isAuthentic(Landroid/content/Context;)Z",
+                  b"verifyState(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$VerifyResult;",
+                  b"verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"isStandaloneDevDebug(Landroid/content/Context;)Z",
+                  b"constEquals(Ljava/lang/String;Ljava/lang/String;)Z",
+                  b"5f58095a",
+              ):
+                  if tok not in sg_smali:
+                      raise SystemExit(
+                          f"Embedded SignatureGuard.smali is stale (missing {tok!r}). "
+                          "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                      )
+              for tok in (
+                  b"isHealthy()Z",
+                  b"getState()Lvenista/app/utils/IntegrityGuard$IntegrityState;",
+                  b"scanApkOnce(Ljava/io/File;Z)V",
+                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Z",
+                  b"isDigestVerificationActive()Z",
+                  b"verifyCoreClasses()Z",
+                  b"isAllowedPackage(Ljava/lang/String;)Z",
+                  b"checkRuntimeTamper()Z",
+                  b"apkTampered",
+              ):
+                  if tok not in ig_smali:
+                      raise SystemExit(
+                          f"Embedded IntegrityGuard.smali is stale (missing {tok!r}). "
+                          "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                      )
+              for tok in (
+                  b"enc:v3:",
+                  b"getExistingKey(Ljava/lang/String;)Ljavax/crypto/SecretKey;",
+                  b"inspectKeyStatus(Ljava/lang/String;)Lvenista/app/sec/LocalCrypto$KeyStatus;",
+                  b"isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in lc_smali:
+                      raise SystemExit(
+                          f"Embedded LocalCrypto.smali is stale (missing {tok!r}). "
+                          "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                      )
+              if b"DEFAULT_CODE" in hc_smali:
+                  raise SystemExit(
+                      "Embedded HiddenChats.smali is stale (still contains DEFAULT_CODE). "
+                      "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                  )
+              for tok in (
+                  b"hide(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"mutateNames(Landroid/content/Context;Lvenista/app/features/HiddenChats$NamesMutator;)Z",
+                  b"retryDecryptNames(Landroid/content/Context;)Z",
+                  b"warmNamesAsync(Landroid/content/Context;)V",
+                  b"lock_boot_count",
+                  b"Lvenista/app/sec/LocalCrypto;->isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in hc_smali:
+                      raise SystemExit(
+                          f"Embedded HiddenChats.smali is stale (missing {tok!r}). "
+                          "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                      )
+              if b"text(Ljava/lang/String;FIZ)Landroid/widget/TextView;" not in mv_smali:
+                  raise SystemExit("Embedded MenuView.smali is stale (missing float text() signature).")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->check(Landroid/content/Context;)V" not in ai_smali
+                  or b"Lvenista/app/utils/IntegrityGuard;->check(Landroid/content/Context;)V" not in ai_smali
+                  or b"Lvenista/app/features/HiddenChats;->warmNamesAsync(Landroid/content/Context;)V" not in ai_smali
+              ):
+                  raise SystemExit(
+                      "Embedded AppInit.smali is stale (missing SignatureGuard/IntegrityGuard/HiddenChats warm calls). "
+                      "Enable refresh_ifl_sources=true or update ifl_sources.zip first."
+                  )
+              if b"loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in au_smali or b"Lvenista/app/sec/LocalCrypto;" not in au_smali:
+                  raise SystemExit("Embedded AdminUser.smali is stale (missing loginSecure/LocalCrypto).")
+              if b"Lvenista/app/utils/AdminUser;->loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in al_smali or b"Security Warning" not in al_smali:
+                  raise SystemExit("Embedded AdminLogin.smali is stale (missing hardened loginSecure warning flow).")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_smali
+                  or b"Lvenista/app/utils/IntegrityGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_smali
+                  or b"IflHiddenRetry" not in hca_smali
+              ):
+                  raise SystemExit("Embedded ifl_a_hidden_chats.smali is stale (missing verifyOrDie or async retry marker).")
+          print(f"Verified core JAR embedded ifl_sources.zip ({len(src_bytes)} B, {len(smali_names)} .smali, sha256={embedded_sha})")
           PY
 
       - name: Upload built Patcher JARs & preparation report
@@ -472,6 +707,7 @@ jobs:
           INSTAVION_KEYSTORE_PASSWORD: ${{ secrets.INSTAVION_KEYSTORE_PASSWORD }}
           INSTAVION_KEY_ALIAS: ${{ secrets.INSTAVION_KEY_ALIAS }}
           INSTAVION_KEY_PASSWORD: ${{ secrets.INSTAVION_KEY_PASSWORD }}
+          INSTAVION_REQUIRE_SECRET_KEYSTORE: ${{ vars.INSTAVION_REQUIRE_SECRET_KEYSTORE || '' }}
         run: |
           set -euo pipefail
           mkdir -p work/patch
@@ -479,11 +715,30 @@ jobs:
           cp work/instagram.apk work/patch/instagram.apk
 
           # Optional external release keystore via GitHub Secrets (written outside repo, never logged).
-          if [[ -n "$INSTAVION_KEYSTORE_B64" && -n "$INSTAVION_KEYSTORE_PASSWORD" && -n "$INSTAVION_KEY_ALIAS" && -n "$INSTAVION_KEY_PASSWORD" ]]; then
+          KS_SET=0
+          [[ -n "$INSTAVION_KEYSTORE_B64" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEYSTORE_PASSWORD" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEY_ALIAS" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEY_PASSWORD" ]] && KS_SET=$((KS_SET + 1))
+          if [[ "$KS_SET" -gt 0 && "$KS_SET" -lt 4 ]]; then
+            echo "ERROR: Incomplete INSTAVION_KEYSTORE_* secret configuration ($KS_SET/4 set)."
+            exit 1
+          fi
+          if [[ "$KS_SET" -eq 4 ]]; then
+            echo "::add-mask::${INSTAVION_KEYSTORE_PASSWORD}"
+            echo "::add-mask::${INSTAVION_KEY_PASSWORD}"
+            echo "::add-mask::${INSTAVION_KEY_ALIAS}"
             export INSTAVION_KEYSTORE_PATH="$RUNNER_TEMP/instavion_release.keystore"
             printf '%s' "$INSTAVION_KEYSTORE_B64" | base64 -d > "$INSTAVION_KEYSTORE_PATH"
             chmod 600 "$INSTAVION_KEYSTORE_PATH"
-            echo "External signing keystore loaded from GitHub Secrets into runner temp."
+            CERT_LINE="$(LC_ALL=C keytool -list -v -keystore "$INSTAVION_KEYSTORE_PATH" -storepass:env INSTAVION_KEYSTORE_PASSWORD -alias "$INSTAVION_KEY_ALIAS" | grep -i 'SHA256:' | head -n 1 || true)"
+            CERT_HEX="$(echo "$CERT_LINE" | sed -E 's/.*SHA256:[[:space:]]*//I' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            EXPECTED_CERT="a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+            if [[ "$CERT_HEX" != "$EXPECTED_CERT" ]]; then
+              echo "ERROR: External keystore certificate SHA-256 mismatch against expected INSTAVION cert!"
+              exit 1
+            fi
+            echo "External signing keystore loaded from GitHub Secrets and certificate SHA-256 verified."
           fi
 
           cd work/patch
@@ -546,6 +801,9 @@ jobs:
               "BuildProject failed",
               "FAILURE:",
               "Error while signing APKs",
+              "OutOfMemoryError",
+              "Integrity manifest generation failed",
+              "testkey.keystore not found",
               "could not verify",
           )
           for lp in log_paths:
@@ -835,8 +1093,19 @@ jobs:
                   dex_names = sorted(n for n in names if n.endswith(".dex") and "/" not in n)
                   if not dex_names:
                       raise SystemExit(f"{label} APK has no root .dex files")
+                  dex_all = b""
                   for dn in dex_names:
-                      check_dex_bytes(dn, z.read(dn))
+                      db = z.read(dn)
+                      check_dex_bytes(dn, db)
+                      dex_all += db
+                  for guard_marker in (
+                      b"Lvenista/app/utils/AppInit;",
+                      b"Lvenista/app/utils/SignatureGuard;",
+                      b"Lvenista/app/utils/IntegrityGuard;",
+                      b"Lvenista/app/sec/LocalCrypto;",
+                  ):
+                      if guard_marker not in dex_all:
+                          raise SystemExit(f"{label} APK missing required active guard class in DEX: {guard_marker!r}")
 
                   abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
                   if "arm64-v8a" not in abis:
@@ -851,6 +1120,37 @@ jobs:
                   leaked = sorted(n for n in names if n.lower().endswith(forbidden_suffixes))
                   if leaked:
                       raise SystemExit(f"{label} APK contains forbidden signing/keystore files: {leaked}")
+
+                  # Mandatory assets/instavion_integrity.json verification (manifest, arsc, root dex, native .so)
+                  im_entry = "assets/instavion_integrity.json"
+                  if im_entry not in names:
+                      raise SystemExit(f"{label} APK missing required {im_entry}")
+                  im_data = json.loads(z.read(im_entry).decode("utf-8"))
+                  im_map = im_data.get("sha256")
+                  if not isinstance(im_map, dict) or not im_map:
+                      raise SystemExit(f"{label} APK {im_entry} has missing/empty sha256 map")
+                  required_im_entries = {"AndroidManifest.xml", "resources.arsc"} | set(dex_names) | set(arm64_sos)
+                  missing_im = sorted(required_im_entries - set(im_map.keys()))
+                  if missing_im:
+                      raise SystemExit(f"{label} APK {im_entry} omits required entries: {missing_im[:10]}")
+                  for entry_name, want_hex in im_map.items():
+                      low_en = entry_name.lower()
+                      if low_en == im_entry or low_en.startswith("meta-inf/"):
+                          raise SystemExit(f"{label} APK {im_entry} contains disallowed reference: {entry_name}")
+                      if not re.fullmatch(r"[0-9a-f]{64}", str(want_hex)):
+                          raise SystemExit(f"{label} APK {im_entry} has invalid SHA-256 for {entry_name}: {want_hex!r}")
+                      if entry_name not in names:
+                          raise SystemExit(f"{label} APK {im_entry} references missing entry: {entry_name}")
+                      h_en = hashlib.sha256()
+                      with z.open(entry_name, "r") as ef:
+                          for chunk in iter(lambda: ef.read(65536), b""):
+                              h_en.update(chunk)
+                      got_hex = h_en.hexdigest()
+                      if got_hex != want_hex:
+                          raise SystemExit(
+                              f"{label} APK {im_entry} SHA-256 mismatch for {entry_name}: expected {want_hex}, got {got_hex}"
+                          )
+                  print(f"Verified {im_entry} in {label} APK ({len(im_map)} entries matched).")
 
                   has_v1_sig = (
                       any(n.startswith("META-INF/") and n.upper().endswith(".SF") for n in names)
