@@ -91,7 +91,8 @@ object Utils {
 
     fun zipDirectory(sourceDir: Path, zipFilePath: Path) {
         ZipOutputStream(FileOutputStream(zipFilePath.toFile())).use { zipOut ->
-            Files.walk(sourceDir).use { stream ->
+            val stream = Files.walk(sourceDir)
+            try {
                 val it = stream.iterator()
                 while (it.hasNext()) {
                     val path = it.next()
@@ -107,6 +108,8 @@ object Utils {
                         zipOut.closeEntry()
                     }
                 }
+            } finally {
+                stream.close()
             }
         }
     }
