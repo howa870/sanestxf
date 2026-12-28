@@ -214,6 +214,21 @@ public final class FontManager {
         }
     }
 
+    /** Safe static replacement for TextView.setTypeface(Typeface) without mutating caller registers. */
+    public static void setTextViewTypeface(TextView tv, Typeface tf) {
+        if (tv != null) tv.setTypeface(map(tf));
+    }
+
+    /** Safe static replacement for TextView.setTypeface(Typeface, int) without mutating caller registers. */
+    public static void setTextViewTypeface(TextView tv, Typeface tf, int style) {
+        if (tv != null) tv.setTypeface(map(tf), style);
+    }
+
+    /** Safe static replacement for Paint.setTypeface(Typeface) without mutating caller registers. */
+    public static Typeface setPaintTypeface(Paint paint, Typeface tf) {
+        return paint == null ? null : paint.setTypeface(map(tf));
+    }
+
     private static final java.util.Set<String> TRACED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     /**

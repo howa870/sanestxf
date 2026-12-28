@@ -108,6 +108,9 @@
 -keep class venista.app.font.FontManager {
     public static boolean emojiReplaced();
     public static android.graphics.Typeface map(android.graphics.Typeface);
+    public static void setTextViewTypeface(android.widget.TextView, android.graphics.Typeface);
+    public static void setTextViewTypeface(android.widget.TextView, android.graphics.Typeface, int);
+    public static android.graphics.Typeface setPaintTypeface(android.graphics.Paint, android.graphics.Typeface);
 }
 
 -keep class venista.app.dm.DmDates {
