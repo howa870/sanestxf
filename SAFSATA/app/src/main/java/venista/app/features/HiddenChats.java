@@ -56,6 +56,8 @@ public final class HiddenChats {
     private static final String KEY_LOCK_REF_ELAPSED = "lock_ref_elapsed";
     private static final String KEY_LOCK_REF_WALL = "lock_ref_wall";
     private static final String KEY_LOCK_BOOT_COUNT = "lock_boot_count";
+    private static final String KEY_LOCK_STRIKES = "lock_strikes";
+    private static final String KEY_LOCK_DURATION = "lock_duration_ms";
     private static final String NAMES_KEY_ALIAS = "ifl_hidden_chats_names_aes_key";
 
     private static final int CODE_VER_PBKDF2 = 1;
@@ -69,6 +71,7 @@ public final class HiddenChats {
 
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final long LOCKOUT_MS = 15_000L;
+    private static final long MAX_LOCKOUT_MS = 15L * 60L * 1000L;
 
     public enum NamesState {
         UNLOADED,
@@ -98,6 +101,8 @@ public final class HiddenChats {
     private static volatile Boolean cachedHasCustomCode;
 
     private static int failedAttempts;
+    private static int lockStrikes;
+    private static long activeLockoutDurationMs = LOCKOUT_MS;
     private static long lockoutUntilElapsedMs;
     private static long lockoutUntilWallMs;
     private static long lockRefElapsedMs;
@@ -470,10 +475,7 @@ public final class HiddenChats {
         boolean wroteNewEnc = false;
         try {
             String json = encodeNamesJson(set);
-            String cipher = LocalCrypto.encrypt(NAMES_KEY_ALIAS, json);
-            if (!json.equals(LocalCrypto.decrypt(NAMES_KEY_ALIAS, cipher))) {
-                throw new IllegalStateException("round-trip mismatch");
-            }
+            String cipher = LocalCrypto.encryptVerified(NAMES_KEY_ALIAS, json);
             boolean ok = p.edit()
                     .putString(KEY_NAMES_ENC, cipher)
                     .commit();
@@ -626,7 +628,7 @@ public final class HiddenChats {
     public static boolean hasCustomCode(Context c) {
         if (c == null) return false;
         SharedPreferences p = prefs(c);
-        migrateLegacyCodeIfNeeded(p);
+        warmCodeMigrationAsync(c);
         boolean has = hasValidHashedCode(p);
         if (!has) {
             String legacy = p.getString(KEY_LEGACY_CODE, null);
@@ -638,7 +640,7 @@ public final class HiddenChats {
 
     /** Returns masked placeholder so the secret code is never exposed to UI or logs. */
     public static String code(Context c) {
-        if (c != null) migrateLegacyCodeIfNeeded(prefs(c));
+        if (c != null) warmCodeMigrationAsync(c);
         return MASKED_CODE;
     }
 
@@ -653,10 +655,22 @@ public final class HiddenChats {
         }
     }
 
+    private static long computeLockoutDurationMs(int strikes) {
+        int clamped = Math.max(0, Math.min(strikes, 4));
+        long dur = LOCKOUT_MS;
+        for (int i = 0; i < clamped; i++) {
+            dur = Math.min(dur * 4L, MAX_LOCKOUT_MS);
+        }
+        return dur;
+    }
+
     private static void loadLockStateLocked(Context c) {
         if (lockLoaded || c == null) return;
         SharedPreferences p = prefs(c);
         failedAttempts = Math.max(0, p.getInt(KEY_FAIL_COUNT, 0));
+        lockStrikes = Math.max(0, p.getInt(KEY_LOCK_STRIKES, 0));
+        long savedDur = p.getLong(KEY_LOCK_DURATION, LOCKOUT_MS);
+        activeLockoutDurationMs = (savedDur >= LOCKOUT_MS && savedDur <= MAX_LOCKOUT_MS) ? savedDur : LOCKOUT_MS;
         lockoutUntilElapsedMs = p.getLong(KEY_LOCK_ELAPSED, 0L);
         lockoutUntilWallMs = p.getLong(KEY_LOCK_WALL, 0L);
         lockRefElapsedMs = p.getLong(KEY_LOCK_REF_ELAPSED, 0L);
@@ -669,6 +683,8 @@ public final class HiddenChats {
         if (c == null) return;
         prefs(c).edit()
                 .putInt(KEY_FAIL_COUNT, failedAttempts)
+                .putInt(KEY_LOCK_STRIKES, lockStrikes)
+                .putLong(KEY_LOCK_DURATION, activeLockoutDurationMs)
                 .putLong(KEY_LOCK_ELAPSED, lockoutUntilElapsedMs)
                 .putLong(KEY_LOCK_WALL, lockoutUntilWallMs)
                 .putLong(KEY_LOCK_REF_ELAPSED, lockRefElapsedMs)
@@ -690,19 +706,20 @@ public final class HiddenChats {
         } else {
             sameBoot = lockRefElapsedMs > 0L && nowElapsed >= lockRefElapsedMs;
         }
+        long capMs = Math.max(LOCKOUT_MS, Math.min(activeLockoutDurationMs, MAX_LOCKOUT_MS));
         long remaining = 0L;
 
         if (sameBoot && lockoutUntilElapsedMs > 0L) {
             // Monotonic clock immune to user changing device date/time within the same boot.
             remaining = lockoutUntilElapsedMs - nowElapsed;
         } else if (lockoutUntilWallMs > 0L) {
-            // After reboot, fall back to wall-clock difference clamped strictly to LOCKOUT_MS.
+            // After reboot, fall back to wall-clock difference clamped strictly to capMs.
             long delta = lockoutUntilWallMs - nowWall;
             if (lockRefWallMs > 0L && nowWall < lockRefWallMs) {
-                // Clock rolled backward after lockout was recorded: hold full remaining window up to LOCKOUT_MS.
-                remaining = LOCKOUT_MS;
+                // Clock rolled backward after lockout was recorded: hold full active window.
+                remaining = capMs;
             } else {
-                remaining = Math.min(delta, LOCKOUT_MS);
+                remaining = Math.min(delta, capMs);
             }
         }
 
@@ -715,7 +732,7 @@ public final class HiddenChats {
             saveLockStateLocked(c);
             return 0L;
         }
-        return Math.min(remaining, LOCKOUT_MS);
+        return Math.min(remaining, capMs);
     }
 
     public static boolean isTemporarilyLockedOut() {
@@ -736,13 +753,16 @@ public final class HiddenChats {
         loadLockStateLocked(c);
         int fails = ++failedAttempts;
         if (fails >= MAX_FAILED_ATTEMPTS) {
+            long dur = computeLockoutDurationMs(lockStrikes);
             long nowElapsed = SystemClock.elapsedRealtime();
             long nowWall = System.currentTimeMillis();
+            activeLockoutDurationMs = dur;
+            lockStrikes = Math.min(lockStrikes + 1, 10);
             lockRefElapsedMs = nowElapsed;
             lockRefWallMs = nowWall;
             lockBootCount = currentBootCount(c);
-            lockoutUntilElapsedMs = nowElapsed + LOCKOUT_MS;
-            lockoutUntilWallMs = nowWall + LOCKOUT_MS;
+            lockoutUntilElapsedMs = nowElapsed + dur;
+            lockoutUntilWallMs = nowWall + dur;
             failedAttempts = 0;
         }
         saveLockStateLocked(c);
@@ -750,10 +770,12 @@ public final class HiddenChats {
 
     private static void resetFailuresLocked(Context c) {
         loadLockStateLocked(c);
-        if (failedAttempts == 0 && lockoutUntilElapsedMs == 0L && lockoutUntilWallMs == 0L) {
+        if (failedAttempts == 0 && lockStrikes == 0 && lockoutUntilElapsedMs == 0L && lockoutUntilWallMs == 0L) {
             return;
         }
         failedAttempts = 0;
+        lockStrikes = 0;
+        activeLockoutDurationMs = LOCKOUT_MS;
         lockoutUntilElapsedMs = 0L;
         lockoutUntilWallMs = 0L;
         lockRefElapsedMs = 0L;
@@ -870,11 +892,14 @@ public final class HiddenChats {
     public static void notify(NotificationManager nm, String tag, int id, Notification n) {
         if (nm == null) return;
         Notification out = n;
+        Context c = null;
+        Set<String> cached = null;
+        NamesState st = NamesState.UNLOADED;
         try {
             if (n != null) {
-                Context c = app();
-                Set<String> cached = names;
-                NamesState st = namesState;
+                c = app();
+                cached = names;
+                st = namesState;
 
                 if (cached == null) {
                     // Never run heavy Android Keystore decryption on the notification thread.
@@ -890,6 +915,8 @@ public final class HiddenChats {
                     if (c != null) {
                         out = anonymous(c, n);
                         Diag.hit("hidden.notification_masked_locked");
+                    } else {
+                        return;
                     }
                 } else if (!cached.isEmpty()) {
                     String who = match(describe(n));
@@ -905,7 +932,23 @@ public final class HiddenChats {
             }
         } catch (Throwable t) {
             Diag.fail("hidden.error", t);
-            out = n;
+            // Fail-closed privacy: never leak an unmasked notification when hidden chats may exist.
+            boolean maybeHidden = (st == NamesState.DECRYPT_FAILED_LOCKED)
+                    || (cached != null && !cached.isEmpty())
+                    || (cached == null && c != null && hasPersistedNamesHint(c));
+            if (n != null && maybeHidden) {
+                if (c != null) {
+                    try {
+                        out = anonymous(c, n);
+                    } catch (Throwable ignoredMask) {
+                        return;
+                    }
+                } else {
+                    return;
+                }
+            } else {
+                out = n;
+            }
         }
         nm.notify(tag, id, out);
     }

@@ -34,6 +34,19 @@ public class ifl_a_admin_login extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!venista.app.utils.SignatureGuard.verifyOrDie(this, "admin_login")
+                || !venista.app.utils.IntegrityGuard.verifyOrDie(this, "admin_login")) {
+            Toast.makeText(this,
+                    venista.app.ui.SafsataStyle.isArabic()
+                            ? "تعذّر التحقق من سلامة النسخة"
+                            : "App integrity verification failed",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        getWindow().setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE);
         updateIflUi(this);
         updateIflLocale(this, false);
         setContentView(R.layout.ifl_at_admin_login);
@@ -41,7 +54,6 @@ public class ifl_a_admin_login extends AppCompatActivity {
         tileUsername = findViewById(R.id.ifl_tile_admin_username);
         tilePassword = findViewById(R.id.ifl_tile_admin_password);
         tileLogin = findViewById(R.id.ifl_tile_admin_login);
-        waitingApiDialog = new AppDialog(this);
         waitingApiDialog = new AppDialog(this);
         waitingApiDialog.addSpace("top_space", 25);
         LoadingBar loadingBar = new LoadingBar(this);
@@ -58,6 +70,7 @@ public class ifl_a_admin_login extends AppCompatActivity {
             String password = tilePassword.getText().toString();
 
             if (!username.isEmpty() && !password.isEmpty()) {
+                tilePassword.setText("");
                 new AdminLogin(ifl_a_admin_login.this, username, password, waitingApiDialog)
                         .execute(GeneralFn.getApiUrl(ifl_a_admin_login.this) + "/user_admin/login");
             } else {

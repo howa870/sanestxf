@@ -56,6 +56,9 @@ public class ifl_a_hidden_chats extends Activity {
             return;
         }
 
+        getWindow().setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE);
         dark = SafsataStyle.isDark(this);
         p = SafsataStyle.palette(dark);
         SafsataStyle.applySystemBars(this);
@@ -269,20 +272,31 @@ public class ifl_a_hidden_chats extends Activity {
         act.setPadding(dp(12), dp(6), dp(12), dp(6));
         act.setBackground(SafsataStyle.roundedBg(actBg, dpF(10), 0, 0));
         act.setOnClickListener(v -> {
-            boolean saved = hidden ? HiddenChats.unhide(this, name) : HiddenChats.hide(this, name);
-            if (!saved) {
-                boolean ar = venista.app.ui.SafsataStyle.isArabic();
-                Toast.makeText(this,
-                        HiddenChats.isDecryptLocked()
-                                ? (ar ? "تم منع التعديل لحماية البيانات المشفرة القديمة"
-                                      : "Edit blocked to protect existing encrypted data")
-                                : (ar ? "تعذّر حفظ التغييرات بأمان"
-                                      : "Could not save changes securely"),
-                        Toast.LENGTH_LONG).show();
-                return;
-            }
-            Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
-            render();
+            act.setEnabled(false);
+            l.setEnabled(false);
+            final android.content.Context appCtx = getApplicationContext();
+            new Thread(() -> {
+                final boolean saved = hidden ? HiddenChats.unhide(appCtx, name) : HiddenChats.hide(appCtx, name);
+                final boolean locked = !saved && HiddenChats.isDecryptLocked();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!saved) {
+                        act.setEnabled(true);
+                        l.setEnabled(true);
+                        boolean ar = venista.app.ui.SafsataStyle.isArabic();
+                        Toast.makeText(this,
+                                locked
+                                        ? (ar ? "تم منع التعديل لحماية البيانات المشفرة القديمة"
+                                              : "Edit blocked to protect existing encrypted data")
+                                        : (ar ? "تعذّر حفظ التغييرات بأمان"
+                                              : "Could not save changes securely"),
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
+                    render();
+                });
+            }, "IflHiddenSave").start();
         });
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

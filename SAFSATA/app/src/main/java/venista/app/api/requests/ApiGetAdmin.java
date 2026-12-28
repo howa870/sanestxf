@@ -15,16 +15,18 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 import venista.app.api.models.AppResponse;
 
 public class ApiGetAdmin extends AsyncTask<String, Void, AppResponse> {
 
+    private static final int MAX_RESPONSE_CHARS = 2 * 1024 * 1024;
     private String uname, pass;
     private ApiCallbackInterface apiCallbackInterface = null;
     private int taskId = 0;
 
-    public ApiGetAdmin(ApiCallbackInterface apiCallbackInterface, int taskId, String username, String  password) {
+    public ApiGetAdmin(ApiCallbackInterface apiCallbackInterface, int taskId, String username, String password) {
         this.apiCallbackInterface = apiCallbackInterface;
         this.taskId = taskId;
         this.uname = username;
@@ -40,29 +42,39 @@ public class ApiGetAdmin extends AsyncTask<String, Void, AppResponse> {
                 return null;
             }
             URL url = new URL(f_url[0]);
-
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("ifl-admin-username", uname);
-            connection.setRequestProperty("ifl-admin-password", pass);
+            try {
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("ifl-admin-username", uname);
+                connection.setRequestProperty("ifl-admin-password", pass);
 
-            int responseCode = connection.getResponseCode();
-            if (responseCode == HttpURLConnection.HTTP_OK) {
-                BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()));
-                String inputLine;
-                StringBuilder response = new StringBuilder();
-
-                while ((inputLine = in.readLine()) != null) {
-                    response.append(inputLine);
+                int responseCode = connection.getResponseCode();
+                if (responseCode == HttpURLConnection.HTTP_OK) {
+                    try (BufferedReader in = new BufferedReader(
+                            new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                        char[] buf = new char[4096];
+                        StringBuilder response = new StringBuilder();
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            if (response.length() + n > MAX_RESPONSE_CHARS) {
+                                return null;
+                            }
+                            response.append(buf, 0, n);
+                        }
+                        venistaResponse = new AppResponse(response.toString());
+                    }
                 }
-                in.close();
-                venistaResponse = new AppResponse(response.toString());
-            } else {
-                Log.v("SAFSATA", "Request failed with code " + responseCode);
+            } finally {
+                connection.disconnect();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (Exception ignored) {
+            Log.w("SAFSATA", "Admin GET request failed");
+        } finally {
+            uname = null;
+            pass = null;
         }
 
         return venistaResponse;

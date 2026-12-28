@@ -11,6 +11,8 @@ package venista.app.utils;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Base64;
 
 import java.net.URL;
@@ -31,6 +33,11 @@ public class AdminUser {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final String ENC_PREFIX_V1 = "enc:v1:";
     private static final String PREF_DISK_STALE = "ifl_admin_disk_stale";
+    private static final String PREF_LOGIN_TS_WALL = "ifl_admin_login_wall_ts";
+    private static final String PREF_LOGIN_TS_ELAPSED = "ifl_admin_login_elapsed_ts";
+    private static final String PREF_LOGIN_BOOT_COUNT = "ifl_admin_login_boot_count";
+    private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
+    private static final long MEM_SESSION_TTL_MS = 30L * 60L * 1000L;
     private static final int GCM_TAG_BITS = 128;
 
     private static SharedPreferences prefs(Activity activity) {
@@ -38,7 +45,7 @@ public class AdminUser {
     }
 
     private static String encrypt(String plaintext) throws Exception {
-        return LocalCrypto.encrypt(KEY_ALIAS, plaintext);
+        return LocalCrypto.encryptVerified(KEY_ALIAS, plaintext);
     }
 
     /**
@@ -147,7 +154,53 @@ public class AdminUser {
     // In-memory-only session fallback used when Android Keystore fails; never written to disk unencrypted.
     private static volatile String memUser;
     private static volatile String memPass;
+    private static volatile long memLoginElapsedMs;
+    private static volatile boolean memDiskStale;
     private static volatile boolean persistedEncrypted;
+
+    private static int currentBootCount(Context c) {
+        if (c == null) return -1;
+        try {
+            return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static boolean isMemSessionValid() {
+        if (memUser == null || memUser.equals("def") || memPass == null || memPass.equals("def")) {
+            return false;
+        }
+        long elapsed = SystemClock.elapsedRealtime() - memLoginElapsedMs;
+        if (memLoginElapsedMs <= 0L || elapsed < 0L || elapsed >= MEM_SESSION_TTL_MS) {
+            memUser = null;
+            memPass = null;
+            memLoginElapsedMs = 0L;
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean isPersistedSessionExpired(Activity activity, SharedPreferences sp) {
+        long loginWall = sp.getLong(PREF_LOGIN_TS_WALL, 0L);
+        long loginElapsed = sp.getLong(PREF_LOGIN_TS_ELAPSED, 0L);
+        int loginBoot = sp.getInt(PREF_LOGIN_BOOT_COUNT, -1);
+        if (loginWall <= 0L) {
+            // Legacy session with no timestamp: expire cleanly so re-auth creates a bounded session.
+            return true;
+        }
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        int curBoot = currentBootCount(activity);
+        if (loginBoot >= 0 && curBoot == loginBoot && loginElapsed > 0L && nowElapsed >= loginElapsed) {
+            return (nowElapsed - loginElapsed) >= SESSION_TTL_MS;
+        }
+        if (nowWall < loginWall) {
+            // Clock rolled backward: fail closed and require fresh sign-in.
+            return true;
+        }
+        return (nowWall - loginWall) >= SESSION_TTL_MS;
+    }
 
     public static boolean isHttpsUrl(String rawUrl) {
         if (rawUrl == null) return false;
@@ -177,37 +230,76 @@ public class AdminUser {
      * @return true if encrypted and persisted to disk; false if kept in memory only.
      */
     public static boolean loginSecure(Activity activity, String username, String password) {
+        if (activity == null || username == null || password == null
+                || username.isEmpty() || password.isEmpty()) {
+            return false;
+        }
         SharedPreferences sp = prefs(activity);
         String encUser = GeneralFn.encodeString(username);
         String encPass = GeneralFn.encodeString(password);
+        String prevUser = sp.getString(PreferenceKeys.ifl_admin_username, null);
+        String prevPass = sp.getString(PreferenceKeys.ifl_admin_password, null);
+        boolean wroteNew = false;
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        int bootCount = currentBootCount(activity);
         try {
             String cipherUser = encrypt(encUser);
             String cipherPass = encrypt(encPass);
-            // Round-trip verify before overwriting persisted values.
-            if (!encUser.equals(decrypt(cipherUser)) || !encPass.equals(decrypt(cipherPass))) {
-                throw new IllegalStateException("Keystore round-trip verification failed");
-            }
             boolean committed = sp.edit()
                     .putString(PreferenceKeys.ifl_admin_username, cipherUser)
                     .putString(PreferenceKeys.ifl_admin_password, cipherPass)
                     .putBoolean(PREF_DISK_STALE, false)
+                    .putLong(PREF_LOGIN_TS_WALL, nowWall)
+                    .putLong(PREF_LOGIN_TS_ELAPSED, nowElapsed)
+                    .putInt(PREF_LOGIN_BOOT_COUNT, bootCount)
                     .commit();
             if (!committed) {
                 throw new IllegalStateException("SharedPreferences commit failed");
             }
+            wroteNew = true;
+            // Verify persisted ciphertext directly from disk after commit().
+            String diskUser = sp.getString(PreferenceKeys.ifl_admin_username, null);
+            String diskPass = sp.getString(PreferenceKeys.ifl_admin_password, null);
+            if (diskUser == null || diskPass == null
+                    || !LocalCrypto.isEncryptedV3(diskUser)
+                    || !LocalCrypto.isEncryptedV3(diskPass)
+                    || !encUser.equals(decrypt(diskUser))
+                    || !encPass.equals(decrypt(diskPass))) {
+                throw new IllegalStateException("Persisted Keystore round-trip verification failed");
+            }
             memUser = null;
             memPass = null;
+            memLoginElapsedMs = 0L;
+            memDiskStale = false;
             persistedEncrypted = true;
             return true;
         } catch (Exception ignored) {
-            // Keep new credentials in volatile RAM only, preserve old encrypted disk blobs,
-            // and mark disk session stale so older credentials cannot silently become active on restart.
+            if (wroteNew) {
+                try {
+                    SharedPreferences.Editor rb = sp.edit();
+                    if (prevUser != null) rb.putString(PreferenceKeys.ifl_admin_username, prevUser);
+                    else rb.remove(PreferenceKeys.ifl_admin_username);
+                    if (prevPass != null) rb.putString(PreferenceKeys.ifl_admin_password, prevPass);
+                    else rb.remove(PreferenceKeys.ifl_admin_password);
+                    rb.commit();
+                } catch (Exception ignoredRollback) { }
+            }
+            // Keep new credentials in volatile RAM only (bounded to MEM_SESSION_TTL_MS),
+            // preserve old encrypted disk blobs, and block older disk creds from resurrecting.
             memUser = encUser;
             memPass = encPass;
+            memLoginElapsedMs = nowElapsed;
+            memDiskStale = true;
             persistedEncrypted = false;
             try {
-                sp.edit().putBoolean(PREF_DISK_STALE, true).commit();
-            } catch (Exception ignoredFlag) { }
+                boolean staleSaved = sp.edit().putBoolean(PREF_DISK_STALE, true).commit();
+                if (!staleSaved) {
+                    memDiskStale = true;
+                }
+            } catch (Exception ignoredFlag) {
+                memDiskStale = true;
+            }
             return false;
         }
     }
@@ -219,25 +311,42 @@ public class AdminUser {
     public static void logout(Activity activity) {
         memUser = null;
         memPass = null;
+        memLoginElapsedMs = 0L;
         persistedEncrypted = false;
+        if (activity == null) {
+            memDiskStale = true;
+            return;
+        }
         SharedPreferences sp = prefs(activity);
         boolean committed = sp.edit()
                 .putString(PreferenceKeys.ifl_admin_username, "def")
                 .putString(PreferenceKeys.ifl_admin_password, "def")
                 .putBoolean(PREF_DISK_STALE, false)
+                .remove(PREF_LOGIN_TS_WALL)
+                .remove(PREF_LOGIN_TS_ELAPSED)
+                .remove(PREF_LOGIN_BOOT_COUNT)
                 .commit();
         if (!committed) {
+            memDiskStale = true;
             sp.edit()
                     .putString(PreferenceKeys.ifl_admin_username, "def")
                     .putString(PreferenceKeys.ifl_admin_password, "def")
                     .putBoolean(PREF_DISK_STALE, true)
+                    .remove(PREF_LOGIN_TS_WALL)
+                    .remove(PREF_LOGIN_TS_ELAPSED)
+                    .remove(PREF_LOGIN_BOOT_COUNT)
                     .commit();
+        } else {
+            memDiskStale = false;
         }
     }
 
     public static boolean isUserLogged(Activity activity) {
-        if (memUser != null && !memUser.equals("def") && memPass != null && !memPass.equals("def")) {
+        if (isMemSessionValid()) {
             return true;
+        }
+        if (activity == null || memDiskStale) {
+            return false;
         }
         SharedPreferences sp = prefs(activity);
         if (sp.getBoolean(PREF_DISK_STALE, false)) {
@@ -245,13 +354,24 @@ public class AdminUser {
         }
         String rawUser = readAndMigrate(sp, PreferenceKeys.ifl_admin_username);
         String rawPass = readAndMigrate(sp, PreferenceKeys.ifl_admin_password);
-        return rawUser != null && !rawUser.equals("def")
+        boolean hasCreds = rawUser != null && !rawUser.equals("def")
                 && rawPass != null && !rawPass.equals("def");
+        if (!hasCreds) {
+            return false;
+        }
+        if (isPersistedSessionExpired(activity, sp)) {
+            logout(activity);
+            return false;
+        }
+        return true;
     }
 
     public static Types.AdminUserData getCurrentUserData(Activity activity) {
-        if (memUser != null && !memUser.equals("def") && memPass != null && !memPass.equals("def")) {
+        if (isMemSessionValid()) {
             return new Types.AdminUserData(memUser, memPass);
+        }
+        if (activity == null || memDiskStale) {
+            return null;
         }
         SharedPreferences sp = prefs(activity);
         if (sp.getBoolean(PREF_DISK_STALE, false)) {
@@ -260,6 +380,10 @@ public class AdminUser {
         String rawUser = readAndMigrate(sp, PreferenceKeys.ifl_admin_username);
         String rawPass = readAndMigrate(sp, PreferenceKeys.ifl_admin_password);
         if (rawUser != null && !rawUser.equals("def") && rawPass != null && !rawPass.equals("def")) {
+            if (isPersistedSessionExpired(activity, sp)) {
+                logout(activity);
+                return null;
+            }
             return new Types.AdminUserData(rawUser, rawPass);
         } else {
             return null;

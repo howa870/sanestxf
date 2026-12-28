@@ -45,9 +45,11 @@ public final class SignatureGuard {
 
     private static final long RECHECK_INTERVAL_MS = 60_000L;
     private static final long UNKNOWN_RETRY_INTERVAL_MS = 15_000L;
+    private static final int MAX_CONSECUTIVE_UNKNOWN = 3;
     private static volatile VerifyResult lastResult = VerifyResult.UNKNOWN;
     private static volatile boolean lastVerified;
     private static volatile long lastCheckElapsedMs;
+    private static volatile int consecutiveUnknown;
 
     private SignatureGuard() {}
 
@@ -88,10 +90,17 @@ public final class SignatureGuard {
             SharedPreferences sp = c.getSharedPreferences(SYS, Context.MODE_PRIVATE);
             String want = expected();
             if (want == null || want.isEmpty()) {
+                if (sp.getBoolean(DEAD, false)) {
+                    lastResult = VerifyResult.TAMPERED;
+                    lastVerified = false;
+                    lastCheckElapsedMs = now;
+                    return VerifyResult.TAMPERED;
+                }
                 String live = liveHash(c);
                 lastResult = VerifyResult.UNKNOWN;
                 lastVerified = false;
                 lastCheckElapsedMs = now;
+                consecutiveUnknown++;
                 Trace.step("SignatureGuard", "no expected hash set; signature=" + live);
                 return VerifyResult.UNKNOWN;
             }
@@ -109,7 +118,8 @@ public final class SignatureGuard {
                 lastResult = VerifyResult.UNKNOWN;
                 lastVerified = false;
                 lastCheckElapsedMs = now;
-                Trace.step("SignatureGuard", "signature unreadable (transient) — skipped");
+                consecutiveUnknown++;
+                Trace.step("SignatureGuard", "signature unreadable (transient) — count=" + consecutiveUnknown);
                 return VerifyResult.UNKNOWN;
             }
             if (state.multipleSigners) {
@@ -130,7 +140,8 @@ public final class SignatureGuard {
                 lastResult = VerifyResult.UNKNOWN;
                 lastVerified = false;
                 lastCheckElapsedMs = now;
-                Trace.step("SignatureGuard", "invalid digest shape — skipped");
+                consecutiveUnknown++;
+                Trace.step("SignatureGuard", "invalid digest shape — count=" + consecutiveUnknown);
                 return VerifyResult.UNKNOWN;
             }
             if (!constEquals(state.activeSha256, want)) {
@@ -145,14 +156,25 @@ public final class SignatureGuard {
             lastResult = VerifyResult.AUTHENTIC;
             lastVerified = true;
             lastCheckElapsedMs = now;
+            consecutiveUnknown = 0;
             if (sp.getBoolean(DEAD, false)) {
                 sp.edit().remove(DEAD).commit();
             }
             return VerifyResult.AUTHENTIC;
         } catch (Throwable t) {
+            try {
+                SharedPreferences sp = c.getSharedPreferences(SYS, Context.MODE_PRIVATE);
+                if (sp.getBoolean(DEAD, false)) {
+                    lastResult = VerifyResult.TAMPERED;
+                    lastVerified = false;
+                    lastCheckElapsedMs = now;
+                    return VerifyResult.TAMPERED;
+                }
+            } catch (Throwable ignoredDead) { }
             lastResult = VerifyResult.UNKNOWN;
             lastVerified = false;
             lastCheckElapsedMs = now;
+            consecutiveUnknown++;
             Trace.step("SignatureGuard", "check skipped: " + t.getClass().getSimpleName());
             return VerifyResult.UNKNOWN;
         }
@@ -181,12 +203,12 @@ public final class SignatureGuard {
 
     /**
      * Multi-point verification gate called from INSTAVION entry screens.
-     * Returns {@code true} for {@link VerifyResult#AUTHENTIC} or transient {@link VerifyResult#UNKNOWN}
-     * (never bricks legitimate installs on OS errors). Calls {@link #die(Context)} and returns
-     * {@code false} ONLY for confirmed {@link VerifyResult#TAMPERED}.
+     * Allows brief transient {@link VerifyResult#UNKNOWN} results (up to {@link #MAX_CONSECUTIVE_UNKNOWN})
+     * so a single OS error does not brick a legitimate install, then fails closed if unreadable state
+     * persists. Always calls {@link #die(Context)} on confirmed {@link VerifyResult#TAMPERED}.
      */
     public static boolean verifyOrDie(Context c, String site) {
-        if (c == null) return true;
+        if (c == null) return false;
         VerifyResult result = verifyState(c);
         if (result == VerifyResult.TAMPERED) {
             Trace.step("SignatureGuard", "secondary verification TAMPERED at " + site);
@@ -194,7 +216,10 @@ public final class SignatureGuard {
             return false;
         }
         if (result == VerifyResult.UNKNOWN) {
-            Trace.step("SignatureGuard", "secondary verification transient UNKNOWN at " + site);
+            Trace.step("SignatureGuard", "secondary verification UNKNOWN at " + site + " (count=" + consecutiveUnknown + ")");
+            if (consecutiveUnknown >= MAX_CONSECUTIVE_UNKNOWN) {
+                return false;
+            }
         }
         return true;
     }
@@ -215,6 +240,7 @@ public final class SignatureGuard {
                 lastResult = VerifyResult.AUTHENTIC;
                 lastVerified = true;
                 lastCheckElapsedMs = SystemClock.elapsedRealtime();
+                consecutiveUnknown = 0;
             }
             return ok;
         } catch (Throwable ignored) {

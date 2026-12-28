@@ -55,15 +55,19 @@
 # constants, XOR tables, and digest routines are obfuscated by R8.
 -keep class venista.app.utils.SignatureGuard {
     public static void check(android.content.Context);
+    public static venista.app.utils.SignatureGuard$VerifyResult verifyState(android.content.Context);
     public static boolean verifyOrDie(android.content.Context, java.lang.String);
     public static boolean isAuthentic(android.content.Context);
 }
 -keep class venista.app.utils.IntegrityGuard {
     public static void check(android.content.Context);
     public static boolean verifyOrDie(android.content.Context, java.lang.String);
+    public static venista.app.utils.IntegrityGuard$IntegrityState getState();
     public static boolean isHealthy();
+    public static boolean isDigestVerificationActive();
     public static boolean isRuntimeTamperSignalPresent();
 }
+-keep class venista.app.sec.LocalCrypto
 -keep class venista.app.features.FollowGate {
     public static void openSettings(android.content.Context);
 }

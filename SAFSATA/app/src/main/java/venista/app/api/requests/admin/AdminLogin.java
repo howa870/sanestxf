@@ -17,6 +17,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 import venista.app.activity.admin.ifl_a_admin_dashboard;
 import venista.app.features.FollowGate;
@@ -41,6 +42,8 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
         this.venistaDialog = iflDialog;
     }
 
+    private static final int MAX_RESPONSE_CHARS = 1024 * 1024;
+
     @Override
     protected AppResponse doInBackground(String... f_url) {
         AppResponse venistaResponse = null;
@@ -57,26 +60,31 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(15000);
                 connection.setRequestMethod("GET");
-                connection.setRequestProperty("ifl-admin-username", Base64.encodeToString(uname.getBytes(), Base64.NO_WRAP));
-                connection.setRequestProperty("ifl-admin-password", Base64.encodeToString(pass.getBytes(), Base64.NO_WRAP));
+                connection.setRequestProperty("ifl-admin-username",
+                        Base64.encodeToString(uname.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
+                connection.setRequestProperty("ifl-admin-password",
+                        Base64.encodeToString(pass.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
                 int responseCode = connection.getResponseCode();
                 if (responseCode == HttpURLConnection.HTTP_OK) {
-                    try (BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
-                        String inputLine;
+                    try (BufferedReader in = new BufferedReader(
+                            new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                        char[] buf = new char[4096];
                         StringBuilder response = new StringBuilder();
-                        while ((inputLine = in.readLine()) != null) {
-                            response.append(inputLine);
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            if (response.length() + n > MAX_RESPONSE_CHARS) {
+                                return null;
+                            }
+                            response.append(buf, 0, n);
                         }
                         venistaResponse = new AppResponse(response.toString());
                     }
-                } else {
-                    Log.v("SAFSATA", "Request failed with code " + responseCode);
                 }
             } finally {
                 connection.disconnect();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (Exception ignored) {
+            Log.w("SAFSATA", "Admin login request failed");
         }
         return venistaResponse;
     }
@@ -88,10 +96,10 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
         }
         boolean canShowUi = activity != null && !activity.isFinishing() && !activity.isDestroyed();
         if (venistaResponse != null) {
-            Log.v("SAFSATA", venistaResponse.getStatus());
-
-            if (venistaResponse.getStatus().equals("SUCCESS")) {
+            String status = venistaResponse.getStatus();
+            if ("SUCCESS".equals(status)) {
                 boolean persisted = AdminUser.loginSecure(activity, uname, pass);
+                uname = null;
                 pass = null;
                 if (!canShowUi) {
                     super.onPostExecute(venistaResponse);
@@ -101,8 +109,8 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
                 if (!persisted) {
                     String title = ar ? "تنبيه أمني" : "Security Warning";
                     String msg = ar
-                            ? "تم التحقق من الحساب، لكن فشل الحفظ الآمن عبر Keystore.\nالجلسة مؤقتة في الذاكرة فقط ولن يتم حفظها أو إنشاء اختصار، وستنتهي عند إغلاق التطبيق."
-                            : "Authentication succeeded, but secure Keystore persistence failed.\nYour session is temporary in memory only (no shortcut was created) and will expire when the app closes.";
+                            ? "تم التحقق من الحساب، لكن فشل الحفظ الآمن عبر Keystore.\nالجلسة مؤقتة في الذاكرة فقط (30 دقيقة كحد أقصى) ولن يتم حفظها أو إنشاء اختصار، وستنتهي عند إغلاق التطبيق."
+                            : "Authentication succeeded, but secure Keystore persistence failed.\nYour session is temporary in memory only (max 30 minutes, no shortcut created) and will expire when the app closes.";
                     AppDialog warnDialog = AppDialog.createSimpleDialog(activity,
                             title,
                             msg,
@@ -135,17 +143,22 @@ public class AdminLogin extends AsyncTask<String, Void, AppResponse> {
                     );
                     venistaDialog2.show();
                 }
-            } else if (venistaResponse.getStatus().equals("AUTHENTICATION_REJECTED")) {
+            } else if ("AUTHENTICATION_REJECTED".equals(status)) {
+                uname = null;
                 pass = null;
                 if (canShowUi) {
                     AppDialog.createSimpleAlertDialog(activity, "Error", "Authentication rejected, please check your credentials");
                 }
             } else {
+                uname = null;
                 pass = null;
+                if (canShowUi) {
+                    AppDialog.createSimpleAlertDialog(activity, "Error", "Unexpected authentication response. Please try again.");
+                }
             }
         } else {
+            uname = null;
             pass = null;
-            Log.v("SAFSATA", "venistaResponse is null on postExcute");
             if (canShowUi) {
                 String msg = refusedInsecureUrl
                         ? "Secure HTTPS endpoint is required for admin login."

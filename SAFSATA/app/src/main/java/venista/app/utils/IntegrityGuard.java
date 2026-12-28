@@ -78,6 +78,15 @@ public final class IntegrityGuard {
     });
     private static final AtomicBoolean scanInFlight = new AtomicBoolean(false);
 
+    private enum DigestResult {
+        OK,
+        RETRYABLE_ERROR,
+        TAMPERED
+    }
+
+    private static final int MAX_CONSECUTIVE_UNKNOWN = 4;
+    private static final int MAX_SCAN_ERRORS = 3;
+
     private static volatile IntegrityState state = IntegrityState.UNKNOWN;
     private static volatile boolean apkScanCompleted;
     private static volatile boolean apkTampered;
@@ -85,6 +94,8 @@ public final class IntegrityGuard {
     private static volatile boolean digestVerificationActive;
     private static volatile boolean tamperDetected;
     private static volatile long lastCheckElapsedMs;
+    private static volatile int consecutiveUnknown;
+    private static volatile int scanErrors;
 
     private IntegrityGuard() {}
 
@@ -138,11 +149,11 @@ public final class IntegrityGuard {
             // Informational runtime telemetry only — never kills the app or logs users out.
             tamperDetected = checkRuntimeTamper();
 
+            boolean requireManifest = isClone || constEquals(pkg, decode(PKG_IG));
             if (scheduleScan && !apkScanCompleted) {
                 ApplicationInfo ai = c.getApplicationInfo();
                 if (ai != null && ai.sourceDir != null) {
-                    boolean requireManifest = isClone || constEquals(pkg, decode(PKG_IG));
-                    scheduleApkScan(new File(ai.sourceDir), requireManifest);
+                    scheduleApkScan(c.getApplicationContext(), new File(ai.sourceDir), requireManifest);
                 }
             }
 
@@ -151,10 +162,15 @@ public final class IntegrityGuard {
                 lastCheckElapsedMs = now;
                 return IntegrityState.TAMPERED;
             }
-            if (sigState == SignatureGuard.VerifyResult.AUTHENTIC) {
+            // Only declare HEALTHY after SignatureGuard is AUTHENTIC AND the APK archive scan
+            // (structure + required manifest digests) has actually completed cleanly.
+            boolean digestReady = !requireManifest || digestVerificationActive;
+            if (sigState == SignatureGuard.VerifyResult.AUTHENTIC && apkScanCompleted && digestReady) {
                 state = IntegrityState.HEALTHY;
+                consecutiveUnknown = 0;
             } else {
                 state = IntegrityState.UNKNOWN;
+                consecutiveUnknown++;
             }
             lastCheckElapsedMs = now;
             return state;
@@ -162,6 +178,7 @@ public final class IntegrityGuard {
             // Never disrupt legitimate startup or lose user data over transient platform/storage errors.
             state = IntegrityState.UNKNOWN;
             lastCheckElapsedMs = now;
+            consecutiveUnknown++;
             Trace.step("IntegrityGuard", "check skipped: " + t.getClass().getSimpleName());
             return IntegrityState.UNKNOWN;
         }
@@ -169,18 +186,19 @@ public final class IntegrityGuard {
 
     /**
      * Multi-point cooldown-cached integrity gate called from INSTAVION entry screens.
-     * Returns {@code true} for {@link IntegrityState#HEALTHY} or transient {@link IntegrityState#UNKNOWN}.
-     * Calls {@link #stop()} and returns {@code false} ONLY on confirmed {@link IntegrityState#TAMPERED}.
+     * Allows brief {@link IntegrityState#UNKNOWN} while the initial background APK scan is in flight
+     * or on isolated OS glitches; fails closed if persistent unreadable/unverified state exceeds
+     * {@link #MAX_CONSECUTIVE_UNKNOWN}. Calls {@link #stop()} immediately on {@link IntegrityState#TAMPERED}.
      */
     public static boolean verifyOrDie(Context c, String site) {
-        if (c == null) return true;
+        if (c == null) return false;
         long now = SystemClock.elapsedRealtime();
         long elapsed = now - lastCheckElapsedMs;
         if (lastCheckElapsedMs > 0L && elapsed >= 0L) {
             if (state == IntegrityState.HEALTHY && elapsed < RECHECK_INTERVAL_MS) {
                 return true;
             }
-            if (state == IntegrityState.UNKNOWN && elapsed < UNKNOWN_RETRY_INTERVAL_MS) {
+            if (state == IntegrityState.UNKNOWN && scanInFlight.get() && elapsed < UNKNOWN_RETRY_INTERVAL_MS) {
                 return true;
             }
         }
@@ -191,7 +209,11 @@ public final class IntegrityGuard {
             return false;
         }
         if (res == IntegrityState.UNKNOWN) {
-            Trace.step("IntegrityGuard", "secondary verification transient UNKNOWN at " + site);
+            Trace.step("IntegrityGuard", "secondary verification UNKNOWN at " + site
+                    + " (scanInFlight=" + scanInFlight.get() + ", count=" + consecutiveUnknown + ")");
+            if (!scanInFlight.get() && consecutiveUnknown >= MAX_CONSECUTIVE_UNKNOWN) {
+                return false;
+            }
         }
         return true;
     }
@@ -228,6 +250,7 @@ public final class IntegrityGuard {
             Class.forName("venista.app.utils.SignatureGuard");
             Class.forName("venista.app.utils.AppInit");
             Class.forName("venista.app.features.FollowGate");
+            Class.forName("venista.app.sec.LocalCrypto");
             return true;
         } catch (ClassNotFoundException e) {
             return false;
@@ -311,7 +334,7 @@ public final class IntegrityGuard {
         return false;
     }
 
-    private static void scheduleApkScan(final File apkFile, final boolean requireManifest) {
+    private static void scheduleApkScan(final Context appCtx, final File apkFile, final boolean requireManifest) {
         if (apkFile == null || !apkFile.isFile()) return;
         if (!scanInFlight.compareAndSet(false, true)) {
             return;
@@ -319,7 +342,7 @@ public final class IntegrityGuard {
         try {
             SCAN_EXEC.execute(() -> {
                 try {
-                    scanApkOnce(apkFile, requireManifest);
+                    scanApkOnce(appCtx, apkFile, requireManifest);
                 } finally {
                     scanInFlight.set(false);
                 }
@@ -331,25 +354,51 @@ public final class IntegrityGuard {
     }
 
     /** Opens the APK archive exactly once off the main thread for structure + digest checks. */
-    private static void scanApkOnce(File apkFile, boolean requireManifest) {
+    private static void scanApkOnce(Context appCtx, File apkFile, boolean requireManifest) {
         ZipFile zf = null;
         try {
             zf = new ZipFile(apkFile);
-            boolean structureOk = checkApkStructure(zf);
+            boolean structureOk = checkApkStructure(zf, requireManifest);
             if (!structureOk) {
                 apkTampered = true;
                 state = IntegrityState.TAMPERED;
                 apkScanCompleted = true;
                 return;
             }
-            boolean digestOk = verifyApkDigest(zf, requireManifest);
-            if (!digestOk) {
+            DigestResult digestRes = verifyApkDigest(zf, requireManifest);
+            if (digestRes == DigestResult.TAMPERED) {
                 apkTampered = true;
                 state = IntegrityState.TAMPERED;
+                apkScanCompleted = true;
+                return;
             }
+            if (digestRes == DigestResult.RETRYABLE_ERROR) {
+                scanErrors++;
+                if (requireManifest && scanErrors >= MAX_SCAN_ERRORS) {
+                    apkTampered = true;
+                    state = IntegrityState.TAMPERED;
+                    apkScanCompleted = true;
+                } else {
+                    state = IntegrityState.UNKNOWN;
+                }
+                return;
+            }
+            scanErrors = 0;
             apkScanCompleted = true;
+            if (appCtx != null && SignatureGuard.verifyState(appCtx) == SignatureGuard.VerifyResult.AUTHENTIC) {
+                state = IntegrityState.HEALTHY;
+                consecutiveUnknown = 0;
+            }
         } catch (Throwable t) {
-            Trace.step("IntegrityGuard", "apk scan skipped: " + t.getClass().getSimpleName());
+            scanErrors++;
+            if (requireManifest && scanErrors >= MAX_SCAN_ERRORS) {
+                apkTampered = true;
+                state = IntegrityState.TAMPERED;
+                apkScanCompleted = true;
+            } else {
+                state = IntegrityState.UNKNOWN;
+            }
+            Trace.step("IntegrityGuard", "apk scan error (" + scanErrors + "): " + t.getClass().getSimpleName());
         } finally {
             if (zf != null) {
                 try { zf.close(); } catch (Throwable ignored) { }
@@ -357,7 +406,7 @@ public final class IntegrityGuard {
         }
     }
 
-    private static boolean checkApkStructure(ZipFile zf) {
+    private static boolean checkApkStructure(ZipFile zf, boolean requireManifest) {
         ZipEntry manifest = zf.getEntry("AndroidManifest.xml");
         ZipEntry arsc = zf.getEntry("resources.arsc");
 
@@ -384,9 +433,12 @@ public final class IntegrityGuard {
         }
 
         if (manifest == null || arsc == null || dexCount == 0) {
-            Trace.step("IntegrityGuard", "warn: missing core APK entry (dexCount=" + dexCount + ")");
-        } else if (arsc.getMethod() != ZipEntry.STORED) {
-            Trace.step("IntegrityGuard", "warn: resources.arsc is not STORED");
+            Trace.step("IntegrityGuard", "missing core APK entry (dexCount=" + dexCount + ") — tampered");
+            return false;
+        }
+        if (requireManifest && arsc.getMethod() != ZipEntry.STORED) {
+            Trace.step("IntegrityGuard", "resources.arsc is not STORED — tampered");
+            return false;
         }
         return true;
     }
@@ -405,7 +457,7 @@ public final class IntegrityGuard {
      * On patched Instagram / clone builds ({@code requireManifest=true}), stripping or corrupting
      * the integrity manifest is treated as tampering; standalone dev debug builds may omit it.
      */
-    private static boolean verifyApkDigest(ZipFile zf, boolean requireManifest) {
+    private static DigestResult verifyApkDigest(ZipFile zf, boolean requireManifest) {
         try {
             ZipEntry refEntry = zf.getEntry(REF_ASSET_ENTRY);
             if (refEntry == null) {
@@ -413,9 +465,9 @@ public final class IntegrityGuard {
                 digestVerificationActive = false;
                 if (requireManifest) {
                     Trace.step("IntegrityGuard", "required integrity manifest missing — tampered");
-                    return false;
+                    return DigestResult.TAMPERED;
                 }
-                return true;
+                return DigestResult.OK;
             }
             digestManifestPresent = true;
             byte[] refBytes = readEntryLimited(zf, refEntry, 512 * 1024);
@@ -423,32 +475,43 @@ public final class IntegrityGuard {
                 digestVerificationActive = false;
                 if (requireManifest) {
                     Trace.step("IntegrityGuard", "integrity manifest unreadable or oversized — tampered");
-                    return false;
+                    return DigestResult.TAMPERED;
                 }
-                return true;
+                return DigestResult.RETRYABLE_ERROR;
             }
             JSONObject obj = new JSONObject(new String(refBytes, StandardCharsets.UTF_8));
+            if (obj.optInt("version", 0) != 1) {
+                digestVerificationActive = false;
+                if (requireManifest) {
+                    Trace.step("IntegrityGuard", "unexpected integrity manifest version — tampered");
+                    return DigestResult.TAMPERED;
+                }
+                return DigestResult.RETRYABLE_ERROR;
+            }
             JSONObject entries = obj.optJSONObject("sha256");
             if (entries == null || entries.length() == 0) {
                 digestVerificationActive = false;
                 if (requireManifest) {
                     Trace.step("IntegrityGuard", "integrity manifest has no sha256 entries — tampered");
-                    return false;
+                    return DigestResult.TAMPERED;
                 }
-                return true;
+                return DigestResult.OK;
             }
 
             Iterator<String> keys = entries.keys();
             int checked = 0;
             int mismatches = 0;
+            int readErrors = 0;
             while (keys.hasNext()) {
                 String rawName = keys.next();
                 String entryName = normalizeEntryPath(rawName);
                 String lower = entryName.toLowerCase(Locale.ROOT);
                 if (entryName.isEmpty()
                         || lower.equals(REF_ASSET_ENTRY.toLowerCase(Locale.ROOT))
-                        || lower.startsWith("meta-inf/")) {
-                    Trace.step("IntegrityGuard", "warn: ignored disallowed reference entry: " + entryName);
+                        || lower.startsWith("meta-inf/")
+                        || entryName.contains("..")) {
+                    Trace.step("IntegrityGuard", "disallowed reference entry in manifest — tampered: " + entryName);
+                    mismatches++;
                     continue;
                 }
                 String expectedHex = entries.optString(rawName, "").toLowerCase(Locale.ROOT).trim();
@@ -458,31 +521,41 @@ public final class IntegrityGuard {
                 }
                 ZipEntry target = zf.getEntry(entryName);
                 if (target == null) {
-                    Trace.step("IntegrityGuard", "warn: reference entry missing: " + entryName);
+                    Trace.step("IntegrityGuard", "reference entry missing: " + entryName);
                     mismatches++;
                     continue;
                 }
                 String actualHex = sha256Entry(zf, target);
-                if (actualHex == null) continue; // transient read issue
+                if (actualHex == null) {
+                    Trace.step("IntegrityGuard", "reference entry read error: " + entryName);
+                    readErrors++;
+                    continue;
+                }
                 checked++;
                 if (!constEquals(actualHex, expectedHex)) {
-                    Trace.step("IntegrityGuard", "warn: digest mismatch for " + entryName);
+                    Trace.step("IntegrityGuard", "digest mismatch for " + entryName);
                     mismatches++;
                 }
+            }
+            if (mismatches > 0) {
+                digestVerificationActive = false;
+                Trace.step("IntegrityGuard", "reference digest check found " + mismatches + " mismatch(es)");
+                return DigestResult.TAMPERED;
+            }
+            if (readErrors > 0) {
+                digestVerificationActive = false;
+                return DigestResult.RETRYABLE_ERROR;
             }
             digestVerificationActive = checked > 0;
             if (requireManifest && checked == 0) {
                 Trace.step("IntegrityGuard", "integrity manifest produced zero verified entries — tampered");
-                return false;
+                return DigestResult.TAMPERED;
             }
-            if (mismatches > 0) {
-                Trace.step("IntegrityGuard", "reference digest check found " + mismatches + " mismatch(es)");
-                return false;
-            }
-            return true;
+            return DigestResult.OK;
         } catch (Throwable t) {
+            digestVerificationActive = false;
             Trace.step("IntegrityGuard", "digest check failed: " + t.getClass().getSimpleName());
-            return !requireManifest;
+            return requireManifest ? DigestResult.TAMPERED : DigestResult.RETRYABLE_ERROR;
         }
     }
 

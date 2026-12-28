@@ -197,6 +197,19 @@ public final class LocalCrypto {
     }
 
     /**
+     * Encrypts UTF-8 text via {@link #encrypt(String, String)} and verifies round-trip decryption
+     * before returning the ciphertext so corrupt writes never reach disk.
+     */
+    public static String encryptVerified(String alias, String plaintext) throws Exception {
+        String cipher = encrypt(alias, plaintext);
+        String roundTrip = decrypt(alias, cipher);
+        if (!plaintext.equals(roundTrip)) {
+            throw new IllegalStateException("Keystore round-trip verification failed");
+        }
+        return cipher;
+    }
+
+    /**
      * Decrypts {@code enc:v3:} (alias-bound AAD) and remains backward compatible with legacy
      * {@code enc:v2:} values (no AAD). Never generates a new key.
      */
@@ -208,6 +221,9 @@ public final class LocalCrypto {
         boolean useAad = stored.startsWith(ENC_PREFIX_V3);
         String prefix = useAad ? ENC_PREFIX_V3 : ENC_PREFIX_V2;
         String b64 = stored.substring(prefix.length());
+        if (b64.isEmpty()) {
+            throw new IllegalArgumentException("Empty ciphertext payload");
+        }
         byte[] packed = Base64.decode(b64, Base64.NO_WRAP);
         byte[] aad = useAad ? alias.getBytes(StandardCharsets.UTF_8) : null;
         byte[] plainBytes = null;

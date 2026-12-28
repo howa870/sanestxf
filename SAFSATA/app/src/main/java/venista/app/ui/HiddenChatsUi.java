@@ -132,17 +132,25 @@ public final class HiddenChatsUi {
                 .setPositiveButton(Txt.s(R.string.ifl_hidden_hide), (d, w) -> {
                     boolean ar = "ar".equals(java.util.Locale.getDefault().getLanguage());
                     Runnable doHide = () -> {
-                        if (HiddenChats.hide(a, name)) {
-                            Toast.makeText(a, Txt.s(R.string.ifl_hidden_done, name, HiddenChats.MASKED_CODE), Toast.LENGTH_LONG).show();
-                        } else {
-                            Toast.makeText(a,
-                                    HiddenChats.isDecryptLocked()
-                                            ? (ar ? "تعذّر حفظ التغييرات لحماية بياناتك المشفرة القديمة"
-                                                  : "Save blocked to protect existing encrypted hidden chats")
-                                            : (ar ? "تعذّر حفظ المحادثة المخفية بأمان"
-                                                  : "Could not save hidden chat securely"),
-                                    Toast.LENGTH_LONG).show();
-                        }
+                        final Context appCtx = a.getApplicationContext();
+                        SEARCH_CRYPTO_EXEC.execute(() -> {
+                            final boolean saved = HiddenChats.hide(appCtx, name);
+                            final boolean locked = !saved && HiddenChats.isDecryptLocked();
+                            a.runOnUiThread(() -> {
+                                if (a.isFinishing() || a.isDestroyed()) return;
+                                if (saved) {
+                                    Toast.makeText(a, Txt.s(R.string.ifl_hidden_done, name, HiddenChats.MASKED_CODE), Toast.LENGTH_LONG).show();
+                                } else {
+                                    Toast.makeText(a,
+                                            locked
+                                                    ? (ar ? "تعذّر حفظ التغييرات لحماية بياناتك المشفرة القديمة"
+                                                          : "Save blocked to protect existing encrypted hidden chats")
+                                                    : (ar ? "تعذّر حفظ المحادثة المخفية بأمان"
+                                                          : "Could not save hidden chat securely"),
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        });
                     };
                     if (!HiddenChats.hasCustomCodeFast(a)) {
                         promptSetupCode(a, doHide);

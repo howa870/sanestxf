@@ -64,9 +64,8 @@ public class UploadMapping implements ApiCallbackInterface {
                 }
                 new ApiPostAdmin(this, 17, aUsername, aPassword, reqBody).execute(MAPPING_CHECK_URL);
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-            Log.i(LOG_TAG, "Error occurred while uploading mapping file into server.");
+        } catch (Exception ignored) {
+            Log.w(LOG_TAG, "Error occurred while preparing mapping upload.");
             Toast.makeText(act, "Error occurred while uploading mapping file into server (EC: 5)", Toast.LENGTH_LONG).show();
         }
     }
