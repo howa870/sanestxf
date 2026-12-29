@@ -306,6 +306,7 @@ public final class Trace {
     private static void touch(Activity activity, MotionEvent e) {
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
+            venista.app.ui.ComposeCollapser.touchShift = 0;
             downX = e.getRawX();
             downY = e.getRawY();
             downAt = e.getEventTime();

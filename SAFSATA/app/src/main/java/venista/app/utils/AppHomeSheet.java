@@ -124,18 +124,20 @@ public class AppHomeSheet {
                 18f, mainText, true);
         title.setTypeface(venista.app.ui.SafsataStyle.typeface(true), Typeface.BOLD);
 
-        TextView sub = venista.app.ui.SafsataStyle.text(act,
-                sheetLabel("ifl_d5_02",
-                        "إصدار INSTAVION: v" + AppEnv.IFL_VERSION + " (الأساس: v" + AppEnv.IG_VERSION + ")",
-                        "IFL Version v" + AppEnv.IFL_VERSION + " (Base: v" + AppEnv.IG_VERSION + ")",
-                        AppEnv.IFL_VERSION, AppEnv.IG_VERSION),
-                12f, subText, false);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(2);
-
         textBox.addView(title);
-        textBox.addView(sub, subLp);
+        String iflVer = AppEnv.IFL_VERSION == null ? "" : AppEnv.IFL_VERSION.trim();
+        String igVer = AppEnv.IG_VERSION == null ? "" : AppEnv.IG_VERSION.trim();
+        boolean validIfl = !iflVer.isEmpty() && !iflVer.contains("_iflver_")
+                && !"NOT_PROD_MODE".equalsIgnoreCase(iflVer);
+        boolean validIg = !igVer.isEmpty() && !igVer.contains("_igver_");
+        if (validIfl) {
+            String line = validIg ? ("v" + iflVer + "  •  Instagram v" + igVer) : ("v" + iflVer);
+            TextView sub = venista.app.ui.SafsataStyle.text(act, line, 12f, subText, false);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = dp(2);
+            textBox.addView(sub, subLp);
+        }
         header.addView(icon);
         header.addView(space);
         header.addView(textBox);

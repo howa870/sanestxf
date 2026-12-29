@@ -88,7 +88,7 @@ public class ifl_a_menu extends AppCompatActivity {
 
         PreferenceManager preferenceManager = new PreferenceManager(this);
         builtDark = venista.app.ui.SafsataStyle.isDark(this);
-        menu = new MenuView(this, builtDark, "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION);
+        menu = new MenuView(this, builtDark, versionLabel());
         menu.setOnExitListener(this::finish);
         addQuickControls(menu);
         addPrivacy(menu);
@@ -401,8 +401,20 @@ public class ifl_a_menu extends AppCompatActivity {
                 ar ? "معلومات الإصدار، المطور وروابط التواصل" : "Version info, developer & links");
         s.action(Icons.of(this, R.string.ifl_about_title),
                 ar ? "حول INSTAVION" : "About INSTAVION",
-                "v" + AppEnv.IFL_VERSION + "  •  Instagram " + AppEnv.IG_VERSION,
+                versionLabel(),
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_about.class)));
+    }
+
+    private String versionLabel() {
+        String ifl = AppEnv.IFL_VERSION == null ? "" : AppEnv.IFL_VERSION.trim();
+        String ig = AppEnv.IG_VERSION == null ? "" : AppEnv.IG_VERSION.trim();
+        boolean validIfl = !ifl.isEmpty() && !ifl.contains("_iflver_")
+                && !"NOT_PROD_MODE".equalsIgnoreCase(ifl);
+        boolean validIg = !ig.isEmpty() && !ig.contains("_igver_");
+        if (validIfl && validIg) return "v" + ifl + "  •  Instagram " + ig;
+        if (validIfl) return "v" + ifl;
+        if (validIg) return "Instagram " + ig;
+        return "";
     }
 
     private MenuView.Row feature(MenuView.Section s, final String key, int iconRes, int title, int desc) {

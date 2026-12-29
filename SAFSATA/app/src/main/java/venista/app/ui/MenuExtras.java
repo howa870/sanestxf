@@ -131,7 +131,8 @@ public final class MenuExtras {
         View reactions = find(roots, "emoji_reaction_row");
         if (reactions instanceof ViewGroup) emoji((ViewGroup) reactions);
 
-        if (options != null && options.getParent() instanceof LinearLayout) {
+        if (options != null && options.getParent() instanceof LinearLayout
+                && !InfoSheet.isShowing() && !TextActions.isShowing()) {
             LinearLayout menu = (LinearLayout) options.getParent();
             if (menu.findViewWithTag(ROW) == null) {
                 boolean inReelOrClips = find(roots, "reel_viewer_root") != null
@@ -185,6 +186,9 @@ public final class MenuExtras {
         row.setBackground(SafsataStyle.ripple(ctx, bg, SafsataStyle.R_BTN_SM, dark));
         SafsataStyle.applyPressScale(row);
         row.setOnClickListener(v -> {
+            dismiss();
+            InfoSheet.dismiss();
+            TextActions.dismiss();
             venista.app.trace.Trace.event("ACT", "SAFSATA menu row: " + textLabel);
             click.onClick(v);
         });
@@ -301,7 +305,6 @@ public final class MenuExtras {
         } else if (text != null) {
             final String words = text.text;
             addRow(menu, options, R.string.ifl_comment_image, v -> PngExport.show(a, words));
-            addRow(menu, options, R.string.ifl_comment_copy, v -> TextActions.show(a, words));
         } else {
             addRow(menu, options, R.string.ifl_menu_save, v -> DmMedia.chooseVisual(a));
         }

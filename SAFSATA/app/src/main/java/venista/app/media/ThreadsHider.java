@@ -50,6 +50,7 @@ public final class ThreadsHider {
         final View decor;
         final int tifu, list;
         int folds;
+        int skipped;
 
         Watcher(Activity a, View decor) {
             this.decor = decor;
@@ -82,9 +83,12 @@ public final class ThreadsHider {
                     }
                 }
                 if (profilePass()) changed = true;
-                return !changed; // skip this frame; the next one is laid out without the card
+                if (changed && skipped++ < 2) return false; // cap skips so feed refresh never freezes
+                skipped = 0;
+                return true;
             } catch (Throwable t) {
                 Diag.fail("threads.error", t);
+                skipped = 0;
                 return true;
             }
         }
@@ -127,14 +131,27 @@ public final class ThreadsHider {
             if (depth > 5 || v.getVisibility() != View.VISIBLE) return false;
             if (v instanceof android.widget.TextView) {
                 android.widget.TextView t = (android.widget.TextView) v;
-                if (t.length() < 30 && threadsWord(t.getText())) return true;
+                if (t.length() < 30 && isThreadsPromo(t.getText())) return true;
             }
-            if (v.getContentDescription() != null && v.getContentDescription().length() < 40 && threadsWord(v.getContentDescription())) return true;
+            if (v.getContentDescription() != null && v.getContentDescription().length() < 40 && isThreadsPromo(v.getContentDescription())) return true;
             if (v instanceof ViewGroup) {
                 ViewGroup g = (ViewGroup) v;
                 for (int i = 0, n = Math.min(g.getChildCount(), 8); i < n; i++) if (threadsHeader(g.getChildAt(i), depth + 1)) return true;
             }
             return false;
+        }
+
+        private static boolean isThreadsPromo(CharSequence c) {
+            if (c == null) return false;
+            String s = c.toString().toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ").trim();
+            if (s.isEmpty()) return false;
+            return s.equals("threads") || s.equals("ثريدز")
+                    || s.contains("get threads") || s.contains("open threads")
+                    || s.contains("from threads") || s.contains("threads for instagram")
+                    || s.contains("threads.net") || s.contains("threads.com")
+                    || s.contains("احصل على ثريدز") || s.contains("الحصول على ثريدز")
+                    || s.contains("افتح ثريدز") || s.contains("من ثريدز")
+                    || s.contains("تطبيق ثريدز");
         }
 
         // ---- profile: Threads badge / chip / link ----------------------------------------------

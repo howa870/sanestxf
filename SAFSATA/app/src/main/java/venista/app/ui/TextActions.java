@@ -21,18 +21,31 @@ import venista.app.features.Translator;
 public final class TextActions {
     private TextActions() {}
 
-    // One of our text dialogs is on screen. The long-press overlay checks this so that
-    // long-pressing the selectable text *inside* our own dialog does not open a second one
-    // (which looked like the dialog "appearing more than once").
-    private static volatile boolean showing;
+    // Track the active dialog directly so replacing one dialog (e.g. text -> translate -> language)
+    // dismisses the old one cleanly and never clears the flag prematurely or stacks two windows.
+    private static java.lang.ref.WeakReference<AlertDialog> activeRef;
 
-    public static boolean isShowing() { return showing; }
+    public static boolean isShowing() {
+        AlertDialog d = activeRef == null ? null : activeRef.get();
+        return d != null && d.isShowing();
+    }
+
+    public static void dismiss() {
+        AlertDialog d = activeRef == null ? null : activeRef.get();
+        activeRef = null;
+        if (d != null) {
+            try { if (d.isShowing()) d.dismiss(); } catch (Throwable ignored) { }
+        }
+    }
 
     public static void show(Activity activity, String text) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (text == null || text.trim().isEmpty()) {
             Toast.makeText(activity, Txt.s(R.string.ifl_text_none), Toast.LENGTH_SHORT).show();
             return;
         }
+        InfoSheet.dismiss();
+        dismiss();
         final String all = text.trim();
         AlertDialog d = dialog(activity)
                 .setView(selectable(activity, all))
@@ -45,10 +58,13 @@ public final class TextActions {
         d.show();
     }
 
-    /** Keep {@link #showing} true for as long as any of our text dialogs is on screen. */
+    /** Keep only the latest dialog tracked; dismiss listeners from old dialogs never clear a newer one. */
     private static void track(AlertDialog d) {
-        showing = true;
-        d.setOnDismissListener(x -> showing = false);
+        activeRef = new java.lang.ref.WeakReference<>(d);
+        d.setOnDismissListener(x -> {
+            AlertDialog cur = activeRef == null ? null : activeRef.get();
+            if (cur == x) activeRef = null;
+        });
     }
 
     public static void copy(Context c, String text) {
@@ -58,6 +74,9 @@ public final class TextActions {
     }
 
     public static void translate(Activity activity, String text) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        InfoSheet.dismiss();
+        dismiss();
         Toast.makeText(activity, Txt.s(R.string.ifl_text_translating), Toast.LENGTH_SHORT).show();
         Translator.translate(activity, text, out -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -65,6 +84,8 @@ public final class TextActions {
                 Toast.makeText(activity, Txt.s(R.string.ifl_text_translate_failed), Toast.LENGTH_LONG).show();
                 return;
             }
+            InfoSheet.dismiss();
+            dismiss();
             AlertDialog d = dialog(activity)
                     .setView(selectable(activity, out))
                     .setPositiveButton(Txt.s(R.string.ifl_text_copy), (dd, w) -> copy(activity, out))
@@ -79,13 +100,17 @@ public final class TextActions {
 
     /** Lets the user switch the target language, then re-translates the original text. */
     private static void pickLanguage(Activity activity, String source) {
-        new AlertDialog.Builder(activity, SafsataStyle.dialogTheme(activity))
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        dismiss();
+        AlertDialog d = new AlertDialog.Builder(activity, SafsataStyle.dialogTheme(activity))
                 .setTitle(Txt.s(R.string.ifl_text_translate, ""))
                 .setItems(Translator.NAMES, (dd, which) -> {
                     Translator.select(activity, which);
                     translate(activity, source);
                 })
-                .show();
+                .create();
+        track(d);
+        d.show();
     }
 
     /** The text in a scrolling, selectable view: long-press a word and drag to choose any part. */

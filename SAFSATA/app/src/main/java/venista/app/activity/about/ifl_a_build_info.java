@@ -42,7 +42,13 @@ public class ifl_a_build_info extends AppCompatActivity {
         tileInstallationType = findViewById(R.id.ifl_tile_installation_type);
 
         tileGenerationId.setSubtitleText(IflEnvironment.getGenerationId(this));
-        tileGenerationId.setOnClickListener(view -> openUrlInWeb("" + AppEnv.IFL_VERSION));
+        tileGenerationId.setOnClickListener(view -> {
+            String ver = AppEnv.IFL_VERSION == null ? "" : AppEnv.IFL_VERSION.trim();
+            if (!ver.isEmpty() && !"NOT_PROD_MODE".equalsIgnoreCase(ver)
+                    && (ver.startsWith("http://") || ver.startsWith("https://"))) {
+                openUrlInWeb(ver);
+            }
+        });
 
         tilePatcherVersion.setSubtitleText(AppEnv.PATCHER_VERSION + " (" + AppEnv.PATCHER_TAG + ")");
         tileCommit.setSubtitleText(AppEnv.COMMIT + " (main)");

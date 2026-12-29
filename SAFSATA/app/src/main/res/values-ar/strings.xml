@@ -242,7 +242,7 @@
 يمكنك الوصول إلى القائمة بالضغط المستمر على زر القائمة في تبويب الملف الشخصي.</string>
     <!-- HOME SHEETS -->
     <string name="ifl_d5_01">القائمة السريعة لـ INSTAVION</string>
-    <string name="ifl_d5_02">إصدار INSTAVION: v%1$s (الأساس: v%2$s)</string>
+    <string name="ifl_d5_02">Instagram v%2$s</string>
     <string name="ifl_d5_03">فتح قائمة INSTAVION</string>
     <string name="ifl_d5_04">خيارات تجارب Meta والمطور</string>
     <string name="ifl_d5_05">الانضمام لمجتمع INSTAVION</string>

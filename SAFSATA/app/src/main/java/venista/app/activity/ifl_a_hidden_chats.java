@@ -231,7 +231,7 @@ public class ifl_a_hidden_chats extends Activity {
         java.util.Set<String> hiddenSnap = loaded != null ? new java.util.HashSet<>(loaded) : java.util.Collections.emptySet();
         java.util.Set<String> hiddenNorm = new java.util.HashSet<>();
         for (String n : hiddenSnap) {
-            if (n != null) hiddenNorm.add(n.trim().toLowerCase(Locale.ROOT));
+            if (n != null) hiddenNorm.add(HiddenChats.norm(n));
         }
         int hiddenShown = 0;
         for (String n : new ArrayList<>(hiddenSnap)) {
@@ -245,7 +245,7 @@ public class ifl_a_hidden_chats extends Activity {
 
         int shown = 0;
         for (ChatList.Chat c : chats) {
-            String titleNorm = c.title != null ? c.title.trim().toLowerCase(Locale.ROOT) : "";
+            String titleNorm = HiddenChats.norm(c.title);
             if (!titleNorm.isEmpty() && hiddenNorm.contains(titleNorm)) continue;
             String hay = (c.title + " " + c.usernames).toLowerCase(Locale.ROOT);
             if (!filter.isEmpty() && !hay.contains(filter)) continue;
@@ -293,6 +293,7 @@ public class ifl_a_hidden_chats extends Activity {
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
+                    if (hidden) HiddenChatsUi.clearReveal();
                     Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
                     render();
                 });
@@ -318,7 +319,8 @@ public class ifl_a_hidden_chats extends Activity {
     private void open(String name) {
         HiddenChatsUi.reveal(name);
         ChatList.Chat c = null;
-        for (ChatList.Chat ch : chats) if (name.equalsIgnoreCase(ch.title)) { c = ch; break; }
+        String targetNorm = HiddenChats.norm(name);
+        for (ChatList.Chat ch : chats) if (targetNorm.equals(HiddenChats.norm(ch.title))) { c = ch; break; }
         Trace.step("hidden.open", "thread known=" + (c != null && c.id != null));
         try {
             Intent i;

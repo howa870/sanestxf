@@ -187,7 +187,8 @@ public final class MenuView extends ScrollView {
         headerVersionText = null;
         if (version != null) {
             String vt = version.trim();
-            if (!vt.isEmpty() && !vt.contains("_iflver_") && !vt.contains("_igver_")) {
+            if (!vt.isEmpty() && !vt.contains("_iflver_") && !vt.contains("_igver_")
+                    && !vt.toUpperCase(java.util.Locale.ROOT).contains("NOT_PROD_MODE")) {
                 headerVersionText = vt;
                 headerVersion = text(vt, 11, dark ? 0xFFC8BFA8 : 0xFF524634, false);
                 headerVersion.setSingleLine(true);

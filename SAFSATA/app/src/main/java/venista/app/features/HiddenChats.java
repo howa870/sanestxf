@@ -130,7 +130,13 @@ public final class HiddenChats {
         }
     }
 
-    static String norm(String s) {
+    private static volatile int namesVersion;
+
+    public static int namesVersion() {
+        return namesVersion;
+    }
+
+    public static String norm(String s) {
         return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
@@ -493,6 +499,7 @@ public final class HiddenChats {
                 p.edit().remove(KEY_LEGACY_NAMES).commit();
             }
             names = Collections.unmodifiableSet(new HashSet<>(set));
+            namesVersion++;
             namesState = NamesState.READY;
             return true;
         } catch (Throwable t) {
@@ -560,16 +567,60 @@ public final class HiddenChats {
         }
     }
 
+    /** Exact normalized match against a single chat title/username node. */
+    public static String matchExact(String text) {
+        Set<String> n = namesIfLoaded();
+        if (n == null || n.isEmpty() || text == null || text.isEmpty()) return null;
+        String t = norm(text);
+        if (t.isEmpty()) return null;
+        if (t.startsWith("@")) t = t.substring(1).trim();
+        for (String name : n) {
+            String k = norm(name);
+            if (k.startsWith("@")) k = k.substring(1).trim();
+            if (!k.isEmpty() && t.equals(k)) return name;
+        }
+        return null;
+    }
+
     /** The hidden chat's name found in this text (a row's description, a notification), or null. */
     public static String match(String text) {
         Set<String> n = names();
         if (n.isEmpty() || text == null || text.isEmpty()) return null;
-        String t = norm(text);
-        for (String name : n) {
-            String k = norm(name);
-            if (k.length() >= 2 && t.contains(k)) return name;
+        String[] lines = text.split("\\r?\\n");
+        for (String rawLine : lines) {
+            String line = norm(rawLine);
+            if (line.isEmpty()) continue;
+            for (String name : n) {
+                String k = norm(name);
+                if (k.length() < 2) continue;
+                if (line.equals(k) || line.equals("@" + k)) return name;
+                // Leading segment match for accessibility descriptions like "Name, Sent 2m ago" or "Name: hi"
+                if (line.startsWith(k)) {
+                    char next = line.charAt(k.length());
+                    if (isBoundary(next)) return name;
+                }
+                if (line.startsWith("@" + k)) {
+                    int idx = k.length() + 1;
+                    if (idx < line.length() && isBoundary(line.charAt(idx))) return name;
+                }
+                // Comma/bullet/colon-separated segments (e.g. notification or grouped summary)
+                if (k.length() >= 3) {
+                    int pos = line.indexOf(k);
+                    while (pos >= 0) {
+                        boolean leftOk = pos == 0 || isBoundary(line.charAt(pos - 1));
+                        int end = pos + k.length();
+                        boolean rightOk = end == line.length() || isBoundary(line.charAt(end));
+                        if (leftOk && rightOk) return name;
+                        pos = line.indexOf(k, pos + 1);
+                    }
+                }
+            }
         }
         return null;
+    }
+
+    private static boolean isBoundary(char c) {
+        return !Character.isLetterOrDigit(c) && c != '_' && c != '.';
     }
 
     public static boolean isHidden(String name) {

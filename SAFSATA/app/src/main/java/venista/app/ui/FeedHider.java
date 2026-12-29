@@ -69,6 +69,7 @@ public final class FeedHider {
         final Activity a;
         Set<String> tabs = new HashSet<>();
         long last;
+        int skipped;
         final WeakHashMap<View, int[]> folded = new WeakHashMap<>();
         final int follow, secondary;
         final Set<String> noted = new HashSet<>();
@@ -110,7 +111,9 @@ public final class FeedHider {
             } catch (Throwable t) {
                 Diag.fail("feed.hider", t);
             }
-            return !changed; // a folded row would still show at full height in this frame
+            if (changed && skipped++ < 2) return false;
+            skipped = 0;
+            return true;
         }
 
         // ---- suggested posts ----
