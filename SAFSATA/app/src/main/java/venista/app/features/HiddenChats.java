@@ -946,6 +946,7 @@ public final class HiddenChats {
         Context c = null;
         Set<String> cached = null;
         NamesState st = NamesState.UNLOADED;
+        boolean maskedOrLocked = false;
         try {
             if (n != null) {
                 c = app();
@@ -958,6 +959,7 @@ public final class HiddenChats {
                         warmNamesAsync(c);
                         if (hasPersistedNamesHint(c)) {
                             out = anonymous(c, n);
+                            maskedOrLocked = true;
                             Diag.hit("hidden.notification_masked_warming");
                         }
                     }
@@ -965,6 +967,7 @@ public final class HiddenChats {
                     // Fail-safe privacy: encrypted hidden list exists but cannot be read right now.
                     if (c != null) {
                         out = anonymous(c, n);
+                        maskedOrLocked = true;
                         Diag.hit("hidden.notification_masked_locked");
                     } else {
                         return;
@@ -977,6 +980,7 @@ public final class HiddenChats {
                             return;
                         }
                         out = anonymous(c, n);
+                        maskedOrLocked = true;
                         Diag.hit("hidden.notification_masked");
                     }
                 }
@@ -991,6 +995,7 @@ public final class HiddenChats {
                 if (c != null) {
                     try {
                         out = anonymous(c, n);
+                        maskedOrLocked = true;
                     } catch (Throwable ignoredMask) {
                         return;
                     }
@@ -1000,6 +1005,11 @@ public final class HiddenChats {
             } else {
                 out = n;
             }
+        }
+        if (!maskedOrLocked && out != null && c != null) {
+            try {
+                out = ChatNotifyRules.apply(c, nm, out, describe(out));
+            } catch (Throwable ignored) { }
         }
         nm.notify(tag, id, out);
     }

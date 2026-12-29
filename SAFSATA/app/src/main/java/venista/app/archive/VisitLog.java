@@ -40,6 +40,9 @@ public final class VisitLog {
     private long queryChanged, queryId = -1, queryAt;
     private String lastSearch;
     private long lastSearchAt;
+    // last reel author logged
+    private String lastReelAuthor;
+    private long lastReelAt;
 
     private VisitLog() {}
 
@@ -67,7 +70,7 @@ public final class VisitLog {
 
     private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
         final Activity a;
-        final int bar, title, search;
+        final int bar, title, search, reelAuthor;
         long last;
 
         Watcher(Activity a) {
@@ -75,6 +78,7 @@ public final class VisitLog {
             bar = id(a, "profile_action_bar");
             title = id(a, "action_bar_title");
             search = id(a, "action_bar_search_edit_text");
+            reelAuthor = id(a, "clips_author_username");
         }
 
         @Override public boolean onPreDraw() {
@@ -86,6 +90,7 @@ public final class VisitLog {
                 View decor = a.getWindow().getDecorView();
                 I.searchTick(decor, search);
                 I.profileTick(a, decor, bar, title);
+                I.reelTick(decor, reelAuthor);
             } catch (Throwable t) {
                 Diag.fail("visits", t);
             }
@@ -169,6 +174,29 @@ public final class VisitLog {
         openUser = null;
         openId = -1;
         openInfo = null;
+    }
+
+    // ---- reels ----------------------------------------------------------------------------------
+
+    private void reelTick(View decor, int authorId) {
+        if (authorId == 0 || decor == null) return;
+        View v = decor.findViewById(authorId);
+        if (!(v instanceof TextView) || !v.isShown()) return;
+        String user = ((TextView) v).getText().toString().trim();
+        if (user.startsWith("@")) user = user.substring(1);
+        if (!user.matches("[A-Za-z0-9._]{1,30}")) return;
+        long now = System.currentTimeMillis();
+        if (user.equalsIgnoreCase(lastReelAuthor) && now - lastReelAt < 15_000L) return;
+        lastReelAuthor = user;
+        lastReelAt = now;
+        Archive.Visit rv = new Archive.Visit();
+        rv.at = now;
+        rv.left = now;
+        rv.kind = "reel";
+        rv.username = user;
+        rv.source = "Reels viewer";
+        Archive.get(app).addVisit(rv);
+        Trace.step("visits.reel", "reel seen: @" + user);
     }
 
     /** Everything the profile header shows, by Instagram's own view names. */

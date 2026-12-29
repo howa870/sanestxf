@@ -617,6 +617,13 @@ public final class CommentTools {
 
         private void scan(long now) {
             lastScan = now;
+            if (!venista.app.features.Features.get(activity, venista.app.features.Features.COPY_TOOLS)
+                    && !venista.app.features.Features.get(activity, venista.app.features.Features.COMMENT_GIF_INFO)) {
+                clearClassicBars();
+                clearComposeBars();
+                layer.setVisibility(View.GONE);
+                return;
+            }
             ViewGroup activeRoot = findActiveCommentRoot();
             boolean hasLegacy = hasLegacyCommentAnchor(activeRoot);
             View bottomSheet = findFirstShown(activeRoot, BOTTOM_SHEET_IDS);
@@ -1731,7 +1738,51 @@ public final class CommentTools {
             toast(a, ar ? "تعذر تحديد التعليق، أعد المحاولة" : "Could not locate comment");
             return;
         }
-        copyText(a, extractCommentText(a, row, layer), ar);
+        String text = extractCommentText(a, row, layer);
+        if ((text == null || text.trim().isEmpty())
+                && venista.app.features.Features.get(a, venista.app.features.Features.COMMENT_GIF_INFO)) {
+            text = extractGifInfo(row);
+        }
+        copyText(a, text, ar);
+    }
+
+    /** Extracts a real GIF label or Giphy ID when present on the comment view or recent catalog; never invents names. */
+    private static String extractGifInfo(View row) {
+        if (row == null) return "";
+        try {
+            String desc = findGifDescription(row, 0);
+            if (!desc.isEmpty()) return desc;
+            java.util.List<UrlCatalog.Entry> recent = UrlCatalog.commentMedia(System.currentTimeMillis() - 120_000L);
+            for (UrlCatalog.Entry e : recent) {
+                if (e != null && e.url != null && e.url.contains("giphy.com")) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                            .compile("giphy\\.com/media/(?:v\\d+\\.[^/]+/)?([A-Za-z0-9]+)/").matcher(e.url);
+                    if (m.find()) return "GIF ID: " + m.group(1);
+                }
+            }
+        } catch (Throwable ignored) { }
+        return "";
+    }
+
+    private static String findGifDescription(View v, int depth) {
+        if (v == null || depth > 12 || v.getVisibility() != View.VISIBLE) return "";
+        CharSequence cd = v.getContentDescription();
+        if (cd != null) {
+            String s = cd.toString().trim();
+            String low = s.toLowerCase(Locale.ROOT);
+            if ((low.contains("gif") || low.contains("giphy") || low.contains("sticker") || low.contains("ملصق"))
+                    && !s.isEmpty()) {
+                return s;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                String found = findGifDescription(g.getChildAt(i), depth + 1);
+                if (!found.isEmpty()) return found;
+            }
+        }
+        return "";
     }
 
     private static void copyText(Activity a, String text, boolean ar) {

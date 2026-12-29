@@ -60,6 +60,41 @@ public final class Features {
     public static final String DM_FULL_DATES = "dm_full_dates";
     public static final String MAX_VIDEO_QUALITY = "max_video_quality";
 
+    // New independent INSTAVION keys (always default OFF)
+    public static final String APP_LOCK = "app_lock";
+    public static final String CUSTOM_CHAT_SOUNDS = "custom_chat_sounds";
+    public static final String CALL_ALERTS = "call_alerts";
+    public static final String DL_BY_ACCOUNT = "dl_by_account";
+    public static final String DL_SMART_NAME = "dl_smart_name";
+    public static final String PRIVATE_VAULT = "private_vault";
+    public static final String COPY_TOOLS = "copy_tools";
+    public static final String COMMENT_GIF_INFO = "comment_gif_info";
+    public static final String EXACT_DATES = "exact_dates";
+
+    private static final String KEY_DEFAULTS_V2 = "_instavion_defaults_v2";
+    private static final String[] LEGACY_DEFAULT_ON = {
+            EMPLOYEE, DM_SAVE, DM_ALERTS, HIDE_THREADS_PROFILE, HIDE_SUBSCRIPTIONS,
+            STORY_MENTIONS, VISIT_LOG, CONVERT_H264, DM_MEDIA_SAVE, HIDE_META_APPS,
+            HIDE_PEOPLE_SUGGESTIONS, POST_BUTTONS, HIDE_THREADS, DM_FULL_DATES
+    };
+
+    public static final String[] ALL_BOOLEAN_KEYS = {
+            SCREENSHOT_SHIELD, EMPLOYEE, NO_AUTOPLAY, HIDE_NOTES, DM_SAVE, DM_ALERTS,
+            HIDE_THREADS_PROFILE, HIDE_SUBSCRIPTIONS, STORY_MENTIONS, VISIT_LOG,
+            CONVERT_H264, DM_MEDIA_SAVE, HIDE_SUGGESTED_POSTS, HIDE_COUNTS,
+            HIDE_FOLLOW_FEED, HIDE_COMMENT_BTN, HIDE_LIKE_BTN, HIDE_SHARE_BTN,
+            HIDE_REEL_SHARE, HIDE_REEL_LIKE, HIDE_LINE_UNDER_NAMES, HIDE_STORY_REPLY,
+            HIDE_REELS_SUGGESTED, HIDE_AUDIO_ICON, HIDE_GIFS_COMMENTS, HIDE_HIGHLIGHTS,
+            HIDE_COMMENT_EMOJI_ROW, HIDE_NOTES_ROW, HIDE_DM_SEARCH, HIDE_META_AI,
+            HIDE_FACEPILE, HIDE_MADE_WITH_EDITS, HIDE_CAPTION, HIDE_LIVE_IN_REELS,
+            HIDE_STORY_SEEN_LIST, HIDE_META_APPS, HIDE_PEOPLE_SUGGESTIONS,
+            POST_BUTTONS, HIDE_TYPING, HIDE_SEEN, KEEP_VIEW_ONCE, LOCAL_BADGE,
+            HIDE_THREADS, DM_FULL_DATES, MAX_VIDEO_QUALITY,
+            APP_LOCK, CUSTOM_CHAT_SOUNDS, CALL_ALERTS, DL_BY_ACCOUNT, DL_SMART_NAME,
+            PRIVATE_VAULT, COPY_TOOLS, COMMENT_GIF_INFO, EXACT_DATES
+    };
+
+    private static volatile boolean migrated;
     private static volatile Boolean shield;
     private static volatile Boolean employee;
     private static volatile Boolean noAutoplay;
@@ -74,6 +109,46 @@ public final class Features {
 
     private Features() {}
 
+    /**
+     * One-time migration: fresh installs start with ALL toggles OFF.
+     * Existing users (who already have persisted preferences before v2) keep their previous
+     * effective values for keys they never explicitly toggled.
+     */
+    public static void ensureMigrated(Context context) {
+        if (migrated || context == null) return;
+        synchronized (Features.class) {
+            if (migrated) return;
+            try {
+                SharedPreferences p = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                if (!p.getBoolean(KEY_DEFAULTS_V2, false)) {
+                    SharedPreferences.Editor ed = p.edit();
+                    if (!p.getAll().isEmpty()) {
+                        for (String k : LEGACY_DEFAULT_ON) {
+                            if (!p.contains(k)) ed.putBoolean(k, true);
+                        }
+                    }
+                    ed.putBoolean(KEY_DEFAULTS_V2, true).apply();
+                }
+            } catch (Throwable ignored) { }
+            migrated = true;
+        }
+    }
+
+    /** Invalidates cached volatile flags after a local settings restore. */
+    public static void invalidateCache() {
+        shield = null;
+        employee = null;
+        noAutoplay = null;
+        hideNotes = null;
+        hideTyping = null;
+        hideSeen = null;
+        keepViewOnce = null;
+        localBadge = null;
+        hideThreads = null;
+        dmFullDates = null;
+        maxVideoQuality = null;
+    }
+
     /** True while screenshot alerts must not be reported to other people. */
     public static boolean screenshotShield() {
         Boolean v = shield;
@@ -84,7 +159,7 @@ public final class Features {
     /** True while Instagram should believe this is an employee build. */
     public static boolean employee() {
         Boolean v = employee;
-        if (v == null) { v = read(EMPLOYEE, true); employee = v; }
+        if (v == null) { v = read(EMPLOYEE, false); employee = v; }
         return v;
     }
 
@@ -133,14 +208,14 @@ public final class Features {
     /** True while Threads cards are folded away in the feed. */
     public static boolean hideThreads() {
         Boolean v = hideThreads;
-        if (v == null) { v = read(HIDE_THREADS, true); hideThreads = v; }
+        if (v == null) { v = read(HIDE_THREADS, false); hideThreads = v; }
         return v;
     }
 
     /** True while chat message times show their full date (2010/11/11 8:30). */
     public static boolean dmFullDates() {
         Boolean v = dmFullDates;
-        if (v == null) { v = read(DM_FULL_DATES, true); dmFullDates = v; }
+        if (v == null) { v = read(DM_FULL_DATES, false); dmFullDates = v; }
         return v;
     }
 
@@ -152,8 +227,12 @@ public final class Features {
     }
 
     public static void set(Context context, String key, boolean on) {
-        context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(key, on).apply();
+        if (context == null || key == null) return;
+        try {
+            ensureMigrated(context);
+            context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putBoolean(key, on).apply();
+        } catch (Throwable ignored) { }
         if (SCREENSHOT_SHIELD.equals(key)) shield = on;
         if (EMPLOYEE.equals(key)) employee = on;
         if (NO_AUTOPLAY.equals(key)) noAutoplay = on;
@@ -168,9 +247,13 @@ public final class Features {
     }
 
     public static boolean get(Context context, String key) {
-        // Offline-only local configuration (OTA / remote server control removed).
-        boolean def = EMPLOYEE.equals(key) || DM_SAVE.equals(key) || DM_ALERTS.equals(key) || HIDE_THREADS_PROFILE.equals(key) || HIDE_SUBSCRIPTIONS.equals(key) || STORY_MENTIONS.equals(key) || VISIT_LOG.equals(key) || CONVERT_H264.equals(key) || DM_MEDIA_SAVE.equals(key) || HIDE_META_APPS.equals(key) || HIDE_PEOPLE_SUGGESTIONS.equals(key) || POST_BUTTONS.equals(key) || HIDE_THREADS.equals(key) || DM_FULL_DATES.equals(key);
-        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, def);
+        if (context == null || key == null) return false;
+        try {
+            ensureMigrated(context);
+            return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean read(String key, boolean def) {
@@ -179,6 +262,7 @@ public final class Features {
             Method m = at.getMethod("currentApplication");
             Application app = (Application) m.invoke(null);
             if (app == null) return def;
+            ensureMigrated(app);
             SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             return p.getBoolean(key, def);
         } catch (Throwable t) {

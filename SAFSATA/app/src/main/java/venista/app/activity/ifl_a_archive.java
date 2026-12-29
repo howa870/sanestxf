@@ -41,7 +41,7 @@ import venista.app.ui.Txt;
 public class ifl_a_archive extends Activity {
     private LinearLayout list;
     private int tab;
-    private final TextView[] tabChips = new TextView[4];
+    private final TextView[] tabChips = new TextView[5];
     private boolean dark;
     private SafsataStyle.Palette p;
 
@@ -65,13 +65,16 @@ public class ifl_a_archive extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
 
-        int[] names = {
-                R.string.ifl_archive_downloads, R.string.ifl_archive_messages,
-                R.string.ifl_archive_people, R.string.ifl_archive_visits
+        String[] names = {
+                Txt.s(R.string.ifl_archive_downloads),
+                Txt.s(R.string.ifl_archive_messages),
+                Txt.s(R.string.ifl_archive_people),
+                Txt.s(R.string.ifl_archive_visits),
+                SafsataStyle.isArabic() ? "إشارات القصص" : "Mentions"
         };
         for (int i = 0; i < names.length; i++) {
             final int t = i;
-            TextView ch = SafsataStyle.chip(this, Txt.s(names[i]), i == tab, dark, v -> {
+            TextView ch = SafsataStyle.chip(this, names[i], i == tab, dark, v -> {
                 tab = t;
                 updateChips();
                 render();
@@ -113,13 +116,14 @@ public class ifl_a_archive extends Activity {
     }
 
     private void updateChips() {
+        int selFg = dark ? 0xFF161108 : Color.WHITE;
         for (int i = 0; i < tabChips.length; i++) {
             boolean active = i == tab;
             TextView tv = tabChips[i];
-            tv.setTextColor(active ? Color.WHITE : p.text);
+            tv.setTextColor(active ? selFg : p.text);
             tv.setTypeface(SafsataStyle.typeface(active));
             GradientDrawable bg = active
-                    ? SafsataStyle.roundedBg(p.accent, SafsataStyle.dpF(this, SafsataStyle.R_BTN_SM), 0, 0)
+                    ? SafsataStyle.goldGradientBg(this, dark, SafsataStyle.R_BTN_SM, 0, 0)
                     : SafsataStyle.roundedBg(p.surface, SafsataStyle.dpF(this, SafsataStyle.R_BTN_SM), p.stroke, SafsataStyle.hairlinePx(this));
             tv.setBackground(SafsataStyle.ripple(this, bg, SafsataStyle.R_BTN_SM, dark));
         }
@@ -174,6 +178,23 @@ public class ifl_a_archive extends Activity {
                 i.details = d.toString();
                 out.add(i);
             }
+        } else if (tab == 4) {
+            String self = venista.app.features.LocalBadge.selfName;
+            for (Archive.StoryMention sm : Archive.get(this).storiesWithMentions()) {
+                Item i = new Item();
+                boolean mentionsMe = self != null && !self.isEmpty() && containsIgnoreCase(sm.mentions, self);
+                i.title = (mentionsMe ? "★ " : "@") + (sm.owner != null && !sm.owner.isEmpty() ? sm.owner : "story")
+                        + (mentionsMe ? (SafsataStyle.isArabic() ? " أشار إليك" : " mentioned you") : "");
+                StringBuilder ms = new StringBuilder();
+                for (int k = 0; k < sm.mentions.size(); k++) {
+                    if (k > 0) ms.append(", ");
+                    ms.append('@').append(sm.mentions.get(k));
+                }
+                i.sub = when(sm.at) + "\n" + ms;
+                i.details = "owner: @" + sm.owner + "\ncaptured: " + when(sm.at) + "\nmedia: " + sm.mediaId
+                        + "\nmentions: " + ms;
+                out.add(i);
+            }
         } else {
             for (Archive.Person p0 : Archive.get(this).people()) {
                 Item i = new Item();
@@ -184,6 +205,12 @@ public class ifl_a_archive extends Activity {
             }
         }
         return out;
+    }
+
+    private static boolean containsIgnoreCase(List<String> list, String target) {
+        if (list == null || target == null) return false;
+        for (String s : list) if (target.equalsIgnoreCase(s)) return true;
+        return false;
     }
 
     private void render() {
@@ -234,7 +261,12 @@ public class ifl_a_archive extends Activity {
     /** The open list as a styled HTML page in Download/SAFSATA, then the share sheet. */
     private void export() {
         List<Item> all = items();
-        String[] names = {"downloads", "messages", "people", "visits"};
+        String[] names = {"downloads", "messages", "people", "visits", "mentions"};
+        String[] titles = {
+                Txt.s(R.string.ifl_archive_downloads), Txt.s(R.string.ifl_archive_messages),
+                Txt.s(R.string.ifl_archive_people), Txt.s(R.string.ifl_archive_visits),
+                SafsataStyle.isArabic() ? "إشارات القصص" : "Mentions"
+        };
         StringBuilder h = new StringBuilder();
         h.append("<!DOCTYPE html><html dir='auto'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>")
                 .append("<title>INSTAVION ").append(names[tab]).append("</title><style>")
@@ -243,7 +275,7 @@ public class ifl_a_archive extends Activity {
                 .append(".card{background:#18181d;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px;margin:10px 0}")
                 .append(".t{font-weight:700;font-size:15px;word-break:break-word}.s{color:#9a9aa4;font-size:12.5px;margin-top:4px;white-space:pre-wrap}")
                 .append("details{margin-top:8px}summary{color:#8b6eff;cursor:pointer;font-size:13px}pre{white-space:pre-wrap;word-break:break-all;font-size:12px;color:#d7dde3}")
-                .append("</style></head><body><h1>INSTAVION · ").append(esc(Txt.s(new int[]{R.string.ifl_archive_downloads, R.string.ifl_archive_messages, R.string.ifl_archive_people, R.string.ifl_archive_visits}[tab])))
+                .append("</style></head><body><h1>INSTAVION · ").append(esc(titles[tab]))
                 .append("</h1><div class='meta'>").append(when(System.currentTimeMillis())).append(" · ").append(all.size()).append("</div>");
         for (Item i : all) {
             h.append("<div class='card'><div class='t'>").append(esc(i.title)).append("</div><div class='s'>").append(esc(i.sub))

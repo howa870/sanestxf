@@ -77,13 +77,19 @@ public final class BulkDownload {
         }
         a.runOnUiThread(() -> Toast.makeText(a, what + " (" + media.size() + ")", Toast.LENGTH_SHORT).show());
         int ok = 0;
+        long nowSec = System.currentTimeMillis() / 1000L;
         for (Object m : media) {
             try {
                 String u = best(m);
                 if (u == null) continue;
                 boolean video = u.contains(".mp4");
-                UrlCatalog.Entry e = UrlCatalog.Entry.of(video ? UrlCatalog.Kind.VIDEO : UrlCatalog.Kind.IMAGE, u, video ? "mp4" : "jpg");
-                UrlDownloader.save(a, e);
+                String ext = video ? "mp4" : MediaGrab.imageExtension(u);
+                String owner = null;
+                long ts = 0L;
+                try { owner = ownerOf(m); } catch (Throwable ignored) { }
+                try { ts = takenAt(m, nowSec); } catch (Throwable ignored) { }
+                UrlCatalog.Entry e = UrlCatalog.Entry.of(video ? UrlCatalog.Kind.VIDEO : UrlCatalog.Kind.IMAGE, u, ext);
+                UrlDownloader.save(a, e, owner, ts);
                 ok++;
             } catch (Throwable t) {
                 Trace.step("bulk.error", String.valueOf(t));

@@ -47,10 +47,10 @@ public final class DownloadProgress {
         final String title;
         final Context app;
         volatile boolean cancelled;
-        long lastPost, bytes;
+        long lastPost, bytes, takenAt;
         final long started = System.currentTimeMillis();
         final StringBuilder steps = new StringBuilder();
-        String url, saved;
+        String url, saved, uri, owner, ext, kindCode;
         Job(Context app, int id, String title) { this.app = app; this.id = id; this.title = title; }
     }
 
@@ -80,16 +80,30 @@ public final class DownloadProgress {
         j.steps.append(new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date())).append("  ").append(line).append('\n');
     }
 
+    static void meta(String owner, String ext, long takenAt, String kindCode) {
+        Job j = CURRENT.get();
+        if (j == null) return;
+        if (owner != null && !owner.trim().isEmpty()) j.owner = owner.trim();
+        if (ext != null && !ext.trim().isEmpty()) j.ext = ext.trim();
+        if (takenAt > 0) j.takenAt = takenAt;
+        if (kindCode != null && !kindCode.trim().isEmpty()) j.kindCode = kindCode.trim();
+    }
+
     static void source(String url) {
         Job j = CURRENT.get();
         if (j != null && j.url == null) j.url = url;
     }
 
     static void saved(String where, long size) {
+        saved(where, size, null);
+    }
+
+    static void saved(String where, long size, String contentUri) {
         Job j = CURRENT.get();
         if (j == null) return;
         j.saved = where;
         j.bytes = size;
+        if (contentUri != null && !contentUri.isEmpty()) j.uri = contentUri;
     }
 
     static void step(long done, long total) throws java.io.IOException {
@@ -120,9 +134,16 @@ public final class DownloadProgress {
             d.url = j.url;
             d.saved = j.saved;
             d.size = j.bytes;
+            d.owner = j.owner;
+            d.ext = j.ext;
+            d.takenAt = j.takenAt;
+            d.uri = j.uri;
+            d.kindCode = j.kindCode;
+            d.status = (!j.cancelled && ok) ? "ok" : "failed";
+            d.error = j.cancelled ? "cancelled" : (ok ? null : message);
             d.details = j.steps.toString() + "took " + (System.currentTimeMillis() - j.started) + " ms";
             d.result = j.cancelled ? "cancelled" : ok ? "saved" : "failed" + (message == null ? "" : ": " + message);
-            venista.app.archive.Archive.get(j.app).addDownload(d);
+            venista.app.archive.Archive.get(j.app).addDownloadV2(d);
         } catch (Throwable ignored) { }
         Trace.step("download", (j.cancelled ? "cancelled: " : ok ? "saved: " : "failed: ") + j.title + (message == null ? "" : " (" + message + ")"));
         StatusListener l = statusListener;

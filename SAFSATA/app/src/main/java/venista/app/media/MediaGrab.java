@@ -167,7 +167,8 @@ public final class MediaGrab {
     }
 
     /** Keeps the saved image's extension aligned with the original CDN resource. */
-    private static String imageExtension(String url) {
+    static String imageExtension(String url) {
+        if (url == null) return "jpg";
         int query = url.indexOf('?');
         String path = query < 0 ? url : url.substring(0, query);
         int dot = path.lastIndexOf('.');
@@ -577,6 +578,10 @@ public final class MediaGrab {
     }
 
     static void saveEntry(Activity a, UrlCatalog.Entry e) {
+        saveEntry(a, e, null, 0L);
+    }
+
+    static void saveEntry(Activity a, UrlCatalog.Entry e, String owner, long takenAt) {
         if (e == null) {
             toast(a, R.string.ifl_story_none);
             return;
@@ -584,7 +589,18 @@ public final class MediaGrab {
         toast(a, R.string.ifl_story_downloading);
         new Thread(() -> {
             try {
-                UrlDownloader.save(a.getApplicationContext(), e);
+                String resolvedOwner = owner;
+                long resolvedTime = takenAt;
+                if (resolvedOwner == null || resolvedOwner.isEmpty()) {
+                    resolvedOwner = MediaIndex.ownerForStream(e.url);
+                }
+                if (resolvedOwner == null || resolvedOwner.isEmpty()) {
+                    resolvedOwner = venista.app.media.StoryMentionBadge.CURRENT_OWNER;
+                }
+                if (resolvedTime <= 0L) {
+                    resolvedTime = MediaIndex.takenAtForStream(e.url);
+                }
+                UrlDownloader.save(a.getApplicationContext(), e, resolvedOwner, resolvedTime);
                 toast(a, R.string.ifl_comment_saved);
             } catch (Throwable t) {
                 Diag.fail("grab.error", t);

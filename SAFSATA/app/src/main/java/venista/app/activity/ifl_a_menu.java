@@ -38,11 +38,14 @@ import venista.app.voice.VoiceBridge;
 public class ifl_a_menu extends AppCompatActivity {
     private static final int REQ_FONT = 4101;
     private static final int REQ_EMOJI = 4102;
+    private static final int REQ_RINGTONE = 4103;
+    private String pendingSoundUser;
     private MenuView.Row fontRow;
     private MenuView.Row emojiRow;
     private MenuView.Row folderRow;
     private MenuView.Row scaleRow;
     private MenuView.Row modeRow;
+    private MenuView.Row soundRow;
     private MenuView menu;
     private boolean builtDark;
     private String boundSelfId;
@@ -86,6 +89,7 @@ public class ifl_a_menu extends AppCompatActivity {
         }
         updateIflLocale(this, true);
 
+        Features.ensureMigrated(this);
         PreferenceManager preferenceManager = new PreferenceManager(this);
         builtDark = venista.app.ui.SafsataStyle.isDark(this);
         menu = new MenuView(this, builtDark, versionLabel());
@@ -153,7 +157,7 @@ public class ifl_a_menu extends AppCompatActivity {
                 Icons.of(this, R.string.ifl_postbtn_on),
                 Icons.ofOff(this, R.string.ifl_postbtn_on),
                 goldAccent,
-                Txt.s(R.string.ifl_ui_postbtn),
+                isArabic() ? "أزرار تحميل المنشورات" : "Post/Reel Buttons",
                 on, off,
                 new MenuView.Toggle() {
                     @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.POST_BUTTONS); }
@@ -195,6 +199,45 @@ public class ifl_a_menu extends AppCompatActivity {
         if (AppEnv.isPatchApplied("local_badge")) {
             feature(s, Features.LOCAL_BADGE, R.string.ifl_employee_on, R.string.ifl_ui_badge, R.string.ifl_ui_badge_d);
         }
+        s.subHeader(ar ? "قفل التطبيق والخزنة الخاصة" : "APP LOCK & PRIVATE VAULT");
+        MenuView.Row appLockRow = s.toggle(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_ui_ghost, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.APP_LOCK); }
+            @Override public void set(boolean on) {
+                if (on && !venista.app.ui.AppLock.isDeviceSecure(ifl_a_menu.this)) {
+                    Toast.makeText(ifl_a_menu.this,
+                            ar ? "لا يوجد قفل شاشة مفعّل على الهاتف. فعّل بصمة أو رمز PIN أولاً."
+                                    : "No device screen lock is set. Enable PIN or biometric first.",
+                            Toast.LENGTH_LONG).show();
+                }
+                Features.set(ifl_a_menu.this, Features.APP_LOCK, on);
+                if (on) venista.app.ui.AppLock.markUnlockedNow();
+            }
+        });
+        appLockRow.setTitle(ar ? "قفل التطبيق بالبصمة" : "App Lock (Biometric / PIN)");
+        appLockRow.setDescription(ar
+                ? "قفل INSTAVION عند الفتح والعودة من الخلفية باستخدام قفل الجهاز"
+                : "Lock INSTAVION on launch and resume using device biometrics or PIN");
+
+        final MenuView.Toggle vaultToggle = new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.PRIVATE_VAULT); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.PRIVATE_VAULT, on); }
+        };
+        MenuView.Row vaultToggleRow = s.toggle(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_ui_ghost, 0, vaultToggle);
+        vaultToggleRow.setTitle(ar ? "تفعيل الخزنة الخاصة" : "Enable Private Vault");
+        vaultToggleRow.setDescription(ar
+                ? "تخزين محلي مشفّر (AES-256-GCM) للوسائط بعيداً عن المعرض"
+                : "Local Android Keystore AES-256-GCM vault hidden from gallery");
+        MenuView.Row openVaultRow = s.action(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_section_privacy, 0, () -> {
+            if (!Features.get(ifl_a_menu.this, Features.PRIVATE_VAULT)) {
+                Toast.makeText(ifl_a_menu.this,
+                        ar ? "فعّل الخزنة الخاصة أولاً" : "Enable Private Vault first",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startActivity(new Intent(ifl_a_menu.this, ifl_a_private_vault.class));
+        });
+        openVaultRow.setTitle(ar ? "فتح الخزنة الخاصة" : "Open Private Vault");
+        openVaultRow.setDescription(ar ? "استيراد، استعادة، أو حذف الملفات المشفّرة" : "Import, restore, or delete encrypted files");
     }
 
     private void addMessages(MenuView menu) {
@@ -240,6 +283,28 @@ public class ifl_a_menu extends AppCompatActivity {
                 @Override public void set(boolean on) { CallRecorder.setEnabled(ifl_a_menu.this, on); }
             });
         }
+        s.subHeader(ar ? "أصوات وتنبيهات المحادثات" : "CHAT SOUNDS & ALERTS");
+        MenuView.Row customSoundToggle = s.toggle(Icons.of(this, R.string.ifl_section_messages), R.string.ifl_ui_dmsave, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.CUSTOM_CHAT_SOUNDS); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.CUSTOM_CHAT_SOUNDS, on); }
+        });
+        customSoundToggle.setTitle(ar ? "أصوات إشعارات مخصصة لكل محادثة" : "Custom Per-Chat Notification Sounds");
+        customSoundToggle.setDescription(ar
+                ? "تخصيص نغمة مستقلة لأي حساب عبر قنوات إشعارات أندرويد"
+                : "Assign a custom notification ringtone per chat username");
+        soundRow = s.action(Icons.of(this, R.string.ifl_section_messages), R.string.ifl_section_messages, 0, this::manageChatSounds);
+        soundRow.setTitle(ar ? "إدارة نغمات المحادثات" : "Manage Chat Ringtones");
+        refreshSoundRow();
+
+        MenuView.Row callAlertToggle = s.toggle(Icons.of(this, R.string.ifl_section_messages), R.string.ifl_ui_dmsave, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.CALL_ALERTS); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.CALL_ALERTS, on); }
+        });
+        callAlertToggle.setTitle(ar ? "تنبيهات المكالمات الواردة" : "Incoming Call Alerts");
+        callAlertToggle.setDescription(ar
+                ? "إبراز إشعارات المكالمات الواردة (تنبيهات الكتابة الحية داخل الدردشة غير مدعومة بدون Hook)"
+                : "High-priority alerts for incoming call notifications (live typing alerts need Base APK hook)");
+
         s.action(Icons.of(this, R.string.ifl_dmscan_tile), R.string.ifl_ui_dmscan, 0, this::scanMessages);
     }
 
@@ -265,6 +330,47 @@ public class ifl_a_menu extends AppCompatActivity {
         if (AppEnv.isPatchApplied("story_mentions")) {
             feature(s, Features.STORY_MENTIONS, R.string.ifl_notes_on, R.string.ifl_ui_story_mentions, R.string.ifl_ui_story_mentions_d);
         }
+        s.subHeader(ar ? "تنظيم التحميل وأدوات النسخ" : "DOWNLOAD ORGANIZATION & TOOLS");
+        MenuView.Row postBtnRow = feature(s, Features.POST_BUTTONS, R.string.ifl_postbtn_on, R.string.ifl_ui_postbtn, R.string.ifl_ui_postbtn_d);
+        postBtnRow.setTitle(ar ? "أزرار تحميل المنشورات والريلز وCarousel" : "Post / Reel / Carousel Download Buttons");
+        postBtnRow.setDescription(ar
+                ? "إظهار أزرار التحميل السريع وتحميل المجموعة كاملة داخل قوائم المنشور والريلز"
+                : "Show Download & Download Carousel options inside post and reel menus");
+
+        MenuView.Row byAccRow = s.toggle(Icons.download(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.DL_BY_ACCOUNT); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.DL_BY_ACCOUNT, on); }
+        });
+        byAccRow.setTitle(ar ? "مجلد فرعي باسم الحساب" : "Organize Downloads by Account");
+        byAccRow.setDescription(ar ? "حفظ كل تحميل داخل مجلد فرعي باسم المستخدم" : "Save media inside a @username subfolder");
+
+        MenuView.Row smartNameRow = s.toggle(Icons.download(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.DL_SMART_NAME); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.DL_SMART_NAME, on); }
+        });
+        smartNameRow.setTitle(ar ? "تسمية ذكية للملفات" : "Smart Filenames");
+        smartNameRow.setDescription(ar ? "تسمية الملفات بالاسم والتاريخ والوقت تلقائياً" : "Name saved files as owner_timestamp_id");
+
+        MenuView.Row copyToolsRow = s.toggle(Icons.text(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.COPY_TOOLS); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.COPY_TOOLS, on); }
+        });
+        copyToolsRow.setTitle(ar ? "أدوات النسخ (السيرة والتعليقات)" : "Copy Tools (Bio & Comments)");
+        copyToolsRow.setDescription(ar ? "إظهار أزرار النسخ والترجمة السريعة على السيرة الذاتية والتعليقات" : "Show copy & translate actions on bio and comments");
+
+        MenuView.Row gifInfoRow = s.toggle(Icons.text(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.COMMENT_GIF_INFO); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.COMMENT_GIF_INFO, on); }
+        });
+        gifInfoRow.setTitle(ar ? "معلومات صور GIF في التعليقات" : "Comment GIF Info Copy");
+        gifInfoRow.setDescription(ar ? "نسخ وصف الـGIF الحقيقي أو معرف Giphy عند توفره" : "Copy real GIF description or Giphy ID when available");
+
+        MenuView.Row exactDatesRow = s.toggle(Icons.of(this, R.string.ifl_seen_on), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.EXACT_DATES); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.EXACT_DATES, on); }
+        });
+        exactDatesRow.setTitle(ar ? "عرض التاريخ والوقت الدقيق" : "Exact Publish Date & Time");
+        exactDatesRow.setDescription(ar ? "إظهار وقت النشر الكامل (YYYY/MM/DD HH:mm:ss) عند توفره" : "Show full timestamp inside Post & Reel info sheets");
     }
 
     private void addFontsAndEmoji(MenuView menu) {
@@ -387,6 +493,52 @@ public class ifl_a_menu extends AppCompatActivity {
         });
         s.action(Icons.of(this, R.string.ifl_usage_title), R.string.ifl_usage_title, R.string.ifl_usage_d,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_usage.class)));
+
+        s.subHeader(ar ? "النسخ الاحتياطي المحلي للإعدادات" : "LOCAL SETTINGS BACKUP");
+        MenuView.Row exportRow = s.action(Icons.download(), R.string.ifl_a0_08, 0, () -> {
+            try {
+                venista.app.features.SettingsBackup.startExport(ifl_a_menu.this);
+            } catch (Throwable t) {
+                Toast.makeText(ifl_a_menu.this, String.valueOf(t.getMessage()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        exportRow.setTitle(ar ? "تصدير الإعدادات (JSON محلي)" : "Export Settings (Local JSON)");
+        exportRow.setDescription(ar ? "حفظ المفاتيح والتفضيلات دون أسرار الخزنة أو المحادثات المخفية" : "Saves toggles & prefs (excludes vault & Keystore secrets)");
+
+        MenuView.Row importRow = s.action(Icons.download(), R.string.ifl_a0_08, 0, () -> {
+            try {
+                venista.app.features.SettingsBackup.startImport(ifl_a_menu.this);
+            } catch (Throwable t) {
+                Toast.makeText(ifl_a_menu.this, String.valueOf(t.getMessage()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        importRow.setTitle(ar ? "استيراد الإعدادات (JSON محلي)" : "Import Settings (Local JSON)");
+        importRow.setDescription(ar ? "استعادة الإعدادات من ملف نسخة احتياطية على جهازك" : "Restore settings from a local backup file");
+
+        s.subHeader(ar ? "ملاحظات التوافق" : "COMPATIBILITY NOTES");
+        MenuView.Row unavailRow = s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0, () ->
+                new android.app.AlertDialog.Builder(ifl_a_menu.this, venista.app.ui.SafsataStyle.dialogTheme(ifl_a_menu.this))
+                        .setTitle(ar ? "ميزات غير متاحة حالياً" : "Currently Unavailable Features")
+                        .setMessage(ar
+                                ? "التزمنا بعدم إضافة مفاتيح وهمية. الميزات التالية تحتاج فحص Base APK لإصدار 459.1.0.56.68 لإضافة Hooks موثوقة:\n\n"
+                                + "• تنبيهات الكتابة الحية داخل المحادثة (إشعارات المكالمات الواردة مدعومة).\n"
+                                + "• معاينة الوسائط لمرة واحدة قبل الإرسال.\n"
+                                + "• إخفاء إشعار زيارة Blend.\n"
+                                + "• العثور على الريلز الأصلي داخل صفحة صاحب الحساب.\n"
+                                + "• أزرار السابق/التالي داخل مشغل الريلز الأصلي (السجل المحلي متاح في سجل الزيارات).\n"
+                                + "• إيقاف الانتقال التلقائي للقصص (تعطيل تشغيل الفيديو التلقائي متاح)."
+                                : "No fake toggles were added. The following require Base APK 459.1.0.56.68 inspection for reliable hooks:\n\n"
+                                + "• Live typing alerts inside DM thread (incoming call notifications are supported).\n"
+                                + "• Preview view-once media before sending.\n"
+                                + "• Hide Blend visit notification.\n"
+                                + "• Find source Reel inside creator's Reels tab.\n"
+                                + "• Prev/Next controls inside native Reels player (local history is in Visit Log).\n"
+                                + "• Pause Story auto-advance (video autoplay disable is available).")
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show());
+        unavailRow.setTitle(ar ? "ميزات تتطلب Base APK 459.1.0.56.68" : "Features needing Base APK 459.1.0.56.68");
+        unavailRow.setDescription(ar ? "اضغط للاطلاع على القائمة الكاملة والأسباب التقنية" : "Tap to view exact list and technical reasons");
+
         link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
         link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
     }
@@ -571,7 +723,64 @@ public class ifl_a_menu extends AppCompatActivity {
         if (emojiRow != null) emojiRow.setTitle(FontManager.hasEmoji() ? R.string.ifl_ui_emoji_set : R.string.ifl_ui_emoji);
     }
 
+    private void refreshSoundRow() {
+        if (soundRow != null) {
+            int n = venista.app.features.ChatNotifyRules.allSounds(this).size();
+            soundRow.setDescription(isArabic()
+                    ? (n == 0 ? "لا توجد نغمات مخصصة بعد — اضغط للإضافة" : n + " محادثة مخصصة")
+                    : (n == 0 ? "No custom sounds yet — tap to add" : n + " custom chat(s)"));
+        }
+    }
+
+    private void manageChatSounds() {
+        boolean ar = isArabic();
+        java.util.List<venista.app.features.ChatNotifyRules.SoundRule> rules = venista.app.features.ChatNotifyRules.allSounds(this);
+        String[] labels = new String[rules.size() + 1];
+        labels[0] = ar ? "＋ إضافة / تعديل نغمة لحساب" : "＋ Add / Edit sound for @username";
+        for (int i = 0; i < rules.size(); i++) {
+            venista.app.features.ChatNotifyRules.SoundRule r = rules.get(i);
+            labels[i + 1] = "@" + r.username + (r.label.isEmpty() ? "" : " · " + r.label) + (ar ? " (اضغط للحذف)" : " (tap to remove)");
+        }
+        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
+                .setTitle(ar ? "نغمات إشعارات المحادثات" : "Chat Notification Sounds")
+                .setItems(labels, (d, which) -> {
+                    if (which == 0) {
+                        final android.widget.EditText input = new android.widget.EditText(this);
+                        input.setSingleLine(true);
+                        input.setHint("@username");
+                        new android.app.AlertDialog.Builder(this, venista.app.ui.SafsataStyle.dialogTheme(this))
+                                .setTitle(ar ? "أدخل اسم المستخدم" : "Enter username")
+                                .setView(input)
+                                .setPositiveButton(ar ? "اختيار النغمة" : "Pick Ringtone", (d2, w2) -> {
+                                    String user = input.getText().toString().trim();
+                                    if (user.startsWith("@")) user = user.substring(1);
+                                    if (user.isEmpty()) return;
+                                    pendingSoundUser = user;
+                                    try {
+                                        venista.app.ui.AppLock.suppressNextLock();
+                                        Intent ri = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER);
+                                        ri.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_NOTIFICATION);
+                                        ri.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+                                        ri.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+                                        startActivityForResult(ri, REQ_RINGTONE);
+                                    } catch (Throwable t) {
+                                        Toast.makeText(this, String.valueOf(t.getMessage()), Toast.LENGTH_SHORT).show();
+                                    }
+                                })
+                                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                                .show();
+                    } else {
+                        venista.app.features.ChatNotifyRules.removeSound(this, rules.get(which - 1).username);
+                        refreshSoundRow();
+                        Toast.makeText(this, ar ? "تم حذف النغمة المخصصة" : "Custom sound removed", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(ar ? "إغلاق" : "Close", null)
+                .show();
+    }
+
     private void pickFont(int request) {
+        venista.app.ui.AppLock.suppressNextLock();
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -606,6 +815,52 @@ public class ifl_a_menu extends AppCompatActivity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 applyPickedFont(data.getData(), requestCode == REQ_EMOJI);
             }
+            return;
+        }
+        if (requestCode == REQ_RINGTONE) {
+            if (resultCode == RESULT_OK && data != null && pendingSoundUser != null) {
+                android.net.Uri uri = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+                if (uri != null) {
+                    String title = "";
+                    try {
+                        android.media.Ringtone rt = android.media.RingtoneManager.getRingtone(this, uri);
+                        if (rt != null) title = rt.getTitle(this);
+                    } catch (Throwable ignored) { }
+                    venista.app.features.ChatNotifyRules.setSound(this, pendingSoundUser, uri.toString(), title);
+                    refreshSoundRow();
+                    Toast.makeText(this, (isArabic() ? "تم حفظ النغمة لـ @" : "Saved ringtone for @") + pendingSoundUser, Toast.LENGTH_SHORT).show();
+                }
+            }
+            pendingSoundUser = null;
+            return;
+        }
+        if (requestCode == venista.app.features.SettingsBackup.REQ_EXPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            final android.net.Uri uri = data.getData();
+            new Thread(() -> {
+                try {
+                    int n = venista.app.features.SettingsBackup.exportToUri(getApplicationContext(), uri);
+                    runOnUiThread(() -> Toast.makeText(ifl_a_menu.this,
+                            isArabic() ? "تم تصدير " + n + " إعداد" : "Exported " + n + " settings", Toast.LENGTH_LONG).show());
+                } catch (Throwable t) {
+                    runOnUiThread(() -> Toast.makeText(ifl_a_menu.this, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show());
+                }
+            }, "ifl-backup-export").start();
+            return;
+        }
+        if (requestCode == venista.app.features.SettingsBackup.REQ_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            final android.net.Uri uri = data.getData();
+            new Thread(() -> {
+                try {
+                    int n = venista.app.features.SettingsBackup.importFromUri(getApplicationContext(), uri);
+                    runOnUiThread(() -> {
+                        Toast.makeText(ifl_a_menu.this,
+                                isArabic() ? "تم استيراد " + n + " إعداد" : "Imported " + n + " settings", Toast.LENGTH_LONG).show();
+                        recreate();
+                    });
+                } catch (Throwable t) {
+                    runOnUiThread(() -> Toast.makeText(ifl_a_menu.this, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show());
+                }
+            }, "ifl-backup-import").start();
             return;
         }
         VoiceBridge.handleActivityResult(this, requestCode, resultCode, data);

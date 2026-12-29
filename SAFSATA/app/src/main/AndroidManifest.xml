@@ -53,6 +53,7 @@
         <activity android:name="venista.app.activity.ifl_a_archive" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_metaconfig" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_usage" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <activity android:name="venista.app.activity.ifl_a_private_vault" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_ota" android:exported="false" />
         <activity android:name="venista.app.activity.ifl_a_language" android:exported="false" />
         <activity android:name="venista.app.activity.ifl_a_misc" android:exported="false" />

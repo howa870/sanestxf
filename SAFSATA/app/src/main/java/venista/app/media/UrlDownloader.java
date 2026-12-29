@@ -36,7 +36,7 @@ public final class UrlDownloader {
     private static final String PREFS = "ifl_features";
     private static final String KEY_SAVE_FOLDER = "save_folder";
     private static final long MAX_BYTES = 600L * 1024 * 1024;
-    private static final String AGENT = "Instagram 459.0.0.0.41 Android";
+    private static final String AGENT = "Instagram 459.1.0.56.68 Android";
 
     private UrlDownloader() {}
 
@@ -84,10 +84,28 @@ public final class UrlDownloader {
 
     /** @return a readable place where the file was saved. */
     public static String save(Context context, UrlCatalog.Entry entry) throws IOException {
-        DownloadProgress.Job job = DownloadProgress.begin(context, venista.app.ui.Txt.s(
-                entry.kind == UrlCatalog.Kind.VIDEO ? R.string.ifl_dl_video : entry.kind == UrlCatalog.Kind.AUDIO ? R.string.ifl_dl_audio : R.string.ifl_dl_image));
+        return save(context, entry, null, 0L);
+    }
+
+    /** Downloads one entry with optional owner username and unix publish timestamp (seconds). */
+    public static String save(Context context, UrlCatalog.Entry entry, String owner, long takenAt) throws IOException {
+        String kindLabel = venista.app.ui.Txt.s(
+                entry.kind == UrlCatalog.Kind.VIDEO ? R.string.ifl_dl_video : entry.kind == UrlCatalog.Kind.AUDIO ? R.string.ifl_dl_audio : R.string.ifl_dl_image);
+        DownloadProgress.Job job = DownloadProgress.begin(context, kindLabel);
+        String resolvedOwner = sanitizeOwner(owner);
+        long resolvedTime = takenAt;
         try {
-            String r = saveInner(context, entry);
+            if (resolvedOwner.isEmpty()) {
+                resolvedOwner = sanitizeOwner(MediaIndex.ownerForStream(entry.url));
+            }
+            if (resolvedTime <= 0L) {
+                resolvedTime = MediaIndex.takenAtForStream(entry.url);
+            }
+        } catch (Throwable ignored) { }
+        DownloadProgress.source(entry.url);
+        DownloadProgress.meta(resolvedOwner.isEmpty() ? null : resolvedOwner, entry.ext, resolvedTime, entry.kind.name());
+        try {
+            String r = saveInner(context, entry, resolvedOwner, resolvedTime);
             DownloadProgress.end(job, true, null);
             return r;
         } catch (IOException | RuntimeException e) {
@@ -96,11 +114,43 @@ public final class UrlDownloader {
         }
     }
 
-    private static String saveInner(Context context, UrlCatalog.Entry entry) throws IOException {
+    private static String sanitizeOwner(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.startsWith("@")) s = s.substring(1);
+        s = s.replaceAll("[^A-Za-z0-9._]", "");
+        if (s.length() > 30) s = s.substring(0, 30);
+        return s;
+    }
+
+    private static String buildBaseName(Context app, String owner, long takenAt, String stamp) {
+        boolean smart = venista.app.features.Features.get(app, venista.app.features.Features.DL_SMART_NAME);
+        if (!smart) return "INSTAVION_" + stamp;
+        Date when = takenAt > 0L ? new Date(takenAt * 1000L) : new Date();
+        String ts = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(when);
+        String suffix = stamp.length() >= 8 ? stamp.substring(stamp.length() - 8) : stamp;
+        if (owner != null && !owner.isEmpty()) {
+            return owner + "_" + ts + "_" + suffix;
+        }
+        return "INSTAVION_" + ts + "_" + suffix;
+    }
+
+    private static String targetFolder(Context app, String owner) {
+        String base = saveFolder(app);
+        if (venista.app.features.Features.get(app, venista.app.features.Features.DL_BY_ACCOUNT)
+                && owner != null && !owner.isEmpty()) {
+            return sanitizeFolder(base + "/" + owner);
+        }
+        return base;
+    }
+
+    private static String saveInner(Context context, UrlCatalog.Entry entry, String owner, long takenAt) throws IOException {
         Context app = context.getApplicationContext();
         File cache = new File(app.getCacheDir(), "ifl_dl");
         if (!cache.isDirectory() && !cache.mkdirs()) throw new IOException("No cache folder");
         String stamp = uniqueStamp(); // Keep cache files and gallery names distinct across concurrent downloads.
+        String baseName = buildBaseName(app, owner, takenAt, stamp);
+        String folder = targetFolder(app, owner);
         File main = new File(cache, "m_" + stamp + "." + entry.ext);
         File audio = null;
         File muxed = null;
@@ -108,14 +158,14 @@ public final class UrlDownloader {
             fetch(entry.url, main);
             switch (entry.kind) {
                 case IMAGE:
-                    return publish(app, main, "INSTAVION_" + stamp + "." + entry.ext, mime(entry.ext, "image"), "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                    return publish(app, main, baseName + "." + entry.ext, mime(entry.ext, "image"), "Pictures", MediaStore.Images.Media.EXTERNAL_CONTENT_URI, folder);
                 case AUDIO:
-                    return publishAudio(app, main, stamp, entry.ext);
+                    return publishAudio(app, main, stamp, entry.ext, baseName, folder);
                 default:
                     break;
             }
             // video: a track with no picture is really audio; a picture-only chunk needs its sound
-            if (!hasTrack(main, "video/")) return publishAudio(app, main, stamp, "m4a");
+            if (!hasTrack(main, "video/")) return publishAudio(app, main, stamp, "m4a", baseName, folder);
             if (!hasTrack(main, "audio/")) {
                 grab("video without sound: " + main.length() + " bytes, " + describe(main));
                 // first choice: Instagram's own ready-made MP4 of this video (picture and sound
@@ -128,7 +178,7 @@ public final class UrlDownloader {
                         float lvl = hasTrack(whole, "audio/") ? loudness(whole) : 0f;
                         grab("ready-made file: " + describe(whole) + ", sound level " + lvl);
                         if (lvl != 0f) {
-                            return publish(app, whole, "INSTAVION_" + stamp + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
+                            return publish(app, whole, baseName + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, folder);
                         }
                     } catch (IOException e) {
                         grab("ready-made file failed: " + e);
@@ -217,7 +267,7 @@ public final class UrlDownloader {
                 }
             }
             grab("saving " + (out == main ? "picture only" : "with sound") + ": " + describe(out));
-            return publish(app, out, "INSTAVION_" + stamp + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
+            return publish(app, out, baseName + ".mp4", "video/mp4", "Movies", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, folder);
         } finally {
             main.delete();
             if (audio != null) audio.delete();
@@ -276,7 +326,7 @@ public final class UrlDownloader {
         }
     }
 
-    private static String publishAudio(Context app, File file, String stamp, String ext) throws IOException {
+    private static String publishAudio(Context app, File file, String stamp, String ext, String baseName, String folder) throws IOException {
         String e = ext.equals("mp4") ? "m4a" : ext;
         if (e.equals("m4a")) {
             // xHE-AAC from Instagram plays nowhere else: made plain AAC-LC first
@@ -285,7 +335,7 @@ public final class UrlDownloader {
                 toAacLc(file, plain);
                 grab("sound saved as plain AAC-LC: " + describe(plain));
                 try {
-                    return publish(app, plain, "INSTAVION_" + stamp + ".m4a", "audio/mp4", "Music", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI);
+                    return publish(app, plain, baseName + ".m4a", "audio/mp4", "Music", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, folder);
                 } finally {
                     plain.delete();
                 }
@@ -294,8 +344,8 @@ public final class UrlDownloader {
                 grab("sound kept as it was: " + t);
             }
         }
-        return publish(app, file, "INSTAVION_" + stamp + "." + e, e.equals("ogg") || e.equals("opus") ? "audio/ogg" : "audio/mp4", "Music",
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI);
+        return publish(app, file, baseName + "." + e, e.equals("ogg") || e.equals("opus") ? "audio/ogg" : "audio/mp4", "Music",
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, folder);
     }
 
     private static String mime(String ext, String group) {
@@ -757,7 +807,11 @@ public final class UrlDownloader {
     }
 
     private static String publish(Context app, File file, String name, String mime, String root, Uri collection) throws IOException {
-        String folder = saveFolder(app);
+        return publish(app, file, name, mime, root, collection, saveFolder(app));
+    }
+
+    private static String publish(Context app, File file, String name, String mime, String root, Uri collection, String folder) throws IOException {
+        if (folder == null || folder.trim().isEmpty()) folder = saveFolder(app);
         DownloadProgress.note("publishing as " + root + "/" + folder + "/" + name + " (" + file.length() + " bytes, " + mime + ")");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentResolver r = app.getContentResolver();
@@ -785,7 +839,7 @@ public final class UrlDownloader {
                 try { r.delete(uri, null, null); } catch (Throwable ignored) { }
                 throw e;
             }
-            DownloadProgress.saved(rel + "/" + name, file.length());
+            DownloadProgress.saved(rel + "/" + name, file.length(), uri.toString());
             return rel + "/" + name;
         }
         String type = root.equals("Pictures") ? Environment.DIRECTORY_PICTURES

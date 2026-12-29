@@ -144,7 +144,14 @@ final class SheetExtras {
                 if (!dlEnabled) return;
                 final float tapY = venista.app.trace.Trace.lastDownY();
                 row.addView(pill(a, ar ? "تحميل المنشور" : "Download Post", dark, () -> MediaGrab.downloadPostAt(a, tapY)));
+                row.addView(pill(a, ar ? "تحميل المجموعة كاملة" : "Download Carousel", dark, () -> {
+                    String author = venista.app.media.PostInfo.author(a, tapY);
+                    venista.app.media.BulkDownload.carousel(a, author);
+                }));
                 row.addView(pill(a, ar ? "نسخ رابط المنشور" : "Copy Link", dark, () -> MediaGrab.copyPostLink(a, tapY)));
+                if (Features.get(a, Features.EXACT_DATES)) {
+                    row.addView(pill(a, ar ? "التفاصيل والتاريخ" : "Info & Date", dark, () -> venista.app.media.PostInfo.show(a, tapY)));
+                }
                 break;
             }
         }

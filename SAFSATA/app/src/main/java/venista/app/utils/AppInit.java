@@ -42,6 +42,8 @@ public class AppInit {
         } catch (Throwable ignored) { }
         // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
+        start("Features", () -> venista.app.features.Features.ensureMigrated(application));
+        start("AppLock", () -> venista.app.ui.AppLock.start(application));
         start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));
         start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
         start("LocalBadge", () -> venista.app.features.LocalBadge.warm(application));

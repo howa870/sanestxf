@@ -18,9 +18,19 @@ public final class Archive extends SQLiteOpenHelper {
     private static Archive instance;
 
     public static final class Download {
+        public long id;
         public long at;
         public String title, kind, url, saved, details, result;
         public long size;
+        public String owner, ext, status, error, uri, kindCode;
+        public long takenAt;
+        public boolean favorite;
+    }
+
+    public static final class StoryMention {
+        public String mediaId, owner;
+        public long at, expire;
+        public List<String> mentions = new ArrayList<>();
     }
 
     public static final class Person {
@@ -35,7 +45,7 @@ public final class Archive extends SQLiteOpenHelper {
     }
 
     private Archive(Context c) {
-        super(c.getApplicationContext(), "ifl_archive.db", null, 3);
+        super(c.getApplicationContext(), "ifl_archive.db", null, 4);
     }
 
     public static synchronized Archive get(Context c) {
@@ -45,6 +55,7 @@ public final class Archive extends SQLiteOpenHelper {
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE downloads (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, title TEXT, kind TEXT, url TEXT, saved TEXT, size INTEGER, details TEXT, result TEXT)");
+        downloadV4Columns(db);
         db.execSQL("CREATE TABLE people (username TEXT PRIMARY KEY, first_seen INTEGER, last_seen INTEGER, json TEXT)");
         visitsTable(db);
         mediaTables(db);
@@ -62,9 +73,26 @@ public final class Archive extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE IF NOT EXISTS lives (broadcast_id TEXT PRIMARY KEY, username TEXT, status TEXT, viewers INTEGER, json TEXT, at INTEGER)");
     }
 
+    private static void downloadV4Columns(SQLiteDatabase db) {
+        String[] alters = {
+                "ALTER TABLE downloads ADD COLUMN owner TEXT",
+                "ALTER TABLE downloads ADD COLUMN ext TEXT",
+                "ALTER TABLE downloads ADD COLUMN taken_at INTEGER",
+                "ALTER TABLE downloads ADD COLUMN status TEXT",
+                "ALTER TABLE downloads ADD COLUMN error TEXT",
+                "ALTER TABLE downloads ADD COLUMN uri TEXT",
+                "ALTER TABLE downloads ADD COLUMN favorite INTEGER DEFAULT 0",
+                "ALTER TABLE downloads ADD COLUMN kind_code TEXT"
+        };
+        for (String sql : alters) {
+            try { db.execSQL(sql); } catch (Throwable ignored) { }
+        }
+    }
+
     @Override public void onUpgrade(SQLiteDatabase db, int o, int n) {
         if (o < 2) visitsTable(db);
         if (o < 3) mediaTables(db);
+        if (o < 4) downloadV4Columns(db);
     }
 
     /** Stores (or refreshes) one story's raw JSON, keyed by media id. */
@@ -104,6 +132,27 @@ public final class Archive extends SQLiteOpenHelper {
                 "SELECT json FROM stories WHERE username=? ORDER BY at DESC LIMIT 50",
                 new String[]{username.toLowerCase(java.util.Locale.ROOT)})) {
             while (c.moveToNext()) out.add(c.getString(0));
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
+    /** Recent captured stories that contain at least one mention, newest first. */
+    public List<StoryMention> storiesWithMentions() {
+        List<StoryMention> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT media_id, username, expire, json, at FROM stories ORDER BY at DESC LIMIT 300", null)) {
+            while (c.moveToNext()) {
+                String json = c.getString(3);
+                List<String> mentions = venista.app.features.MediaCapture.mentionsIn(json);
+                if (mentions == null || mentions.isEmpty()) continue;
+                StoryMention sm = new StoryMention();
+                sm.mediaId = c.getString(0);
+                sm.owner = c.getString(1);
+                sm.expire = c.getLong(2);
+                sm.at = c.getLong(4);
+                sm.mentions = mentions;
+                out.add(sm);
+            }
         } catch (Throwable ignored) { }
         return out;
     }
@@ -179,6 +228,11 @@ public final class Archive extends SQLiteOpenHelper {
     }
 
     public void addDownload(Download d) {
+        addDownloadV2(d);
+    }
+
+    public long addDownloadV2(Download d) {
+        if (d == null) return -1;
         try {
             ContentValues v = new ContentValues();
             v.put("at", d.at);
@@ -189,21 +243,78 @@ public final class Archive extends SQLiteOpenHelper {
             v.put("size", d.size);
             v.put("details", d.details);
             v.put("result", d.result);
-            getWritableDatabase().insert("downloads", null, v);
-        } catch (Throwable ignored) { }
+            v.put("owner", d.owner);
+            v.put("ext", d.ext);
+            v.put("taken_at", d.takenAt);
+            v.put("status", d.status != null ? d.status : ("saved".equals(d.result) ? "ok" : "failed"));
+            v.put("error", d.error);
+            v.put("uri", d.uri);
+            v.put("favorite", d.favorite ? 1 : 0);
+            v.put("kind_code", d.kindCode);
+            return getWritableDatabase().insert("downloads", null, v);
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     public List<Download> downloads() {
+        return downloadsFiltered("all");
+    }
+
+    /** mode: "all", "ok", "favorite", or "failed". */
+    public List<Download> downloadsFiltered(String mode) {
         List<Download> out = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT at, title, kind, url, saved, size, details, result FROM downloads ORDER BY at DESC LIMIT 1000", null)) {
+        String where = "";
+        if ("favorite".equals(mode)) {
+            where = " WHERE favorite=1";
+        } else if ("failed".equals(mode)) {
+            where = " WHERE status='failed' OR (status IS NULL AND (result LIKE 'failed%' OR result='cancelled'))";
+        } else if ("ok".equals(mode)) {
+            where = " WHERE status='ok' OR (status IS NULL AND result='saved')";
+        }
+        String sql = "SELECT id, at, title, kind, url, saved, size, details, result, owner, ext, taken_at, status, error, uri, favorite, kind_code FROM downloads"
+                + where + " ORDER BY at DESC LIMIT 1000";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, null)) {
             while (c.moveToNext()) {
                 Download d = new Download();
-                d.at = c.getLong(0); d.title = c.getString(1); d.kind = c.getString(2); d.url = c.getString(3);
-                d.saved = c.getString(4); d.size = c.getLong(5); d.details = c.getString(6); d.result = c.getString(7);
+                d.id = c.getLong(0);
+                d.at = c.getLong(1);
+                d.title = c.getString(2);
+                d.kind = c.getString(3);
+                d.url = c.getString(4);
+                d.saved = c.getString(5);
+                d.size = c.getLong(6);
+                d.details = c.getString(7);
+                d.result = c.getString(8);
+                d.owner = c.getString(9);
+                d.ext = c.getString(10);
+                d.takenAt = c.getLong(11);
+                d.status = c.getString(12);
+                if (d.status == null) d.status = "saved".equals(d.result) ? "ok" : "failed";
+                d.error = c.getString(13);
+                d.uri = c.getString(14);
+                d.favorite = c.getInt(15) != 0;
+                d.kindCode = c.getString(16);
                 out.add(d);
             }
         } catch (Throwable ignored) { }
         return out;
+    }
+
+    public void setDownloadFavorite(long id, boolean fav) {
+        if (id <= 0) return;
+        try {
+            ContentValues v = new ContentValues();
+            v.put("favorite", fav ? 1 : 0);
+            getWritableDatabase().update("downloads", v, "id=?", new String[]{String.valueOf(id)});
+        } catch (Throwable ignored) { }
+    }
+
+    public void deleteDownload(long id) {
+        if (id <= 0) return;
+        try {
+            getWritableDatabase().delete("downloads", "id=?", new String[]{String.valueOf(id)});
+        } catch (Throwable ignored) { }
     }
 
     public void savePerson(String username, String json) {

@@ -68,6 +68,18 @@ public final class PostInfo {
             if (author == null && (m = m.reset(v)).find()) author = m.group(1);
         }
         for (String[] f : found) rows.add(new InfoSheet.Row(label(f[0]), f[1], f[1].length() > 50));
+        if (venista.app.features.Features.get(a, venista.app.features.Features.EXACT_DATES)) {
+            long takenAt = 0L;
+            try {
+                UrlCatalog.Entry e = UrlCatalog.playingNow("FEED", 12_000);
+                if (e != null) takenAt = MediaIndex.takenAtForStream(e.url);
+            } catch (Throwable ignored) { }
+            if (takenAt > 0L) {
+                String exact = new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.US)
+                        .format(new java.util.Date(takenAt * 1000L));
+                rows.add(0, new InfoSheet.Row("📅", exact, false));
+            }
+        }
         String json = author == null ? null : UserData.json(author);
         if (json != null) {
             rows.add(new InfoSheet.Row("—", Txt.s(R.string.ifl_account_hidden), false));

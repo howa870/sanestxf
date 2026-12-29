@@ -49,6 +49,13 @@ public final class ReelInfo {
             StringBuilder all = new StringBuilder();
             if (!user.isEmpty()) all.append("@").append(user).append('\n');
             if (v != null) {
+                if (venista.app.features.Features.get(a, venista.app.features.Features.EXACT_DATES)) {
+                    long takenAt = MediaIndex.takenAtForStream(v.url);
+                    if (takenAt > 0L) {
+                        String exact = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(new Date(takenAt * 1000L));
+                        rows.add(0, new InfoSheet.Row("📅", exact, false));
+                    }
+                }
                 StringBuilder tech = new StringBuilder();
                 file(tech, "", v, true);
                 rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_video), tech.toString().replace("— ", "").replace(" —\n", "").trim(), true));
