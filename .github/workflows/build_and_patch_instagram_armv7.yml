@@ -566,7 +566,49 @@ jobs:
           print(f"Verified ARMv7 csrc log and hardened generated archive: {zip_path} ({len(smali_names)} .smali files)")
           PY
           cp work/csrc/safsata_payload_temp/ifl_sources.zip work/out/ifl_sources.zip
+          cp work/csrc/safsata_payload_temp/ifl_resources.zip work/out/ifl_resources.zip
+          cp work/csrc/safsata_payload_temp/ifl_data.xml work/out/ifl_data.xml
           cp work/csrc/safsata_payload_temp/ifl_sources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_sources.zip
+          cp work/csrc/safsata_payload_temp/ifl_resources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_resources.zip
+          cp work/csrc/safsata_payload_temp/ifl_data.xml safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_data.xml
+          python3 - <<'PY' work/out/ifl_resources.zip work/out/ifl_data.xml
+          import os, re, sys, xml.etree.ElementTree as ET, zipfile
+          rz_path, dx_path = sys.argv[1], sys.argv[2]
+          dr = ET.parse(dx_path).getroot()
+          vals = dr.find("values")
+          cats = {c.attrib.get("name"): c for c in vals} if vals is not None else {}
+          defined = {"string": set(), "color": set(), "style": set(), "attr": set(), "id": set(), "drawable": set(), "layout": set()}
+          for k, c in cats.items():
+              t = {"strings": "string", "colors": "color", "styles": "style", "attrs": "attr", "ids": "id"}.get(k)
+              if t:
+                  for el in c:
+                      nm = el.attrib.get("name")
+                      if nm:
+                          defined[t].add(nm)
+          with zipfile.ZipFile(rz_path, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in refreshed ifl_resources.zip: {bad}")
+              for n in z.namelist():
+                  if n.endswith("/"):
+                      continue
+                  folder = n.split("/")[0].split("-")[0]
+                  if folder in ("drawable", "layout"):
+                      defined[folder].add(os.path.splitext(os.path.basename(n))[0])
+              ref_re = re.compile(r"@(string|color|style|drawable|layout|id|attr)/([a-zA-Z0-9_]+)")
+              dangling = []
+              for n in z.namelist():
+                  if not n.endswith(".xml"):
+                      continue
+                  txt = z.read(n).decode("utf-8")
+                  for m in ref_re.finditer(txt):
+                      rt, rn = m.group(1), m.group(2)
+                      if rn not in defined[rt]:
+                          dangling.append((n, f"@{rt}/{rn}"))
+              if dangling:
+                  raise SystemExit(f"Dangling refs in refreshed ifl_resources.zip vs ifl_data.xml: {dangling[:20]}")
+          print("Verified refreshed ifl_resources.zip <-> ifl_data.xml (0 dangling refs).")
+          PY
           rm -rf work/csrc
           rm -f safsata_csrc_work/patcher_tools/.output/ifl-patcher-core-*.jar
           (
@@ -783,6 +825,8 @@ jobs:
             echo "ERROR: Patcher did not load local SAFSATA patcher-core JAR!"
             exit 1
           fi
+          echo "=== Decoded instagram/sources/apktool.yml sdkInfo ==="
+          grep -A 5 '^sdkInfo:' instagram/sources/apktool.yml || echo "(no sdkInfo block found)"
           printf '%s\n' '{ "manifestVersion": 1, "productionMode": false, "managerToken": "", "githubPatToken": "", "serverSessionToken": "", "s3AccessKeyId": "", "s3SecretKey": "", "s3ConnectionUrl": "" }' > instagram/config.json
 
           if [[ -f "$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf" ]]; then
@@ -791,7 +835,33 @@ jobs:
 
           # shellcheck disable=SC2086
           java -jar "$PATCHER_JAR" run instagram $PATCHES 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-run-armv7.log"
+          set +e
           java -jar "$PATCHER_JAR" build instagram 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log"
+          BUILD_RC=${PIPESTATUS[0]}
+          set -e
+          if [[ "$BUILD_RC" -ne 0 ]]; then
+            echo "===== ARMv7 PATCH BUILD ERROR SUMMARY ====="
+            ERR_LINES="$(grep -nE 'error:|W: |E: |SEVERE|aapt2|AndrolibException|BrutException|BuildProject failed' "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log" | tail -n 80 || true)"
+            if [[ -n "$ERR_LINES" ]]; then
+              printf '%s\n' "$ERR_LINES"
+            else
+              tail -n 80 "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log" || true
+            fi
+            echo "===== END ARMv7 PATCH BUILD ERROR SUMMARY ====="
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              {
+                echo "### ARMv7 patch-build error summary"
+                echo '```text'
+                if [[ -n "$ERR_LINES" ]]; then
+                  printf '%s\n' "$ERR_LINES"
+                else
+                  tail -n 80 "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log" || true
+                fi
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$BUILD_RC"
+          fi
 
           python3 - <<'PY' instagram/build "$PATCHES" "$GITHUB_WORKSPACE/work/out/patch-init-armv7.log" "$GITHUB_WORKSPACE/work/out/patch-run-armv7.log" "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log"
           import hashlib, json, os, re, shutil, struct, subprocess, sys, zipfile
