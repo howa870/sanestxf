@@ -21,11 +21,7 @@ import android.widget.Toast;
 import venista.app.AppEnv;
 import venista.app.R;
 import venista.app.activity.about.ifl_a_about;
-import venista.app.activity.admin.ifl_a_admin_dashboard;
-import venista.app.activity.admin.ifl_a_admin_login;
 import venista.app.activity.crash_manager.ifl_a_crash_reports;
-import venista.app.activity.devmode.ifl_a_devmode;
-import venista.app.activity.library.ifl_a_library_menu;
 import venista.app.call.CallRecorder;
 import venista.app.features.Features;
 import venista.app.features.Translator;
@@ -35,9 +31,7 @@ import venista.app.managers.PreferenceManager;
 import venista.app.ui.Icons;
 import venista.app.ui.MenuView;
 import venista.app.utils.GeneralFn;
-import venista.app.utils.AdminUser;
 import venista.app.utils.AppHomeSheet;
-import venista.app.utils.dialog.AppDialog;
 import venista.app.utils.types.PreferenceKeys;
 import venista.app.voice.VoiceBridge;
 
@@ -106,7 +100,6 @@ public class ifl_a_menu extends AppCompatActivity {
         addAboutSection(menu);
         menu.paginate();
         setContentView(menu.buildRoot());
-        warnAboutDebugMode(preferenceManager);
         String pf = getIntent() == null ? null : getIntent().getStringExtra("pick_font");
         if (pf != null) pickFont("emoji".equals(pf) ? REQ_EMOJI : REQ_FONT);
     }
@@ -392,20 +385,10 @@ public class ifl_a_menu extends AppCompatActivity {
             new AppHomeSheet(ifl_a_menu.this).buildAndShowDialog();
             return true;
         });
-        if (AppEnv.isPatchApplied("employee_mode")) {
-            feature(s, Features.EMPLOYEE, R.string.ifl_employee_on, R.string.ifl_ui_employee, R.string.ifl_ui_restart_d);
-        }
         s.action(Icons.of(this, R.string.ifl_usage_title), R.string.ifl_usage_title, R.string.ifl_usage_d,
                 () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_usage.class)));
-        s.action(Icons.of(this, R.string.ifl_mc_title), R.string.ifl_mc_title, R.string.ifl_mc_short,
-                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_metaconfig.class)));
         link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
-        link(s, menu, R.drawable.ifl_libraries, R.string.ifl_a0_04, ifl_a_library_menu.class);
-        link(s, menu, R.drawable.ifl_developer, R.string.ifl_a0_01, ifl_a_devmode.class);
         link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
-        if (preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_show_admin_dash_as_tile, false)) {
-            s.action(menu.plain(R.drawable.ifl_admin), R.string.ifl_ui_admin, 0, this::openAdminDashboard);
-        }
     }
 
     private void addAboutSection(MenuView menu) {
@@ -563,20 +546,6 @@ public class ifl_a_menu extends AppCompatActivity {
         s.action(menu.plain(icon), title, 0, () -> GeneralFn.openInWebBrowser(ifl_a_menu.this, url));
     }
 
-    private void warnAboutDebugMode(PreferenceManager preferenceManager) {
-        if (!preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_enable_debug_mode, false)) return;
-        if (preferenceManager.getPreferenceBoolean(PreferenceKeys.ifl_debug_mode_warning_dialog, false)) return;
-        AppDialog.createSimpleDialog(ifl_a_menu.this,
-                "Warning",
-                "Debug mode enabled, this mode not designed for Instagram runtime. If you don't know what are you doing, disable this mode!",
-                "Okay",
-                null,
-                null,
-                null
-        ).show();
-        preferenceManager.setPreferenceBoolean(PreferenceKeys.ifl_debug_mode_warning_dialog, true);
-    }
-
     private void scanMessages() {
         Toast.makeText(this, Txt.s(R.string.ifl_dmscan_running), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
@@ -628,14 +597,6 @@ public class ifl_a_menu extends AppCompatActivity {
             return;
         }
         VoiceBridge.handleActivityResult(this, requestCode, resultCode, data);
-    }
-
-    public void openAdminDashboard() {
-        if (!AdminUser.isUserLogged(ifl_a_menu.this)) {
-            GeneralFn.startIntent(ifl_a_menu.this, ifl_a_admin_login.class);
-        } else {
-            GeneralFn.startIntent(ifl_a_menu.this, ifl_a_admin_dashboard.class);
-        }
     }
 
     @Override

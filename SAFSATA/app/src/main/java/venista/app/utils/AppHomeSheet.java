@@ -26,7 +26,6 @@ import android.widget.Toast;
 import venista.app.AppEnv;
 import venista.app.R;
 import venista.app.activity.ifl_a_metaconfig;
-import venista.app.ui.Txt;
 import venista.app.utils.localization.LocalizationUtils;
 import venista.app.utils.localization.LocalizedStringGetter;
 
@@ -158,24 +157,6 @@ public class AppHomeSheet {
                     AppInit.startVenista(act);
                 }));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
-        card.addView(menuItem(dark, R.drawable.ifl_metaoverrides,
-                sheetLabel("ifl_d5_04", "خيارات تجارب Meta والمطور", "Open IG Experiment Options"),
-                mainText, p.sub, v -> {
-                    try {
-                        openDeveloperOptions();
-                    } catch (Throwable t) {
-                        onDeveloperOptionsError(t);
-                    }
-                }));
-        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
-        String mcLabel = Txt.s(R.string.ifl_mc_title);
-        if (mcLabel == null || mcLabel.trim().isEmpty()) {
-            mcLabel = isArabic() ? "إعدادات MetaConfig" : "MetaConfig settings";
-        }
-        card.addView(menuItem(dark, R.drawable.ifl_developer,
-                mcLabel,
-                mainText, p.sub, v -> openMetaConfig()));
-        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_community_icon,
                 sheetLabel("ifl_d5_05", "الانضمام لمجتمع INSTAVION", "Join INSTAVION Community"),
                 mainText, p.sub, v -> GeneralFn.openInWebBrowser(act, venista.app.sec.Vt.g(0))));
@@ -203,11 +184,8 @@ public class AppHomeSheet {
     }
 
     public void openDeveloperOptions() {
-        /*
-            Filled by ChangeHomeLongClick patch when QuickExperimentCategoriesFragment is available.
-            Falls back to MetaConfig when unpatched or unavailable.
-         */
-        openMetaConfig();
+        /* Developer Options UI removed; kept as a safe no-op stub for ProGuard/hook compatibility. */
+        dismissSheetDialog();
     }
 
     public void openMetaConfig() {
@@ -216,31 +194,11 @@ public class AppHomeSheet {
             if (act == null) return;
             Intent intent = new Intent(act, ifl_a_metaconfig.class);
             act.startActivity(intent);
-        } catch (Throwable t) {
-            if (act != null) {
-                Toast.makeText(
-                        act,
-                        isArabic() ? "تعذّر فتح إعدادات MetaConfig" : "Could not open MetaConfig settings",
-                        Toast.LENGTH_SHORT
-                ).show();
-            }
-        }
+        } catch (Throwable ignored) { }
     }
 
     public void onDeveloperOptionsError(Throwable error) {
-        try {
-            dismissSheetDialog();
-            if (act != null) {
-                Toast.makeText(
-                        act,
-                        isArabic()
-                                ? "تعذّر فتح خيارات المطور، تم التحويل إلى MetaConfig"
-                                : "Could not open Developer Options; opening MetaConfig instead",
-                        Toast.LENGTH_SHORT
-                ).show();
-            }
-        } catch (Throwable ignored) { }
-        openMetaConfig();
+        dismissSheetDialog();
     }
 
     private boolean isArabic() {
