@@ -69,8 +69,7 @@ public class CrashManager {
 
             addLogIntoCrashFile(logObject);
         } catch (Exception e) {
-            Toast.makeText(ctx, "Error while creating crashlog object", Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+            Log.e("IFL", "Error while creating crashlog object", e);
         }
     }
 
@@ -172,8 +171,7 @@ public class CrashManager {
             osw.close();
             fos.close();
         } catch (Exception e) {
-            Toast.makeText(ctx, "Error while saving crashlog", Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+            Log.e("IFL", "Error while saving crashlog", e);
         }
     }
 }

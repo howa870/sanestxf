@@ -741,6 +741,7 @@ jobs:
           PY
 
       - name: Upload built Patcher JARs & preparation report
+        if: inputs.mode == 'prepare_only'
         uses: actions/upload-artifact@v7
         with:
           name: safsata-patcher-jars
@@ -750,7 +751,7 @@ jobs:
             work/out/gradle-build.log
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
       - name: Patch Instagram APK (full_patch mode only)
         if: inputs.mode == 'full_patch'
@@ -1522,30 +1523,19 @@ jobs:
           print(f"Wrote verification report: {report_out}")
           PY
 
-      - name: Upload patched Instagram APK & logs (full_patch mode only)
+      - name: Upload ARM64 verification report & logs (full_patch mode only)
         if: inputs.mode == 'full_patch'
         uses: actions/upload-artifact@v7
         with:
           name: safsata-patched-instagram-arm64
           path: |
-            work/patch/instagram/build/*.apk
             work/patch/instagram/build/build_info.json
             work/out/apk_verification_report.json
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
-          compression-level: 0
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload clone.apk directly without ZIP wrapper (Android phone friendly)
-        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
-        uses: actions/upload-artifact@v7
-        with:
-          path: work/patch/instagram/build/clone.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
 
       - name: Upload INSTAVION-ARM64.apk directly without ZIP wrapper
         if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
@@ -1554,7 +1544,7 @@ jobs:
           path: work/patch/instagram/build/INSTAVION-ARM64.apk
           archive: false
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
 
       - name: Clean up temporary external keystore
         if: always()
@@ -1575,7 +1565,7 @@ jobs:
             work/out/patch-csrc.log
             work/out/gradle-core-rebuild.log
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
       - name: Upload patch logs on failure (full_patch mode only)
         if: failure() && inputs.mode == 'full_patch'
@@ -1594,4 +1584,4 @@ jobs:
             work/out/apk_verification_report.json
             work/patch/instagram/build/build_info.json
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 2

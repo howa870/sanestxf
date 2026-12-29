@@ -685,7 +685,7 @@ jobs:
             work/out/manifest.json
             work/out/patcher.log
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
 
       - name: Upload input APK artifact
         uses: actions/upload-artifact@v7
@@ -693,7 +693,7 @@ jobs:
           name: safsata-payload-apk
           path: work/safsata_payload.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
 
       - name: Clean up temporary staging release
         if: always() && inputs.source_mode == 'staging_release' && inputs.staging_tag != ''

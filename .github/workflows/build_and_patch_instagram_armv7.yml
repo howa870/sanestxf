@@ -1069,7 +1069,7 @@ jobs:
           path: work/patch/instagram/build/INSTAVION-ARMv7.apk
           archive: false
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
 
       - name: Upload ARMv7 verification report & logs
         if: always() && inputs.mode == 'full_patch'
@@ -1084,7 +1084,7 @@ jobs:
             work/out/patch-run-armv7.log
             work/out/patch-build-armv7.log
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 2
 
       - name: Clean up temporary external keystore
         if: always()
