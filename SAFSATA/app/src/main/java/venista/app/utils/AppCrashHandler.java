@@ -16,22 +16,48 @@ import androidx.annotation.NonNull;
 import venista.app.managers.CrashManager;
 
 public class AppCrashHandler implements Thread.UncaughtExceptionHandler {
-    
-    private Context mContext;
+    private final Context mContext;
+    private final Thread.UncaughtExceptionHandler mPrevious;
+
     public AppCrashHandler(Context context) {
-        mContext = context;
+        this(context, null);
     }
-    
+
+    public AppCrashHandler(Context context, Thread.UncaughtExceptionHandler previous) {
+        this.mContext = context != null ? context.getApplicationContext() : null;
+        this.mPrevious = previous;
+    }
+
+    public static void install(Context context) {
+        if (context == null) return;
+        Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        if (prev instanceof AppCrashHandler) return;
+        Thread.setDefaultUncaughtExceptionHandler(new AppCrashHandler(context, prev));
+    }
+
     @Override
     public void uncaughtException(@NonNull Thread t, @NonNull Throwable e) {
-        CrashManager crashManager = new CrashManager(mContext);
-        crashManager.saveLog(e);
-        // Also leave a readable copy in Download/Venista; failure here must not stop the shutdown.
-        String exported = CrashExporter.export(mContext, t, e);
+        String exported = null;
         try {
-            Toast.makeText(mContext,
-                    exported != null ? "INSTAVION crashed. Log saved to " + exported : "INSTAVION crashed, crash log saved.",
-                    Toast.LENGTH_LONG).show();
+            if (mContext != null) {
+                CrashManager crashManager = new CrashManager(mContext);
+                crashManager.saveLog(e);
+                // Also leave a readable copy in Download/Venista; failure here must not stop the shutdown.
+                exported = CrashExporter.export(mContext, t, e);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            if (mPrevious != null && mPrevious != this) {
+                // Record Trace journal entry without letting previous handler skip process shutdown if it returns.
+                mPrevious.uncaughtException(t, e);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            if (mContext != null) {
+                Toast.makeText(mContext,
+                        exported != null ? "INSTAVION crashed. Log saved to " + exported : "INSTAVION crashed, crash log saved.",
+                        Toast.LENGTH_LONG).show();
+            }
         } catch (Throwable ignored) {
             // The crashing thread may have no Looper; the log is already written.
         }

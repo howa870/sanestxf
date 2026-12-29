@@ -33,6 +33,7 @@ public class AppInit {
             AppEnv.IFL_LANG = iflLocale;
         } catch (Throwable ignored) { }
         start("Trace", () -> venista.app.trace.Trace.install(application));
+        start("AppCrashHandler", () -> venista.app.utils.AppCrashHandler.install(application));
         try {
             venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
         } catch (Throwable ignored) { }
