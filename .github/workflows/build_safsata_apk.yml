@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -108,11 +108,38 @@ jobs:
 
           sha256sum "$apk"
 
-      - name: Upload SAFSATA Patcher Payload
-        uses: actions/upload-artifact@v7
-        with:
-          name: SAFSATA-Patcher-Payload
-          path: SAFSATA/.output/ifl-app-*-debug.apk
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 2
+      - name: Publish SAFSATA Patcher Payload to GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="$(ls -1t .output/ifl-app-*-debug.apk | head -n 1)"
+          test -s "$apk"
+          stage="$(mktemp -d)"
+          cp "$apk" "$stage/safsata-payload.apk"
+          sha256sum "$stage/safsata-payload.apk" > "$stage/safsata-payload.apk.sha256"
+          TAG="safsata-payload-latest"
+          NOTES="Latest verified SAFSATA patcher payload APK from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7}). Source APK: $(basename "$apk")."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "SAFSATA Patcher Payload (Latest)" \
+              --notes "$NOTES" \
+              --prerelease
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --prerelease >/dev/null
+          fi
+          gh release upload "$TAG" \
+            "$stage/safsata-payload.apk" \
+            "$stage/safsata-payload.apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+          rm -rf "$stage"
+          echo "### Published Release Asset" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: \`safsata-payload.apk\` (source: \`$(basename "$apk")\`)" >> "$GITHUB_STEP_SUMMARY"

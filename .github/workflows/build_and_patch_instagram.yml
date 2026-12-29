@@ -33,7 +33,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 run-name: "INSTAVION Instagram ARM64 [${{ inputs.mode }}] #${{ github.run_number }}"
 
@@ -740,18 +740,43 @@ jobs:
           print(f"Verified core JAR embedded ifl_sources.zip ({len(src_bytes)} B, {len(smali_names)} .smali, sha256={embedded_sha})")
           PY
 
-      - name: Upload built Patcher JARs & preparation report
+      - name: Publish built Patcher JARs & preparation report to GitHub Release
         if: inputs.mode == 'prepare_only'
-        uses: actions/upload-artifact@v7
-        with:
-          name: safsata-patcher-jars
-          path: |
-            safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar
-            work/out/prepare_report.json
-            work/out/gradle-build.log
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar)
+          for f in work/out/prepare_report.json work/out/gradle-build.log; do
+            if [[ -s "$f" ]]; then
+              assets+=("$f")
+            fi
+          done
+          if [[ "${#assets[@]}" -eq 0 ]]; then
+            echo "ERROR: No patcher JARs or preparation outputs found."
+            exit 1
+          fi
+          TAG="instavion-arm64-prepare-latest"
+          NOTES="Latest ARM64 prepare_only JARs & report from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "INSTAVION ARM64 Prepare JARs (Latest)" \
+              --notes "$NOTES" \
+              --prerelease
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --prerelease >/dev/null
+          fi
+          gh release upload "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+          echo "### Published ARM64 Prepare Outputs" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Patch Instagram APK (full_patch mode only)
         if: inputs.mode == 'full_patch'
@@ -1523,28 +1548,52 @@ jobs:
           print(f"Wrote verification report: {report_out}")
           PY
 
-      - name: Upload ARM64 verification report & logs (full_patch mode only)
+      - name: Publish INSTAVION-ARM64.apk & verification report to GitHub Release
         if: inputs.mode == 'full_patch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: safsata-patched-instagram-arm64
-          path: |
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=(
             work/patch/instagram/build/build_info.json
             work/out/apk_verification_report.json
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
-          if-no-files-found: error
-          retention-days: 2
-
-      - name: Upload INSTAVION-ARM64.apk directly without ZIP wrapper
-        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
-        uses: actions/upload-artifact@v7
-        with:
-          path: work/patch/instagram/build/INSTAVION-ARM64.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 2
+          )
+          if [[ " ${PATCHES} " == *" clone "* ]]; then
+            test -s work/patch/instagram/build/INSTAVION-ARM64.apk
+            assets+=(work/patch/instagram/build/INSTAVION-ARM64.apk)
+          fi
+          for f in "${assets[@]}"; do
+            if [[ ! -s "$f" ]]; then
+              echo "ERROR: Missing expected ARM64 output file: $f"
+              exit 1
+            fi
+          done
+          TAG="instavion-arm64-latest"
+          NOTES="INSTAVION ARM64 build from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "INSTAVION ARM64 (Latest)" \
+              --notes "$NOTES" \
+              --latest
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --latest >/dev/null
+          fi
+          gh release upload "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+          echo "### Published ARM64 Release" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s work/patch/instagram/build/INSTAVION-ARM64.apk ]]; then
+            echo "- APK: \`INSTAVION-ARM64.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Clean up temporary external keystore
         if: always()
@@ -1554,34 +1603,84 @@ jobs:
             echo "Removed temporary external keystore."
           fi
 
-      - name: Upload refreshed ifl_sources.zip & csrc logs
+      - name: Publish refreshed ifl_sources.zip & csrc logs to GitHub Release
         if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
-        uses: actions/upload-artifact@v7
-        with:
-          name: safsata-refreshed-ifl-sources
-          path: |
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=(
             work/out/ifl_sources.zip
             work/out/safsata-apk-build.log
             work/out/patch-csrc.log
             work/out/gradle-core-rebuild.log
-          if-no-files-found: error
-          retention-days: 1
+          )
+          for f in "${assets[@]}"; do
+            if [[ ! -s "$f" ]]; then
+              echo "ERROR: Missing expected refreshed csrc file: $f"
+              exit 1
+            fi
+          done
+          TAG="instavion-arm64-csrc-latest"
+          NOTES="Latest refreshed ifl_sources.zip & csrc logs from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "INSTAVION Refreshed ifl_sources (Latest)" \
+              --notes "$NOTES" \
+              --prerelease
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --prerelease >/dev/null
+          fi
+          gh release upload "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
 
-      - name: Upload patch logs on failure (full_patch mode only)
+      - name: Publish patch logs on failure to GitHub Release (full_patch mode only)
         if: failure() && inputs.mode == 'full_patch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: safsata-patch-failure-logs
-          path: |
-            work/out/prepare_report.json
-            work/out/gradle-build.log
-            work/out/safsata-apk-build.log
-            work/out/patch-csrc.log
-            work/out/gradle-core-rebuild.log
-            work/out/patch-init.log
-            work/out/patch-run.log
-            work/out/patch-build.log
-            work/out/apk_verification_report.json
-            work/patch/instagram/build/build_info.json
-          if-no-files-found: warn
-          retention-days: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=()
+          for f in \
+            work/out/prepare_report.json \
+            work/out/gradle-build.log \
+            work/out/safsata-apk-build.log \
+            work/out/patch-csrc.log \
+            work/out/gradle-core-rebuild.log \
+            work/out/patch-init.log \
+            work/out/patch-run.log \
+            work/out/patch-build.log \
+            work/out/apk_verification_report.json \
+            work/patch/instagram/build/build_info.json; do
+            if [[ -s "$f" ]]; then
+              assets+=("$f")
+            fi
+          done
+          if [[ "${#assets[@]}" -eq 0 ]]; then
+            echo "No failure logs found to publish."
+            exit 0
+          fi
+          TAG="instavion-arm64-logs-latest"
+          NOTES="Latest ARM64 failure logs from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "INSTAVION ARM64 Failure Logs (Latest)" \
+              --notes "$NOTES" \
+              --prerelease
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --prerelease >/dev/null
+          fi
+          gh release upload "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber

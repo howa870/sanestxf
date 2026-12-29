@@ -41,7 +41,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 run-name: "INSTAVION Instagram ARMv7 [${{ inputs.mode }}] #${{ github.run_number }}"
 
@@ -1062,29 +1062,52 @@ jobs:
           print(json.dumps(report, indent=2))
           PY
 
-      - name: Upload INSTAVION-ARMv7.apk directly without ZIP wrapper
-        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
-        uses: actions/upload-artifact@v7
-        with:
-          path: work/patch/instagram/build/INSTAVION-ARMv7.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 2
-
-      - name: Upload ARMv7 verification report & logs
+      - name: Publish INSTAVION-ARMv7.apk & logs to GitHub Release
         if: always() && inputs.mode == 'full_patch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: safsata-patched-instagram-armv7
-          path: |
-            work/out/prepare_report_armv7.json
-            work/out/apk_verification_report_armv7.json
-            work/out/gradle-build-armv7.log
-            work/out/patch-init-armv7.log
-            work/out/patch-run-armv7.log
-            work/out/patch-build-armv7.log
-          if-no-files-found: warn
-          retention-days: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=()
+          for f in \
+            work/patch/instagram/build/INSTAVION-ARMv7.apk \
+            work/out/prepare_report_armv7.json \
+            work/out/apk_verification_report_armv7.json \
+            work/out/gradle-build-armv7.log \
+            work/out/patch-init-armv7.log \
+            work/out/patch-run-armv7.log \
+            work/out/patch-build-armv7.log; do
+            if [[ -s "$f" ]]; then
+              assets+=("$f")
+            fi
+          done
+          if [[ "${#assets[@]}" -eq 0 ]]; then
+            echo "No ARMv7 outputs found to publish."
+            exit 0
+          fi
+          TAG="instavion-armv7-latest"
+          NOTES="INSTAVION ARMv7 (32-bit) build from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "INSTAVION ARMv7 (Latest)" \
+              --notes "$NOTES" \
+              --latest=false
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --latest=false >/dev/null
+          fi
+          gh release upload "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+          echo "### Published ARMv7 Release" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s work/patch/instagram/build/INSTAVION-ARMv7.apk ]]; then
+            echo "- APK: \`INSTAVION-ARMv7.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Clean up temporary external keystore
         if: always()
