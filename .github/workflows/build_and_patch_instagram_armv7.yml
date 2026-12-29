@@ -30,7 +30,7 @@ on:
         default: "armv7-v1"
         type: string
       devvv_ref:
-        description: "Git ref (branch/tag/SHA) in howa870/devvv for reading ig_base_parts_armv7"
+        description: "Git ref (branch/tag/SHA) in howa870/devvv for reading ig_base_parts_arm32"
         required: false
         default: "main"
         type: string
@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
 
           if [[ "$BASE_SOURCE" == "devvv_parts" ]]; then
-            BASE_URL="https://raw.githubusercontent.com/${DEVVV_REPO}/${DEVVV_REF}/ig_base_parts_armv7"
+            BASE_URL="https://raw.githubusercontent.com/${DEVVV_REPO}/${DEVVV_REF}/ig_base_parts_arm32"
             CURL_AUTH=()
             if [[ -n "$DEVVV_READ_TOKEN" ]]; then
               CURL_AUTH=(-H "Authorization: Bearer ${DEVVV_READ_TOKEN}")
@@ -131,7 +131,7 @@ jobs:
               fi
             done
             if [[ "$FOUND_PARTS" -eq 0 ]]; then
-              echo "ERROR: No part_00.. files found under ig_base_parts_armv7."
+              echo "ERROR: No part_00.. files found under ig_base_parts_arm32."
               exit 1
             fi
             EXPECTED_SHA="$(tr -d '[:space:]' < work/dl/sha256.txt)"
