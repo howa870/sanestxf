@@ -823,6 +823,10 @@ public final class HiddenChatsUi {
             }
             return;
         }
+        if (Build.VERSION.SDK_INT < 28) {
+            promptCode(a, ok);
+            return;
+        }
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 BiometricManager bm = a.getSystemService(BiometricManager.class);

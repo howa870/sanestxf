@@ -246,6 +246,7 @@ class CloneGeneral: InstafelPatch() {
                 seenAuthorityPairs.forEach { (oldAuth, newAuth) ->
                     providerDatas.add(ProviderData(oldAuth, newAuth))
                 }
+                providerDatas.sortByDescending { it.oldAuthority.length }
 
                 updateRefManifest(manifest)
                 Log.info("All authorities (${providerDatas.size}) of providers are changed in manifest")

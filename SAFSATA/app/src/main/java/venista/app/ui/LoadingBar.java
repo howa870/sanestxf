@@ -39,8 +39,14 @@ public class LoadingBar extends ProgressBar {
         applyStyle(context);
         setIndeterminate(true);
         TypedValue typedValue = new TypedValue();
-        context.getTheme().resolveAttribute(R.attr.ifl_attr_subtitle_color, typedValue, true);
-        setIndeterminateTintList(context.getResources().getColorStateList(typedValue.resourceId, context.getTheme()));
+        if (context.getTheme().resolveAttribute(R.attr.ifl_attr_subtitle_color, typedValue, true)) {
+            if (typedValue.resourceId != 0) {
+                setIndeterminateTintList(context.getResources().getColorStateList(typedValue.resourceId, context.getTheme()));
+            } else if (typedValue.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                    && typedValue.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                setIndeterminateTintList(ColorStateList.valueOf(typedValue.data));
+            }
+        }
     }
 
     private void applyStyle(Context context) {

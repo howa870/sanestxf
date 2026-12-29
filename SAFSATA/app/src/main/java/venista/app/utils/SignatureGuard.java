@@ -50,8 +50,13 @@ public final class SignatureGuard {
     private static volatile boolean lastVerified;
     private static volatile long lastCheckElapsedMs;
     private static volatile int consecutiveUnknown;
+    private static volatile String lastTamperReason = "unknown";
 
     private SignatureGuard() {}
+
+    static String getLastTamperReason() {
+        return lastTamperReason;
+    }
 
     /**
      * The expected signing certificate SHA-256, split and reversed-XOR encoded so it is not a
@@ -91,6 +96,7 @@ public final class SignatureGuard {
             String want = expected();
             if (want == null || want.isEmpty()) {
                 if (sp.getBoolean(DEAD, false)) {
+                    lastTamperReason = "persisted DEAD flag with empty expected hash";
                     lastResult = VerifyResult.TAMPERED;
                     lastVerified = false;
                     lastCheckElapsedMs = now;
@@ -110,6 +116,7 @@ public final class SignatureGuard {
                 // Transient PackageManager failure: do not brick a legitimate install on an unreadable state.
                 // Still respect a previously confirmed tamper flag.
                 if (sp.getBoolean(DEAD, false)) {
+                    lastTamperReason = "persisted DEAD flag while signature unreadable";
                     lastResult = VerifyResult.TAMPERED;
                     lastVerified = false;
                     lastCheckElapsedMs = now;
@@ -124,14 +131,16 @@ public final class SignatureGuard {
             }
             if (state.multipleSigners) {
                 sp.edit().putBoolean(DEAD, true).commit();
+                lastTamperReason = "unauthorized multiple signers detected";
                 lastResult = VerifyResult.TAMPERED;
                 lastVerified = false;
                 lastCheckElapsedMs = now;
-                Trace.step("SignatureGuard", "unauthorized multiple signers detected — disabled");
+                Trace.step("SignatureGuard", lastTamperReason);
                 return VerifyResult.TAMPERED;
             }
             if (!isValidHexSha256(state.activeSha256)) {
                 if (sp.getBoolean(DEAD, false)) {
+                    lastTamperReason = "persisted DEAD flag with invalid digest shape";
                     lastResult = VerifyResult.TAMPERED;
                     lastVerified = false;
                     lastCheckElapsedMs = now;
@@ -146,10 +155,12 @@ public final class SignatureGuard {
             }
             if (!constEquals(state.activeSha256, want)) {
                 sp.edit().putBoolean(DEAD, true).commit();
+                lastTamperReason = "signature mismatch: got=" + state.activeSha256.substring(0, 12)
+                        + "... want=" + want.substring(0, Math.min(12, want.length())) + "...";
                 lastResult = VerifyResult.TAMPERED;
                 lastVerified = false;
                 lastCheckElapsedMs = now;
-                Trace.step("SignatureGuard", "signature mismatch: build was re-signed or repackaged — disabled");
+                Trace.step("SignatureGuard", lastTamperReason);
                 return VerifyResult.TAMPERED;
             }
             // Genuine match verified right now: clear any stale flag to prevent false-positive lockouts.
@@ -287,8 +298,19 @@ public final class SignatureGuard {
     }
 
     private static void die(Context c) {
+        String msg = "SignatureGuard STOP: " + lastTamperReason;
         try {
-            Trace.step("SignatureGuard", "stopping: this copy is not the original signed build");
+            android.util.Log.e("INSTAVION", msg);
+        } catch (Throwable ignored) { }
+        try {
+            Trace.step("SignatureGuard", msg);
+        } catch (Throwable ignored) { }
+        try {
+            if (c != null) {
+                CrashExporter.exportText(c, "instavion_guard_sig_",
+                        msg + "\nPackage: " + c.getPackageName()
+                        + "\nSDK: " + Build.VERSION.SDK_INT + "\n");
+            }
         } catch (Throwable ignored) { }
         Process.killProcess(Process.myPid());
         System.exit(10);

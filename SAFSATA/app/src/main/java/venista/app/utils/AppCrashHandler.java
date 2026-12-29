@@ -37,12 +37,18 @@ public class AppCrashHandler implements Thread.UncaughtExceptionHandler {
 
     @Override
     public void uncaughtException(@NonNull Thread t, @NonNull Throwable e) {
+        try {
+            android.util.Log.e("INSTAVION", "FATAL CRASH on thread " + (t == null ? "?" : t.getName()), e);
+        } catch (Throwable ignored) { }
         String exported = null;
         try {
             if (mContext != null) {
-                CrashManager crashManager = new CrashManager(mContext);
-                crashManager.saveLog(e);
-                // Also leave a readable copy in Download/Venista; failure here must not stop the shutdown.
+                new CrashManager(mContext).saveLog(e);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            if (mContext != null) {
+                // Also leave a readable copy in Download/INSTAVION; failure here must not stop the shutdown.
                 exported = CrashExporter.export(mContext, t, e);
             }
         } catch (Throwable ignored) { }

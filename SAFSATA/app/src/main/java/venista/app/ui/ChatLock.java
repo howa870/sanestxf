@@ -87,6 +87,16 @@ public final class ChatLock {
             open(layer, chat);
             return;
         }
+        if (Build.VERSION.SDK_INT < 28) {
+            try {
+                android.widget.Toast.makeText(a,
+                        SafsataStyle.isArabic()
+                                ? "قفل البصمة يتطلب أندرويد 9 أو أحدث"
+                                : "Biometric chat lock requires Android 9 or newer",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            } catch (Throwable ignored) { }
+            return;
+        }
         try {
             asking = true;
             BiometricPrompt.Builder b = new BiometricPrompt.Builder(a).setTitle(Txt.s(R.string.ifl_lock_title)).setSubtitle(chat);

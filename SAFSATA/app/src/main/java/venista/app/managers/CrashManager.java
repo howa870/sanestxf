@@ -119,8 +119,7 @@ public class CrashManager {
                 iflCrashlogFile.createNewFile();
             }
         } catch (Exception e) {
-            Toast.makeText(ctx, "Error while deleting crashlogs", Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+            Log.e("IFL", "Error while deleting crashlogs", e);
         }
     }
 
