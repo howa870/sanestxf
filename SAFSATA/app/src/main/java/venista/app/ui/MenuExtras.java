@@ -158,7 +158,6 @@ public final class MenuExtras {
                         || venista.app.features.FeatureVisibility.CHAT_INFO_ENABLED)
                         && HiddenChatsUi.inChatList(activity)) {
                     // Strictly scoped to DM chat list / inbox search with a verified chat row name.
-                    final Activity a = activity;
                     final String name = HiddenChatsUi.nameAt(a, (int) Trace.lastDownY());
                     Diag.note("hidden.menu", "name found=" + !name.isEmpty());
                     if (!name.isEmpty()) {

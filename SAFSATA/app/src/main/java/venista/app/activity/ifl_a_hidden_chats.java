@@ -315,8 +315,8 @@ public class ifl_a_hidden_chats extends Activity {
                         Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
                         render();
                     });
-                } catch (Throwable t) {
-                    venista.app.diag.Diag.fail("hidden.save", t);
+                } catch (Throwable err) {
+                    venista.app.diag.Diag.fail("hidden.save", err);
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         act.setEnabled(true);
