@@ -190,7 +190,9 @@ jobs:
               ah = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
               bt = os.path.join(ah, "build-tools")
               if os.path.isdir(bt):
-                  for ver in sorted(os.listdir(bt), reverse=True):
+                  def _ver_key(v):
+                      return tuple(int(x) for x in re.findall(r"\d+", v))
+                  for ver in sorted(os.listdir(bt), key=_ver_key, reverse=True):
                       cand = os.path.join(bt, ver, name)
                       if os.path.isfile(cand):
                           return cand
@@ -251,14 +253,21 @@ jobs:
               if xml_res.returncode != 0:
                   raise SystemExit(f"{apk} failed aapt2 dump xmltree:\n{xml_res.stderr}")
               xml_txt = xml_res.stdout
+              bool_true_re = r"(?:\(type 0x12\)0xffffffff|true)"
               extract_native_libs_true = bool(
-                  re.search(r"android:extractNativeLibs\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt)
+                  re.search(rf"android:extractNativeLibs\([^)]*\)={bool_true_re}(?:\s|$)", xml_txt, re.IGNORECASE)
               )
-              if not extract_native_libs_true and compressed_sos:
-                  raise SystemExit(f"{apk} has compressed .so entries while extractNativeLibs is not true: {compressed_sos[:10]}")
+              if compressed_sos:
+                  if not extract_native_libs_true:
+                      raise SystemExit(f"{apk} has compressed .so entries while extractNativeLibs is not true: {compressed_sos[:10]}")
+                  print(f"WARN: {apk} has android:extractNativeLibs=true with {len(compressed_sos)} compressed .so entries.")
               for forbidden_attr in ("android:requiredSplitTypes(", "android:splitTypes(", "android:isolatedSplits("):
                   if forbidden_attr in xml_txt:
                       raise SystemExit(f"{apk} has leftover split attribute: {forbidden_attr}")
+              if re.search(rf"android:isSplitRequired\([^)]*\)={bool_true_re}(?:\s|$)", xml_txt, re.IGNORECASE):
+                  raise SystemExit(f"{apk} has android:isSplitRequired=true")
+              if re.search(rf"android:testOnly\([^)]*\)={bool_true_re}(?:\s|$)", xml_txt, re.IGNORECASE):
+                  raise SystemExit(f"{apk} has android:testOnly=true")
               for forbidden_meta in (
                   "com.android.vending.splits.required",
                   "com.android.vending.splits",

@@ -24,6 +24,7 @@ import instafel.patcher.core.utils.modals.pojo.FileInfo
 import instafel.patcher.core.utils.modals.pojo.FileInfos
 import instafel.patcher.core.utils.modals.pojo.Patcher
 import instafel.patcher.core.utils.modals.pojo.PatcherData
+import instafel.patcher.core.utils.resources.ResourceParser
 import org.apache.commons.io.FileUtils
 import org.apache.commons.io.filefilter.TrueFileFilter
 import org.json.JSONArray
@@ -137,23 +138,29 @@ object BuildProject: CLIJob {
         return low.startsWith("lib/") && low.endsWith(".so")
     }
 
-    private fun shouldStoreNativeLibs(label: String): Boolean {
+    private fun isExtractNativeLibsTrue(label: String): Boolean {
         val manifestFile = if (label == "Clone") {
             File(cloneRefFolder, "AndroidManifest.xml").takeIf { it.isFile }
                 ?: File(sourcesFolder, "AndroidManifest.xml")
         } else {
             File(sourcesFolder, "AndroidManifest.xml")
         }
-        if (!manifestFile.isFile) return true
+        if (!manifestFile.isFile) return false
         return try {
-            val text = manifestFile.readText(Charsets.UTF_8)
-            val m = Regex("""android:extractNativeLibs\s*=\s*"([^"]+)"""").find(text)
-            val value = m?.groupValues?.get(1)?.trim()
-            // Default to uncompressed STORED unless extractNativeLibs is explicitly "true".
-            !value.equals("true", ignoreCase = true)
+            val doc = ResourceParser.parseResourceDocument(manifestFile)
+            val appEl = ResourceParser.getElementsFromResFile(doc, "application").firstOrNull()
+            appEl?.getAttribute("android:extractNativeLibs")?.trim().equals("true", ignoreCase = true)
         } catch (_: Exception) {
-            true
+            false
         }
+    }
+
+    private fun shouldStoreNativeLibs(label: String): Boolean {
+        val extractTrue = isExtractNativeLibsTrue(label)
+        if (extractTrue) {
+            Log.info("$label manifest declares android:extractNativeLibs=\"true\"; still enforcing ZIP_STORED for lib/**/*.so (Android 15/16/17 16 KB page compatibility).")
+        }
+        return true
     }
 
     /**
@@ -554,7 +561,12 @@ object BuildProject: CLIJob {
             if (root.isNotEmpty()) {
                 val bt = File(root, "build-tools")
                 if (bt.isDirectory) {
-                    val versions = bt.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+                    val versions = bt.listFiles()
+                        ?.filter { it.isDirectory }
+                        ?.sortedWith(compareByDescending<File> { f ->
+                            Regex("""\d+""").findAll(f.name).mapNotNull { it.value.toIntOrNull() }.toList().joinToString(".") { "%05d".format(it) }
+                        })
+                        .orEmpty()
                     for (ver in versions) {
                         val bin = File(ver, if (File.separatorChar == '\\') "zipalign.exe" else "zipalign")
                         if (bin.isFile && bin.canExecute()) {
@@ -624,7 +636,12 @@ object BuildProject: CLIJob {
             if (root.isNotEmpty()) {
                 val bt = File(root, "build-tools")
                 if (bt.isDirectory) {
-                    val versions = bt.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.name }.orEmpty()
+                    val versions = bt.listFiles()
+                        ?.filter { it.isDirectory }
+                        ?.sortedWith(compareByDescending<File> { f ->
+                            Regex("""\d+""").findAll(f.name).mapNotNull { it.value.toIntOrNull() }.toList().joinToString(".") { "%05d".format(it) }
+                        })
+                        .orEmpty()
                     for (ver in versions) {
                         val bin = File(ver, exeName)
                         if (bin.isFile && (File.separatorChar == '\\' || bin.canExecute())) {
