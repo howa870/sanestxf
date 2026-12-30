@@ -75,6 +75,14 @@ jobs:
               echo "Invalid patches input (use space-separated shortnames only)."
               exit 1
             fi
+            for tok in $PATCHES; do
+              case "$tok" in
+                unlock_developer_options|employee_mode)
+                  echo "ERROR: Removed/forbidden patch requested: $tok"
+                  exit 1
+                  ;;
+              esac
+            done
           fi
           mkdir -p work/dl work/splits work/out
           echo "Validated inputs: mode=$RUN_MODE cache_key=$CACHE_KEY devvv_ref=$DEVVV_REF"
@@ -305,6 +313,7 @@ jobs:
                   "ifl_sources/ifl_sources.zip",
                   "ifl_sources/ifl_resources.zip",
                   "ifl_sources/ifl_data.xml",
+                  "mappings/id_name_mapping.json",
               ):
                   if req not in names:
                       raise SystemExit(f"Built core JAR missing required resource: {req}")
@@ -366,6 +375,9 @@ jobs:
               b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_menu;",
               b"Lvenista/app/activity/ifl_a_hidden_chats;",
+              b"Lvenista/app/activity/ifl_a_config_files;",
+              b"Lvenista/app/managers/OverridesManager;",
+              b"installBundledMappingAsync",
               b"Lvenista/app/voice/VoiceBridge;",
               b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
@@ -381,8 +393,14 @@ jobs:
           ):
               if marker not in dex_bytes:
                   raise SystemExit(f"Missing required class/method marker in SAFSATA APK DEX: {marker!r}")
-          if b"DEFAULT_CODE" in dex_bytes:
-              raise SystemExit("Forbidden DEFAULT_CODE found in SAFSATA APK DEX before csrc!")
+          for forbidden in (
+              b"DEFAULT_CODE",
+              b"ifl_a_metaconfig",
+              b"UnlockDeveloperOptions",
+              b"EmployeeMode",
+          ):
+              if forbidden in dex_bytes:
+                  raise SystemExit(f"Forbidden marker {forbidden!r} found in SAFSATA APK DEX before csrc!")
           print(f"Verified SAFSATA APK hardened DEX markers: {sys.argv[1]}")
           PY
 
@@ -432,11 +450,19 @@ jobs:
               bad_paths = [n for n in smali_names if not n.startswith("app/")]
               if bad_paths:
                   raise SystemExit(f"Unexpected smali paths outside app/ in generated ifl_sources.zip: {bad_paths[:5]}")
+              forbidden_smali = [
+                  n for n in smali_names
+                  if any(tok in n.lower() for tok in ("ifl_a_metaconfig", "unlockdeveloper", "employeemode"))
+              ]
+              if forbidden_smali:
+                  raise SystemExit(f"Forbidden removed smali found in generated ifl_sources.zip: {forbidden_smali[:10]}")
               for req in (
                   "app/activity/ifl_a_follow_gate.smali",
                   "app/activity/ifl_a_reel_story.smali",
                   "app/activity/ifl_a_text_shortcuts.smali",
                   "app/activity/ifl_a_hidden_chats.smali",
+                  "app/activity/ifl_a_config_files.smali",
+                  "app/managers/OverridesManager.smali",
                   "app/features/FollowGate.smali",
                   "app/features/TextShortcutsEngine.smali",
                   "app/features/TextShortcutsStore.smali",
@@ -656,11 +682,22 @@ jobs:
               bad_paths = [n for n in smali_names if not n.startswith("app/")]
               if bad_paths:
                   raise SystemExit(f"Embedded ifl_sources.zip has unexpected paths outside app/: {bad_paths[:5]}")
+              forbidden_smali = [
+                  n for n in smali_names
+                  if any(tok in n.lower() for tok in ("ifl_a_metaconfig", "unlockdeveloper", "employeemode"))
+              ]
+              if forbidden_smali:
+                  raise SystemExit(
+                      f"Embedded ifl_sources.zip is stale: contains removed smali {forbidden_smali[:10]}. "
+                      "Enable refresh_ifl_sources=true or regenerate ifl_sources.zip first."
+                  )
               for req_smali in (
                   "app/activity/ifl_a_follow_gate.smali",
                   "app/activity/ifl_a_reel_story.smali",
                   "app/activity/ifl_a_text_shortcuts.smali",
                   "app/activity/ifl_a_hidden_chats.smali",
+                  "app/activity/ifl_a_config_files.smali",
+                  "app/managers/OverridesManager.smali",
                   "app/features/FollowGate.smali",
                   "app/features/TextShortcutsEngine.smali",
                   "app/features/TextShortcutsStore.smali",
@@ -880,6 +917,11 @@ jobs:
           if [[ -f "$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf" ]]; then
             export IFL_EMOJI_FONT="$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf"
             echo "Using local emoji font: $IFL_EMOJI_FONT"
+          fi
+          MAPPING_SRC="$GITHUB_WORKSPACE/safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/mappings/id_name_mapping.json"
+          if [[ -f "$MAPPING_SRC" ]]; then
+            export IFL_MAPPING_FILE="$MAPPING_SRC"
+            echo "Using bundled mapping file: $IFL_MAPPING_FILE"
           fi
 
           # shellcheck disable=SC2086
@@ -1297,6 +1339,24 @@ jobs:
                               f"{label} APK {im_entry} SHA-256 mismatch for {entry_name}: expected {want_hex}, got {got_hex}"
                           )
                   print(f"Verified {im_entry} in {label} APK ({len(im_map)} entries matched).")
+
+                  # Verify embedded MobileConfig mapping asset SHA-256
+                  mapping_entry = "assets/mobileconfig/id_name_mapping.json"
+                  mapping_src = os.environ.get("IFL_MAPPING_FILE") or os.path.join(
+                      os.environ.get("GITHUB_WORKSPACE", ""),
+                      "safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/mappings/id_name_mapping.json",
+                  )
+                  if not os.path.isfile(mapping_src):
+                      raise SystemExit(f"Missing source mapping file for verification: {mapping_src}")
+                  if mapping_entry not in names:
+                      raise SystemExit(f"{label} APK missing required bundled mapping asset: {mapping_entry}")
+                  expected_map_sha = hashlib.sha256(open(mapping_src, "rb").read()).hexdigest()
+                  actual_map_sha = hashlib.sha256(z.read(mapping_entry)).hexdigest()
+                  if actual_map_sha != expected_map_sha:
+                      raise SystemExit(
+                          f"{label} APK {mapping_entry} SHA-256 mismatch: expected {expected_map_sha}, got {actual_map_sha}"
+                      )
+                  print(f"Verified {mapping_entry} in {label} APK (sha256={actual_map_sha}).")
 
                   has_v1_sig = (
                       any(n.startswith("META-INF/") and n.upper().endswith(".SF") for n in names)

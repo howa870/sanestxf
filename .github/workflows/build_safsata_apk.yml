@@ -84,8 +84,10 @@ jobs:
               b"Lvenista/app/utils/AdminUser;",
               b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_menu;",
+              b"Lvenista/app/activity/ifl_a_config_files;",
               b"Lvenista/app/activity/ifl_a_follow_gate;",
               b"Lvenista/app/activity/ifl_a_hidden_chats;",
+              b"Lvenista/app/managers/OverridesManager;",
               b"Lvenista/app/voice/VoiceBridge;",
               b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
@@ -98,12 +100,19 @@ jobs:
               b"loginSecure",
               b"IflHiddenRetry",
               b"verifyOrDie",
+              b"installBundledMappingAsync",
           ]:
               if marker not in dex_bytes:
                   raise SystemExit(f"Missing required class/method marker in DEX: {marker!r}")
-          if b"DEFAULT_CODE" in dex_bytes:
-              raise SystemExit("Forbidden DEFAULT_CODE marker found in compiled DEX!")
-          print("All required Patcher & hardened security guard markers verified in DEX.")
+          for forbidden in (
+              b"DEFAULT_CODE",
+              b"Lvenista/app/activity/ifl_a_metaconfig;",
+              b"UnlockDeveloperOptions",
+              b"EmployeeMode",
+          ):
+              if forbidden in dex_bytes:
+                  raise SystemExit(f"Forbidden marker found in compiled DEX: {forbidden!r}")
+          print("All required Patcher, config-files & hardened security guard markers verified in DEX.")
           PY
 
           sha256sum "$apk"

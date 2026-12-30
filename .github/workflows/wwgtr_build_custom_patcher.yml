@@ -66,16 +66,26 @@ jobs:
       SAFSATA_KEY_ALIAS: ${{ secrets.SAFSATA_KEY_ALIAS }}
       SAFSATA_KEY_PASSWORD: ${{ secrets.SAFSATA_KEY_PASSWORD }}
 
+      INSTAVION_KEYSTORE_B64: ${{ secrets.INSTAVION_KEYSTORE_B64 }}
+      INSTAVION_KEYSTORE_PASSWORD: ${{ secrets.INSTAVION_KEYSTORE_PASSWORD }}
+      INSTAVION_KEY_ALIAS: ${{ secrets.INSTAVION_KEY_ALIAS }}
+      INSTAVION_KEY_PASSWORD: ${{ secrets.INSTAVION_KEY_PASSWORD }}
+      INSTAVION_REQUIRE_SECRET_KEYSTORE: ${{ vars.INSTAVION_REQUIRE_SECRET_KEYSTORE || '' }}
+
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Validate inputs (no Developer/Employee Mode patches)
+      - name: Validate inputs (no Developer/Employee Mode patches, fixed package ID)
         run: |
           set -euo pipefail
           [[ "$CACHE_KEY" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid cache_key"; exit 1; }
           [[ "$PATCHES" =~ ^[A-Za-z0-9_\ ]+$ ]] || { echo "Invalid patches format"; exit 1; }
-          [[ "$PACKAGE_ID" =~ ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$ ]] || { echo "Invalid package_id"; exit 1; }
+          [[ "$PACKAGE_ID" == "com.safsata.app" ]] || { echo "::error::package_id must remain 'com.safsata.app' to preserve INSTAVION invariants."; exit 1; }
+          if [[ -n "$APK_URL" && ! "$APK_URL" =~ ^https:// ]]; then
+            echo "::error::apk_url must use https://"
+            exit 1
+          fi
           for p in $PATCHES; do
             if [[ "$p" == "unlock_developer_options" || "$p" == "employee_mode" ]]; then
               echo "::error::Patch '$p' is disabled in INSTAVION and cannot be enabled via this workflow."
@@ -84,18 +94,18 @@ jobs:
           done
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Build SAFSATA payload, patcher JARs & verify layout
         run: |
@@ -107,7 +117,7 @@ jobs:
 
       - name: Restore cached Instagram APK
         id: igcache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: work/instagram.apk
           key: instagram-apk-${{ inputs.cache_key }}
@@ -128,11 +138,32 @@ jobs:
           cp work/instagram.apk safsata_csrc_work/patcher_tools/.output/instagram.apk
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Initialize, run patches & build APK
+      - name: Initialize, run patches, build & verify APK
         if: steps.prep.outputs.ready == 'true'
         working-directory: safsata_csrc_work/patcher_tools/.output
         run: |
           set -euo pipefail
+          KS_SET=0
+          [[ -n "$INSTAVION_KEYSTORE_B64" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEYSTORE_PASSWORD" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEY_ALIAS" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEY_PASSWORD" ]] && KS_SET=$((KS_SET + 1))
+          if [[ "$KS_SET" -gt 0 && "$KS_SET" -lt 4 ]]; then
+            echo "::error::Incomplete INSTAVION_KEYSTORE_* secrets ($KS_SET/4 set)."
+            exit 1
+          fi
+          if [[ "$KS_SET" -eq 4 ]]; then
+            echo "::add-mask::${INSTAVION_KEYSTORE_PASSWORD}"
+            echo "::add-mask::${INSTAVION_KEY_PASSWORD}"
+            echo "::add-mask::${INSTAVION_KEY_ALIAS}"
+            export INSTAVION_KEYSTORE_PATH="$RUNNER_TEMP/instavion_release.keystore"
+            printf '%s' "$INSTAVION_KEYSTORE_B64" | base64 -d > "$INSTAVION_KEYSTORE_PATH"
+            chmod 600 "$INSTAVION_KEYSTORE_PATH"
+          fi
+          MAPPING_SRC="$GITHUB_WORKSPACE/safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/mappings/id_name_mapping.json"
+          if [[ -f "$MAPPING_SRC" ]]; then
+            export IFL_MAPPING_FILE="$MAPPING_SRC"
+          fi
           patcher="$(ls -1t ifl-patcher-*.jar | grep -v 'ifl-patcher-core' | head -n 1)"
           java -jar "$patcher" init instagram.apk
           cat > instagram/config.json <<'JSON'
@@ -145,7 +176,31 @@ jobs:
             exit 1
           fi
           java -jar "$patcher" build instagram 2>&1 | tee patch-build.log
+          python3 - <<'PY' instagram/build "$MAPPING_SRC"
+          import glob, hashlib, os, sys, zipfile
+          bdir, map_src = sys.argv[1], sys.argv[2]
+          apks = sorted(glob.glob(os.path.join(bdir, "*.apk")))
+          if not apks:
+              raise SystemExit("No APK generated in instagram/build")
+          expect_map = hashlib.sha256(open(map_src, "rb").read()).hexdigest() if os.path.isfile(map_src) else ""
+          for apk in apks:
+              with zipfile.ZipFile(apk, "r") as z:
+                  names = set(z.namelist())
+                  if "assets/instavion_integrity.json" not in names:
+                      raise SystemExit(f"{apk} missing assets/instavion_integrity.json")
+                  if expect_map:
+                      if "assets/mobileconfig/id_name_mapping.json" not in names:
+                          raise SystemExit(f"{apk} missing assets/mobileconfig/id_name_mapping.json")
+                      got_map = hashlib.sha256(z.read("assets/mobileconfig/id_name_mapping.json")).hexdigest()
+                      if got_map != expect_map:
+                          raise SystemExit(f"{apk} mapping SHA-256 mismatch: expected {expect_map}, got {got_map}")
+              print(f"Verified APK: {apk} (sha256={hashlib.sha256(open(apk,'rb').read()).hexdigest()})")
+          PY
           ls -lh instagram/build/*.apk
+
+      - name: Clean up temporary external keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/instavion_release.keystore"
 
       - name: Upload patcher outputs
         uses: actions/upload-artifact@v4

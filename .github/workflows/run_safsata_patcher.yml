@@ -413,6 +413,9 @@ jobs:
               b"Lvenista/app/utils/AdminUser;",
               b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_hidden_chats;",
+              b"Lvenista/app/activity/ifl_a_config_files;",
+              b"Lvenista/app/managers/OverridesManager;",
+              b"installBundledMappingAsync",
               b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
               b"Lvenista/app/ui/HomeButton;",
@@ -427,8 +430,14 @@ jobs:
           ):
               if marker not in dex_bytes:
                   raise SystemExit(f"Stale input APK before csrc: missing required DEX marker {marker!r}")
-          if b"DEFAULT_CODE" in dex_bytes:
-              raise SystemExit("Stale input APK before csrc: forbidden DEFAULT_CODE found in DEX!")
+          for forbidden in (
+              b"DEFAULT_CODE",
+              b"Lvenista/app/activity/ifl_a_metaconfig;",
+              b"UnlockDeveloperOptions",
+              b"EmployeeMode",
+          ):
+              if forbidden in dex_bytes:
+                  raise SystemExit(f"Stale input APK before csrc: forbidden marker found in DEX: {forbidden!r}")
           print(f"Validated APK structure & hardened DEX markers: {apk} ({os.path.getsize(apk)} bytes, {len(dex_names)} .dex)")
           PY
 
@@ -528,7 +537,9 @@ jobs:
                               "app/activity/ifl_a_reel_story.smali",
                               "app/activity/ifl_a_text_shortcuts.smali",
                               "app/activity/ifl_a_hidden_chats.smali",
+                              "app/activity/ifl_a_config_files.smali",
                               "app/activity/ifl_a_menu.smali",
+                              "app/managers/OverridesManager.smali",
                               "app/features/FollowGate.smali",
                               "app/features/TextShortcutsEngine.smali",
                               "app/features/TextShortcutsStore.smali",
@@ -550,6 +561,8 @@ jobs:
                               "app/voice/VoiceBridge.smali",
                           ):
                               markers.append({"name": req_smali, "found": req_smali in name_set})
+                          stale_removed = [n for n in name_set if "ifl_a_metaconfig" in n.lower() or "unlockdeveloper" in n.lower() or "employeemode" in n.lower()]
+                          markers.append({"name": "noStaleDevOrMetaconfigSmali", "found": len(stale_removed) == 0})
                           if "app/ui/InstagramChromeLayout.smali" in name_set:
                               chrome_bytes = z.read("app/ui/InstagramChromeLayout.smali")
                               markers.append({"name": "InstagramChromeLayout.SBadgeDrawable", "found": b"SBadgeDrawable" in chrome_bytes})

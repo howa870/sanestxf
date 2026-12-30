@@ -85,6 +85,7 @@ public class AppInit {
         }
         start("Usage", () -> venista.app.features.Usage.start(application));
         start("TextShortcuts", () -> venista.app.features.TextShortcutsEngine.start(application));
+        start("BundledMapping", () -> venista.app.managers.OverridesManager.installBundledMappingAsync(application));
         start("FullReport", () -> venista.app.trace.Trace.snapshotOnOpen(application));
         Log.v("IFL", "AppEnv.IFL_LANG is set to " + LocalizationUtils.convertToLangCode(iflLocale));
     }

@@ -26,6 +26,7 @@ import instafel.patcher.core.utils.modals.pojo.Patcher
 import instafel.patcher.core.utils.modals.pojo.PatcherData
 import org.apache.commons.io.FileUtils
 import org.apache.commons.io.filefilter.TrueFileFilter
+import org.json.JSONArray
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -80,9 +81,11 @@ object BuildProject: CLIJob {
             updateAppEnv(coreCommit, projectTag, projectVersion)
             generateAPKs()
             ensureResourcesArscStored(APK_UC, "Unclone")
+            embedBundledMapping(APK_UC, "Unclone")
             embedIntegrityManifest(APK_UC, "Unclone")
             if (isCloneGenerated) {
                 ensureResourcesArscStored(APK_C, "Clone")
+                embedBundledMapping(APK_C, "Clone")
                 embedIntegrityManifest(APK_C, "Clone")
             }
             signOutputs()
@@ -207,6 +210,149 @@ object BuildProject: CLIJob {
             FileUtils.moveFile(tempFile, apkFile)
         }
         Log.info("$label APK rewritten with resources.arsc stored uncompressed (${apkFile.length()} bytes).")
+    }
+
+    /**
+     * Resolves {@code id_name_mapping.json} from {@code IFL_MAPPING_FILE} (when set) or from the
+     * patcher-core classpath resource {@code /mappings/id_name_mapping.json}, validates that it is
+     * a pure {@link JSONArray} compatible with {@code OverridesManager.parseMappingFile(JSONArray)},
+     * injects it into {@code assets/mobileconfig/id_name_mapping.json} before
+     * {@link #embedIntegrityManifest(File, String)} and {@link #signOutputs()}, and verifies both
+     * entry presence and SHA-256 digest in the rewritten APK.
+     */
+    private fun embedBundledMapping(apkFile: File, label: String) {
+        val assetEntryName = "assets/mobileconfig/id_name_mapping.json"
+        val envPath = System.getenv("IFL_MAPPING_FILE")?.trim().orEmpty()
+        val mappingBytes: ByteArray
+        val sourceLabel: String
+
+        if (envPath.isNotEmpty()) {
+            val envFile = File(envPath)
+            if (!envFile.isFile || envFile.length() <= 0L) {
+                Log.severe("IFL_MAPPING_FILE points to a missing or empty file: $envPath")
+                exitProcess(1)
+            }
+            mappingBytes = envFile.readBytes()
+            sourceLabel = "IFL_MAPPING_FILE=${envFile.absolutePath}"
+        } else {
+            val stream = BuildProject::class.java.getResourceAsStream("/mappings/id_name_mapping.json")
+            if (stream == null) {
+                Log.warning("No bundled /mappings/id_name_mapping.json resource and IFL_MAPPING_FILE is unset; skipping mapping injection for $label APK.")
+                return
+            }
+            mappingBytes = stream.use { it.readBytes() }
+            sourceLabel = "resource:/mappings/id_name_mapping.json"
+        }
+
+        if (mappingBytes.isEmpty() || mappingBytes.size > 20 * 1024 * 1024) {
+            Log.severe("Invalid mapping file size (${mappingBytes.size} bytes) from $sourceLabel")
+            exitProcess(1)
+        }
+
+        val arr = try {
+            val text = mappingBytes.toString(Charsets.UTF_8).trim()
+            if (!text.startsWith("[")) {
+                throw IllegalArgumentException("Expected JSONArray starting with '['")
+            }
+            JSONArray(text)
+        } catch (e: Exception) {
+            Log.severe("Invalid JSONArray mapping from $sourceLabel: ${e.message}")
+            exitProcess(1)
+        }
+
+        if (arr.length() == 0) {
+            Log.severe("Mapping JSONArray from $sourceLabel is empty.")
+            exitProcess(1)
+        }
+
+        val numRegex = Regex("""^\d+$""")
+        var validEntries = 0
+        for (i in 0 until arr.length()) {
+            val entry = arr.optString(i, "")
+            val parts = entry.split(":")
+            if (parts.size < 2 || !numRegex.matches(parts[0]) || parts[1].isEmpty() || (parts.size - 2) % 2 != 0) {
+                Log.severe("Malformed mapping entry at index $i from $sourceLabel.")
+                exitProcess(1)
+            }
+            validEntries++
+        }
+
+        val expectedSha = MessageDigest.getInstance("SHA-256")
+            .digest(mappingBytes)
+            .joinToString("") { "%02x".format(it) }
+
+        val tempFile = File(apkFile.parentFile, "${apkFile.name}.mapping_tmp")
+        if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
+        val buf = ByteArray(64 * 1024)
+        ZipFile(apkFile).use { zip ->
+            ZipOutputStream(tempFile.outputStream().buffered()).use { zos ->
+                val seen = HashSet<String>()
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.name.equals(assetEntryName, ignoreCase = true)) continue
+                    val upperName = entry.name.uppercase()
+                    if (upperName == "META-INF/MANIFEST.MF" ||
+                        (upperName.startsWith("META-INF/") &&
+                            (upperName.endsWith(".SF") || upperName.endsWith(".RSA") ||
+                                upperName.endsWith(".DSA") || upperName.endsWith(".EC")))) {
+                        continue
+                    }
+                    if (!seen.add(entry.name)) continue
+                    if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
+                        copyEntryStored(zip, entry, zos, buf)
+                    } else {
+                        val outEntry = ZipEntry(entry.name).apply {
+                            method = ZipEntry.DEFLATED
+                            if (entry.time >= 0L) time = entry.time
+                        }
+                        zos.putNextEntry(outEntry)
+                        zip.getInputStream(entry).use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+                val outMap = ZipEntry(assetEntryName).apply {
+                    method = ZipEntry.DEFLATED
+                }
+                zos.putNextEntry(outMap)
+                zos.write(mappingBytes)
+                zos.closeEntry()
+            }
+        }
+
+        if (!tempFile.isFile || tempFile.length() <= 0L) {
+            Log.severe("Failed to embed $assetEntryName into $label APK: ${tempFile.absolutePath}")
+            exitProcess(1)
+        }
+        FileUtils.deleteQuietly(apkFile)
+        if (!tempFile.renameTo(apkFile)) {
+            FileUtils.moveFile(tempFile, apkFile)
+        }
+
+        // Verify entry presence and SHA-256 directly inside the rewritten APK
+        ZipFile(apkFile).use { verifyZip ->
+            val e = verifyZip.getEntry(assetEntryName)
+            if (e == null) {
+                Log.severe("Verification failed: $assetEntryName missing after injection into $label APK.")
+                exitProcess(1)
+            }
+            val md = MessageDigest.getInstance("SHA-256")
+            var writtenBytes = 0L
+            verifyZip.getInputStream(e).use { input ->
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    md.update(buf, 0, read)
+                    writtenBytes += read
+                }
+            }
+            val gotSha = md.digest().joinToString("") { "%02x".format(it) }
+            if (gotSha != expectedSha || writtenBytes != mappingBytes.size.toLong()) {
+                Log.severe("Verification failed for $assetEntryName in $label APK: expected sha256=$expectedSha (${mappingBytes.size} B), got sha256=$gotSha ($writtenBytes B).")
+                exitProcess(1)
+            }
+        }
+        Log.info("Embedded & verified $assetEntryName into $label APK ($validEntries entries, ${mappingBytes.size} B, sha256=$expectedSha, from $sourceLabel).")
     }
 
     /**

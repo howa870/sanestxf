@@ -1,0 +1,1188 @@
+name: Build Patcher & Patch Instagram (ARMv7 32-bit)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "prepare_only (validate ARMv7 base & build JARs) or full_patch (build INSTAVION-ARMv7.apk)"
+        required: true
+        default: "full_patch"
+        type: choice
+        options:
+          - prepare_only
+          - full_patch
+      base_source:
+        description: "Where to read genuine ARMv7 (armeabi-v7a) Instagram base APK/bundle (never falls back to ARM64)"
+        required: true
+        default: "devvv_parts"
+        type: choice
+        options:
+          - devvv_parts
+          - secret_url
+      patches:
+        description: "Space-separated patch shortnames (used only when mode=full_patch)"
+        required: false
+        default: "instafel custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats video_max_quality feed_tweaks story_mentions clone"
+        type: string
+      cache_key:
+        description: "Cache key suffix for assembled ARMv7 instagram.apk"
+        required: false
+        default: "armv7-v1"
+        type: string
+      devvv_ref:
+        description: "Git ref (branch/tag/SHA) in howa870/devvv for reading ig_base_parts_arm32"
+        required: false
+        default: "main"
+        type: string
+      refresh_ifl_sources:
+        description: "Build INSTAVION APK and regenerate ifl_sources.zip automatically before patching (full_patch only)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+run-name: "INSTAVION Instagram ARMv7 [${{ inputs.mode }}] #${{ github.run_number }}"
+
+jobs:
+  build-and-patch-armv7:
+    name: Assemble Instagram ARMv7 (32-bit) & Build Patcher
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RUN_MODE: ${{ inputs.mode }}
+      BASE_SOURCE: ${{ inputs.base_source }}
+      PATCHES: ${{ inputs.patches }}
+      CACHE_KEY: ${{ inputs.cache_key }}
+      DEVVV_REF: ${{ inputs.devvv_ref }}
+      REFRESH_IFL_SOURCES: ${{ inputs.refresh_ifl_sources }}
+      DEVVV_REPO: "howa870/devvv"
+      APKEDITOR_URL: "https://github.com/REAndroid/APKEditor/releases/download/V1.4.5/APKEditor-1.4.5.jar"
+      APKEDITOR_SHA256: ${{ vars.APKEDITOR_SHA256 || secrets.APKEDITOR_SHA256 }}
+      DEVVV_READ_TOKEN: ${{ secrets.DEVVV_READ_TOKEN }}
+      IG_BASE_ARMV7_URL: ${{ secrets.IG_BASE_ARMV7_URL }}
+      IG_BASE_ARMV7_SHA256: ${{ secrets.IG_BASE_ARMV7_SHA256 }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Validate workflow inputs
+        run: |
+          set -euo pipefail
+          if [[ ! "$CACHE_KEY" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid cache_key format."
+            exit 1
+          fi
+          if [[ ! "$DEVVV_REF" =~ ^[A-Za-z0-9._/-]+$ || "$DEVVV_REF" == *".."* ]]; then
+            echo "Invalid devvv_ref format."
+            exit 1
+          fi
+          if [[ "$RUN_MODE" == "full_patch" ]]; then
+            if [[ -z "${PATCHES// /}" || ! "$PATCHES" =~ ^[A-Za-z0-9_\ ]+$ ]]; then
+              echo "Invalid patches input (use space-separated shortnames only)."
+              exit 1
+            fi
+          fi
+          mkdir -p work/dl work/splits work/out
+          echo "Validated ARMv7 inputs: mode=$RUN_MODE base_source=$BASE_SOURCE cache_key=$CACHE_KEY"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Restore cached Instagram ARMv7 APK
+        id: ig-cache-armv7
+        uses: actions/cache@v5
+        with:
+          path: work/instagram.apk
+          key: instagram-apk-armv7-${{ inputs.cache_key }}
+
+      - name: Obtain genuine ARMv7 Instagram base APK/bundle
+        if: steps.ig-cache-armv7.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+
+          if [[ "$BASE_SOURCE" == "devvv_parts" ]]; then
+            BASE_URL="https://raw.githubusercontent.com/${DEVVV_REPO}/${DEVVV_REF}/ig_base_parts_arm32"
+            CURL_AUTH=()
+            if [[ -n "$DEVVV_READ_TOKEN" ]]; then
+              CURL_AUTH=(-H "Authorization: Bearer ${DEVVV_READ_TOKEN}")
+            fi
+            if ! curl -fsSL --retry 2 --retry-delay 2 "${CURL_AUTH[@]}" -H "User-Agent: SAFSATA-CI" -o work/dl/sha256.txt "${BASE_URL}/sha256.txt"; then
+              echo "ERROR: Missing ARMv7 Instagram base parts at ${BASE_URL}/sha256.txt"
+              echo "Refusing to fall back to ARM64! Supply real armeabi-v7a base splits/APK first."
+              exit 1
+            fi
+            : > work/dl/input.bin
+            FOUND_PARTS=0
+            for idx in 00 01 02 03 04 05; do
+              if curl -fsSL --retry 2 --retry-delay 2 "${CURL_AUTH[@]}" -H "User-Agent: SAFSATA-CI" -o "work/dl/part_${idx}" "${BASE_URL}/part_${idx}"; then
+                cat "work/dl/part_${idx}" >> work/dl/input.bin
+                FOUND_PARTS=$((FOUND_PARTS + 1))
+              else
+                break
+              fi
+            done
+            if [[ "$FOUND_PARTS" -eq 0 ]]; then
+              echo "ERROR: No part_00.. files found under ig_base_parts_arm32."
+              exit 1
+            fi
+            EXPECTED_SHA="$(tr -d '[:space:]' < work/dl/sha256.txt)"
+            if [[ ! "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]; then
+              echo "Invalid SHA-256 format in sha256.txt"
+              exit 1
+            fi
+            echo "${EXPECTED_SHA}  work/dl/input.bin" | sha256sum -c -
+          elif [[ "$BASE_SOURCE" == "secret_url" ]]; then
+            if [[ -z "$IG_BASE_ARMV7_URL" ]]; then
+              echo "ERROR: GitHub Secret IG_BASE_ARMV7_URL is not configured."
+              echo "Refusing to fall back to ARM64! Configure a genuine armeabi-v7a Instagram APK/bundle URL."
+              exit 1
+            fi
+            if [[ -z "$IG_BASE_ARMV7_SHA256" ]]; then
+              echo "ERROR: GitHub Secret IG_BASE_ARMV7_SHA256 is required when base_source=secret_url."
+              exit 1
+            fi
+            if [[ ! "$IG_BASE_ARMV7_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+              echo "Invalid IG_BASE_ARMV7_SHA256 format."
+              exit 1
+            fi
+            curl -fSL --retry 3 --retry-delay 2 -H "User-Agent: SAFSATA-CI" -o work/dl/input.bin "$IG_BASE_ARMV7_URL"
+            echo "${IG_BASE_ARMV7_SHA256}  work/dl/input.bin" | sha256sum -c -
+          else
+            echo "ERROR: Unsupported base_source: $BASE_SOURCE"
+            exit 1
+          fi
+
+          IS_BUNDLE="$(python3 - <<'PY' work/dl/input.bin work/splits
+          import os, shutil, sys, zipfile
+          in_bin, splits_dir = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(in_bin, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt ZIP entry in ARMv7 input.bin: {bad}")
+              names = z.namelist()
+              if "AndroidManifest.xml" in names:
+                  print("single_apk")
+                  raise SystemExit(0)
+              apks = [n for n in names if n.lower().endswith(".apk") and not n.endswith("/")]
+              if not apks:
+                  raise SystemExit("ARMv7 input.bin has neither AndroidManifest.xml nor split .apk files.")
+              os.makedirs(splits_dir, exist_ok=True)
+              for entry in sorted(apks):
+                  base = os.path.basename(entry)
+                  if not base or base in (".", ".."):
+                      raise SystemExit(f"Unsafe split entry name: {entry}")
+                  out_path = os.path.join(splits_dir, base)
+                  with z.open(entry, "r") as src, open(out_path, "wb") as dst:
+                      shutil.copyfileobj(src, dst)
+              print(f"split_bundle:{len(apks)}")
+          PY
+          )"
+          echo "Detected ARMv7 input type: ${IS_BUNDLE}"
+
+          if [[ "$IS_BUNDLE" == split_bundle:* ]]; then
+            curl -fSL --retry 3 --retry-delay 2 -o work/APKEditor-1.4.5.jar "$APKEDITOR_URL"
+            if [[ -n "$APKEDITOR_SHA256" ]]; then
+              if [[ ! "$APKEDITOR_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+                echo "Invalid APKEDITOR_SHA256 format."
+                exit 1
+              fi
+              echo "${APKEDITOR_SHA256}  work/APKEditor-1.4.5.jar" | sha256sum -c -
+            else
+              echo "INFO: APKEDITOR_SHA256 not configured; skipping optional pin check."
+            fi
+            python3 - <<'PY' work/APKEditor-1.4.5.jar
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt APKEditor JAR entry: {bad}")
+              if "META-INF/MANIFEST.MF" not in z.namelist():
+                  raise SystemExit("APKEditor JAR missing META-INF/MANIFEST.MF")
+          print("APKEditor-1.4.5.jar integrity verified.")
+          PY
+            java -jar work/APKEditor-1.4.5.jar m -i work/splits -o work/instagram.apk
+          else
+            cp work/dl/input.bin work/instagram.apk
+          fi
+          rm -rf work/dl work/splits work/APKEditor-1.4.5.jar
+
+      - name: Strictly validate genuine ARMv7 (ELF32 EM_ARM) base APK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' work/instagram.apk work/out/prepare_report_armv7.json
+          import hashlib, json, os, struct, sys, zipfile
+          apk_path, report_path = sys.argv[1], sys.argv[2]
+          if not os.path.isfile(apk_path) or os.path.getsize(apk_path) < 1024 * 1024:
+              raise SystemExit("ARMv7 instagram.apk is missing or unexpectedly small.")
+
+          def check_arm32_elf(name, data):
+              if len(data) < 52 or data[:4] != b"\x7fELF":
+                  raise SystemExit(f"Invalid ELF header in native library: {name}")
+              ei_class = data[4]
+              e_machine = struct.unpack_from("<H", data, 18)[0]
+              # ELFCLASS32 = 1, EM_ARM = 40 (never accept ELF64/AArch64 here!)
+              if ei_class != 1 or e_machine != 40:
+                  raise SystemExit(
+                      f"Native lib under armeabi-v7a is NOT genuine ELF32 ARM: {name} "
+                      f"(ei_class={ei_class}, e_machine={e_machine}). Refusing fake 32-bit APK!"
+                  )
+
+          h = hashlib.sha256()
+          with open(apk_path, "rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          with zipfile.ZipFile(apk_path, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in ARMv7 instagram.apk: {bad}")
+              names = set(z.namelist())
+              for req in ("AndroidManifest.xml", "resources.arsc"):
+                  if req not in names:
+                      raise SystemExit(f"ARMv7 instagram.apk missing {req}")
+              if z.getinfo("resources.arsc").compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("ARMv7 base resources.arsc is not STORED.")
+              dex_count = sum(1 for n in names if n.endswith(".dex"))
+              if dex_count == 0:
+                  raise SystemExit("ARMv7 instagram.apk has no .dex files")
+              abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
+              if "armeabi-v7a" not in abis:
+                  raise SystemExit(
+                      f"Base APK lacks lib/armeabi-v7a/ (found ABIs: {abis}). Refusing to fake 32-bit from ARM64!"
+                  )
+              arm32_sos = sorted(n for n in names if n.startswith("lib/armeabi-v7a/") and n.endswith(".so"))
+              if not arm32_sos:
+                  raise SystemExit("ARMv7 instagram.apk has no .so files in lib/armeabi-v7a/")
+              for so_name in arm32_sos:
+                  check_arm32_elf(so_name, z.read(so_name))
+              if "arm64-v8a" in abis:
+                  print(f"WARN: Base APK contains both armeabi-v7a and arm64-v8a (found ABIs: {abis}).")
+
+          report = {
+              "targetAbi": "armeabi-v7a",
+              "apkSizeBytes": os.path.getsize(apk_path),
+              "apkSha256": h.hexdigest(),
+              "dexCount": dex_count,
+              "abis": abis,
+              "arm32LibCount": len(arm32_sos),
+              "baseSource": os.environ.get("BASE_SOURCE", ""),
+              "cacheKey": os.environ.get("CACHE_KEY", ""),
+              "mode": os.environ.get("RUN_MODE", ""),
+          }
+          with open(report_path, "w", encoding="utf-8") as rf:
+              json.dump(report, rf, indent=2)
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Build patcher & patcher-core JARs
+        working-directory: safsata_csrc_work/patcher_tools
+        env:
+          INSTAVION_KEYSTORE_B64: ${{ secrets.INSTAVION_KEYSTORE_B64 }}
+          INSTAVION_KEYSTORE_PASSWORD: ${{ secrets.INSTAVION_KEYSTORE_PASSWORD }}
+          INSTAVION_KEY_ALIAS: ${{ secrets.INSTAVION_KEY_ALIAS }}
+          INSTAVION_KEY_PASSWORD: ${{ secrets.INSTAVION_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          set +e
+          ./gradlew --no-daemon --stacktrace :patcher:build-jar :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-build-armv7.log"
+          GRADLE_RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$GRADLE_RC" -ne 0 ]; then
+            echo "===== GRADLE FAILURE SUMMARY ====="
+            ERR_LINES="$(grep -nE '^e: |FAILURE:|What went wrong|Caused by:|Execution failed|Unresolved reference|Type mismatch|Cannot access|Overload resolution|Exception:|Error:' "$GITHUB_WORKSPACE/work/out/gradle-build-armv7.log" | head -n 80 || true)"
+            if [ -n "$ERR_LINES" ]; then
+              printf '%s\n' "$ERR_LINES"
+            else
+              head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-build-armv7.log" || true
+            fi
+            echo "===== END GRADLE FAILURE SUMMARY ====="
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Gradle build failure summary (ARMv7)"
+                echo '```text'
+                if [ -n "$ERR_LINES" ]; then
+                  printf '%s\n' "$ERR_LINES"
+                else
+                  head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-build-armv7.log" || true
+                fi
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$GRADLE_RC"
+          fi
+
+          python3 - <<'PY' .output
+          import hashlib, io, os, sys, zipfile
+          out_dir = sys.argv[1]
+          files = os.listdir(out_dir)
+          core_jars = [f for f in files if f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
+          cli_jars = [f for f in files if f.startswith("ifl-patcher-") and not f.startswith("ifl-patcher-core-") and f.endswith(".jar")]
+          if not core_jars or not cli_jars:
+              raise SystemExit(f"Expected both CLI and core JARs in .output/, found: {files}")
+          core_path = os.path.join(out_dir, core_jars[0])
+          ks_vals = [
+              os.environ.get("INSTAVION_KEYSTORE_B64", "").strip(),
+              os.environ.get("INSTAVION_KEYSTORE_PASSWORD", ""),
+              os.environ.get("INSTAVION_KEY_ALIAS", "").strip(),
+              os.environ.get("INSTAVION_KEY_PASSWORD", ""),
+          ]
+          ks_set = sum(1 for v in ks_vals if bool(v))
+          if 0 < ks_set < 4:
+              raise SystemExit(f"Incomplete INSTAVION_KEYSTORE_* secret configuration ({ks_set}/4 set).")
+          has_ext_ks = (ks_set == 4)
+          with zipfile.ZipFile(core_path, "r") as z:
+              names = set(z.namelist())
+              for req in (
+                  "patches.json",
+                  "ifl_sources/ifl_sources.zip",
+                  "ifl_sources/ifl_resources.zip",
+                  "ifl_sources/ifl_data.xml",
+              ):
+                  if req not in names:
+                      raise SystemExit(f"Built core JAR missing required resource: {req}")
+              if not has_ext_ks:
+                  if "signing/testkey.keystore" not in names:
+                      raise SystemExit("Built core JAR missing signing/testkey.keystore (and no external keystore secret set).")
+                  expected_ks_sha = "4c2bcc1b02433e944c78fe0ccaf9c7c7ada238379b46946a582acaae0d75b014"
+                  actual_ks_sha = hashlib.sha256(z.read("signing/testkey.keystore")).hexdigest()
+                  if actual_ks_sha != expected_ks_sha:
+                      raise SystemExit(f"Embedded testkey.keystore SHA-256 mismatch: {actual_ks_sha}")
+              with zipfile.ZipFile(io.BytesIO(z.read("ifl_sources/ifl_sources.zip")), "r") as sz:
+                  bad = sz.testzip()
+                  if bad is not None:
+                      raise SystemExit(f"Corrupt entry inside embedded ifl_sources.zip: {bad}")
+          print(f"Verified initial ARMv7 JARs: CLI={cli_jars[0]} CORE={core_jars[0]}")
+          PY
+
+      - name: Set up Android SDK
+        if: inputs.mode == 'full_patch'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Build SAFSATA APK & regenerate ifl_sources.zip (ARMv7 run)
+        if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
+        run: |
+          set -euo pipefail
+          rm -f SAFSATA/.output/ifl-app-*-debug.apk
+          (
+            cd SAFSATA
+            chmod +x ./gradlew
+            ./gradlew --no-daemon :app:generate-app-debug 2>&1 | tee "$GITHUB_WORKSPACE/work/out/safsata-apk-build-armv7.log"
+          )
+          APK_SRC="$(ls -1t SAFSATA/.output/ifl-app-*-debug.apk | head -n 1)"
+          test -s "$APK_SRC"
+
+          python3 - <<'PY' "$APK_SRC"
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in SAFSATA APK: {bad}")
+              dex_bytes = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+          for marker in (
+              b"Lvenista/app/utils/AppInit;",
+              b"Lvenista/app/utils/SignatureGuard;",
+              b"Lvenista/app/utils/IntegrityGuard;",
+              b"Lvenista/app/sec/LocalCrypto;",
+              b"Lvenista/app/features/HiddenChats;",
+              b"Lvenista/app/utils/AdminUser;",
+              b"Lvenista/app/api/requests/admin/AdminLogin;",
+              b"Lvenista/app/activity/ifl_a_menu;",
+              b"Lvenista/app/activity/ifl_a_hidden_chats;",
+              b"Lvenista/app/voice/VoiceBridge;",
+              b"Lvenista/app/ui/MenuView;",
+              b"Lvenista/app/ui/InstagramChromeLayout;",
+              b"Lvenista/app/ui/HomeButton;",
+              b"mutateNames",
+              b"retryDecryptNames",
+              b"isEncryptedV3",
+              b"warmNamesAsync",
+              b"lock_boot_count",
+              b"loginSecure",
+              b"IflHiddenRetry",
+              b"verifyOrDie",
+          ):
+              if marker not in dex_bytes:
+                  raise SystemExit(f"Missing required class/method marker in SAFSATA APK DEX: {marker!r}")
+          if b"DEFAULT_CODE" in dex_bytes:
+              raise SystemExit("Forbidden DEFAULT_CODE found in SAFSATA APK DEX before csrc!")
+          print(f"Verified SAFSATA APK hardened DEX markers: {sys.argv[1]}")
+          PY
+
+          rm -rf work/csrc
+          mkdir -p work/csrc
+          cp safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar work/csrc/
+          cp "$APK_SRC" work/csrc/safsata_payload.apk
+          (
+            cd work/csrc
+            PATCHER_JAR="$(ls -1 ifl-patcher-*.jar | grep -v 'ifl-patcher-core' | head -n 1)"
+            java -jar "$PATCHER_JAR" csrc safsata_payload.apk 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-csrc-armv7.log"
+          )
+          if ! grep -Fq "Patcher uses debug core" work/out/patch-csrc-armv7.log; then
+            echo "ERROR: csrc did not load local SAFSATA patcher-core JAR!"
+            exit 1
+          fi
+          python3 - <<'PY' work/out/patch-csrc-armv7.log work/csrc/safsata_payload_temp/ifl_sources.zip
+          import os, sys, zipfile
+          log_path, zip_path = sys.argv[1], sys.argv[2]
+          log_txt = open(log_path, encoding="utf-8", errors="ignore").read()
+          fatal_patterns = (
+              "An error occurred while reflecting",
+              "An error occurred while executing",
+              "Exception in thread",
+              "Error while parsing / extracting resources",
+              "OutOfMemoryError",
+              "FileNotFoundException",
+              "IllegalStateException",
+              "Conflicting class file",
+              "FAILURE:",
+          )
+          for pat in fatal_patterns:
+              if pat in log_txt:
+                  raise SystemExit(f"Fatal error marker {pat!r} detected in {log_path}")
+          if not os.path.isfile(zip_path) or os.path.getsize(zip_path) <= 0:
+              raise SystemExit(f"Generated ifl_sources.zip is missing or empty: {zip_path}")
+          with zipfile.ZipFile(zip_path, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in generated ARMv7 ifl_sources.zip: {bad}")
+              znames = set(z.namelist())
+              smali_names = [n for n in znames if n.endswith(".smali")]
+              bad_paths = [n for n in smali_names if not n.startswith("app/")]
+              if bad_paths:
+                  raise SystemExit(f"Unexpected smali paths outside app/ in generated ARMv7 ifl_sources.zip: {bad_paths[:5]}")
+              for req_sm in (
+                  "app/activity/ifl_a_follow_gate.smali",
+                  "app/activity/ifl_a_reel_story.smali",
+                  "app/activity/ifl_a_text_shortcuts.smali",
+                  "app/activity/ifl_a_hidden_chats.smali",
+                  "app/features/FollowGate.smali",
+                  "app/features/TextShortcutsEngine.smali",
+                  "app/features/TextShortcutsStore.smali",
+                  "app/features/HiddenChats.smali",
+                  "app/features/LocalBadge.smali",
+                  "app/sec/LocalCrypto.smali",
+                  "app/ui/GhostModeSheet.smali",
+                  "app/ui/InstagramChromeLayout.smali",
+                  "app/ui/SafsataStyle.smali",
+                  "app/ui/HomeButton.smali",
+                  "app/ui/MenuView.smali",
+                  "app/ui/HiddenChatsUi.smali",
+                  "app/utils/AppInit.smali",
+                  "app/utils/SignatureGuard.smali",
+                  "app/utils/IntegrityGuard.smali",
+                  "app/utils/AdminUser.smali",
+                  "app/api/requests/admin/AdminLogin.smali",
+              ):
+                  if req_sm not in znames:
+                      raise SystemExit(f"Generated ARMv7 ifl_sources.zip missing required Smali: {req_sm}")
+              chrome_sm = z.read("app/ui/InstagramChromeLayout.smali")
+              home_sm = z.read("app/ui/HomeButton.smali")
+              sg_sm = z.read("app/utils/SignatureGuard.smali")
+              ig_sm = z.read("app/utils/IntegrityGuard.smali")
+              lc_sm = z.read("app/sec/LocalCrypto.smali")
+              hc_txt = z.read("app/features/HiddenChats.smali")
+              ai_sm = z.read("app/utils/AppInit.smali")
+              mv_sm = z.read("app/ui/MenuView.smali")
+              au_sm = z.read("app/utils/AdminUser.smali")
+              al_sm = z.read("app/api/requests/admin/AdminLogin.smali")
+              hca_sm = z.read("app/activity/ifl_a_hidden_chats.smali")
+              if b"SBadgeDrawable" not in chrome_sm or b"resolvePalette" not in chrome_sm:
+                  raise SystemExit("Generated ARMv7 InstagramChromeLayout.smali missing SBadgeDrawable or resolvePalette.")
+              if b"SBadgeDrawable" not in home_sm or b"WeakReference" not in home_sm:
+                  raise SystemExit("Generated ARMv7 HomeButton.smali missing SBadgeDrawable or WeakReference.")
+              for tok in (
+                  b"inspectSignatures(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$SigState;",
+                  b"isAuthentic(Landroid/content/Context;)Z",
+                  b"verifyState(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$VerifyResult;",
+                  b"verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"isStandaloneDevDebug(Landroid/content/Context;)Z",
+                  b"constEquals(Ljava/lang/String;Ljava/lang/String;)Z",
+                  b"5f58095a",
+              ):
+                  if tok not in sg_sm:
+                      raise SystemExit(f"Generated ARMv7 SignatureGuard.smali missing hardened marker: {tok!r}")
+              for tok in (
+                  b"isHealthy()Z",
+                  b"getState()Lvenista/app/utils/IntegrityGuard$IntegrityState;",
+                  b"scanApkOnce(Landroid/content/Context;Ljava/io/File;Z)V",
+                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Lvenista/app/utils/IntegrityGuard$DigestResult;",
+                  b"isDigestVerificationActive()Z",
+                  b"verifyCoreClasses()Z",
+                  b"isAllowedPackage(Ljava/lang/String;)Z",
+                  b"checkRuntimeTamper()Z",
+                  b"apkTampered",
+              ):
+                  if tok not in ig_sm:
+                      raise SystemExit(f"Generated ARMv7 IntegrityGuard.smali missing hardened marker: {tok!r}")
+              for tok in (
+                  b"enc:v3:",
+                  b"getExistingKey(Ljava/lang/String;)Ljavax/crypto/SecretKey;",
+                  b"inspectKeyStatus(Ljava/lang/String;)Lvenista/app/sec/LocalCrypto$KeyStatus;",
+                  b"isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in lc_sm:
+                      raise SystemExit(f"Generated ARMv7 LocalCrypto.smali missing hardened marker: {tok!r}")
+              if b"DEFAULT_CODE" in hc_txt:
+                  raise SystemExit("Generated ARMv7 HiddenChats.smali still contains forbidden DEFAULT_CODE!")
+              for tok in (
+                  b"hide(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"mutateNames(Landroid/content/Context;Lvenista/app/features/HiddenChats$NamesMutator;)Z",
+                  b"retryDecryptNames(Landroid/content/Context;)Z",
+                  b"warmNamesAsync(Landroid/content/Context;)V",
+                  b"lock_boot_count",
+                  b"Lvenista/app/sec/LocalCrypto;->isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in hc_txt:
+                      raise SystemExit(f"Generated ARMv7 HiddenChats.smali missing hardened marker: {tok!r}")
+              if b"text(Ljava/lang/String;FIZ)Landroid/widget/TextView;" not in mv_sm:
+                  raise SystemExit("Generated ARMv7 MenuView.smali missing float text() signature!")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->check(Landroid/content/Context;)V" not in ai_sm
+                  or b"Lvenista/app/utils/IntegrityGuard;->check(Landroid/content/Context;)V" not in ai_sm
+                  or b"Lvenista/app/features/HiddenChats;->warmNamesAsync(Landroid/content/Context;)V" not in ai_sm
+              ):
+                  raise SystemExit("Generated ARMv7 AppInit.smali missing SignatureGuard/IntegrityGuard/HiddenChats warm calls!")
+              if b"loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in au_sm or b"Lvenista/app/sec/LocalCrypto;" not in au_sm:
+                  raise SystemExit("Generated ARMv7 AdminUser.smali missing loginSecure/LocalCrypto!")
+              if b"Lvenista/app/utils/AdminUser;->loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in al_sm or b"Security Warning" not in al_sm:
+                  raise SystemExit("Generated ARMv7 AdminLogin.smali missing hardened loginSecure warning flow!")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_sm
+                  or b"Lvenista/app/utils/IntegrityGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_sm
+                  or b"IflHiddenRetry" not in hca_sm
+              ):
+                  raise SystemExit("Generated ARMv7 ifl_a_hidden_chats.smali missing verifyOrDie or async retry marker!")
+          print(f"Verified ARMv7 csrc log and hardened generated archive: {zip_path} ({len(smali_names)} .smali files)")
+          PY
+          cp work/csrc/safsata_payload_temp/ifl_sources.zip work/out/ifl_sources.zip
+          cp work/csrc/safsata_payload_temp/ifl_resources.zip work/out/ifl_resources.zip
+          cp work/csrc/safsata_payload_temp/ifl_data.xml work/out/ifl_data.xml
+          cp work/csrc/safsata_payload_temp/ifl_sources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_sources.zip
+          cp work/csrc/safsata_payload_temp/ifl_resources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_resources.zip
+          cp work/csrc/safsata_payload_temp/ifl_data.xml safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_data.xml
+          python3 - <<'PY' work/out/ifl_resources.zip work/out/ifl_data.xml
+          import os, re, sys, xml.etree.ElementTree as ET, zipfile
+          rz_path, dx_path = sys.argv[1], sys.argv[2]
+          dr = ET.parse(dx_path).getroot()
+          vals = dr.find("values")
+          cats = {c.attrib.get("name"): c for c in vals} if vals is not None else {}
+          defined = {"string": set(), "color": set(), "style": set(), "attr": set(), "id": set(), "drawable": set(), "layout": set()}
+          for k, c in cats.items():
+              t = {"strings": "string", "colors": "color", "styles": "style", "attrs": "attr", "ids": "id"}.get(k)
+              if t:
+                  for el in c:
+                      nm = el.attrib.get("name")
+                      if nm:
+                          defined[t].add(nm)
+          with zipfile.ZipFile(rz_path, "r") as z:
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry in refreshed ifl_resources.zip: {bad}")
+              for n in z.namelist():
+                  if n.endswith("/"):
+                      continue
+                  folder = n.split("/")[0].split("-")[0]
+                  if folder in ("drawable", "layout"):
+                      defined[folder].add(os.path.splitext(os.path.basename(n))[0])
+              ref_re = re.compile(r"@(string|color|style|drawable|layout|id|attr)/([a-zA-Z0-9_]+)")
+              dangling = []
+              for n in z.namelist():
+                  if not n.endswith(".xml"):
+                      continue
+                  txt = z.read(n).decode("utf-8")
+                  for m in ref_re.finditer(txt):
+                      rt, rn = m.group(1), m.group(2)
+                      if rn not in defined[rt]:
+                          dangling.append((n, f"@{rt}/{rn}"))
+              if dangling:
+                  raise SystemExit(f"Dangling refs in refreshed ifl_resources.zip vs ifl_data.xml: {dangling[:20]}")
+          print("Verified refreshed ifl_resources.zip <-> ifl_data.xml (0 dangling refs).")
+          PY
+          rm -rf work/csrc
+          rm -f safsata_csrc_work/patcher_tools/.output/ifl-patcher-core-*.jar
+          (
+            cd safsata_csrc_work/patcher_tools
+            set +e
+            ./gradlew --no-daemon --stacktrace :patcher-core:build-jar 2>&1 | tee "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild-armv7.log"
+            GRADLE_RC=${PIPESTATUS[0]}
+            set -e
+            if [ "$GRADLE_RC" -ne 0 ]; then
+              echo "===== GRADLE CORE REBUILD FAILURE SUMMARY ====="
+              ERR_LINES="$(grep -nE '^e: |FAILURE:|What went wrong|Caused by:|Execution failed|Unresolved reference|Type mismatch|Cannot access|Overload resolution|Exception:|Error:' "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild-armv7.log" | head -n 80 || true)"
+              if [ -n "$ERR_LINES" ]; then
+                printf '%s\n' "$ERR_LINES"
+              else
+                head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild-armv7.log" || true
+              fi
+              echo "===== END GRADLE CORE REBUILD FAILURE SUMMARY ====="
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "### Gradle core rebuild failure summary (ARMv7)"
+                  echo '```text'
+                  if [ -n "$ERR_LINES" ]; then
+                    printf '%s\n' "$ERR_LINES"
+                  else
+                    head -n 80 "$GITHUB_WORKSPACE/work/out/gradle-core-rebuild-armv7.log" || true
+                  fi
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit "$GRADLE_RC"
+            fi
+          )
+
+      - name: Verify embedded ifl_sources.zip in core JAR (ARMv7 full_patch)
+        if: inputs.mode == 'full_patch'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' safsata_csrc_work/patcher_tools/.output work/out/ifl_sources.zip
+          import hashlib, io, os, sys, zipfile
+          out_dir, refreshed_zip = sys.argv[1], sys.argv[2]
+          refresh_enabled = os.environ.get("REFRESH_IFL_SOURCES", "true").lower() == "true"
+          core_jars = sorted(f for f in os.listdir(out_dir) if f.startswith("ifl-patcher-core-") and f.endswith(".jar"))
+          if len(core_jars) != 1:
+              raise SystemExit(f"Expected exactly 1 core JAR in {out_dir}, found: {core_jars}")
+          core_path = os.path.join(out_dir, core_jars[0])
+          with zipfile.ZipFile(core_path, "r") as z:
+              src_bytes = z.read("ifl_sources/ifl_sources.zip")
+              data_xml = z.read("ifl_sources/ifl_data.xml").decode("utf-8", errors="ignore")
+          if "venista.app.activity.ifl_a_follow_gate" not in data_xml:
+              raise SystemExit("Embedded ifl_sources/ifl_data.xml missing ifl_a_follow_gate.")
+          embedded_sha = hashlib.sha256(src_bytes).hexdigest()
+          if refresh_enabled:
+              expected_sha = hashlib.sha256(open(refreshed_zip, "rb").read()).hexdigest()
+              if embedded_sha != expected_sha:
+                  raise SystemExit("ARMv7 core JAR embedded ifl_sources.zip SHA-256 mismatch.")
+          with zipfile.ZipFile(io.BytesIO(src_bytes), "r") as sz:
+              bad = sz.testzip()
+              if bad is not None:
+                  raise SystemExit(f"Corrupt entry inside embedded ifl_sources.zip: {bad}")
+              snames = set(sz.namelist())
+              smali_names = [n for n in snames if n.endswith(".smali")]
+              bad_paths = [n for n in smali_names if not n.startswith("app/")]
+              if bad_paths:
+                  raise SystemExit(f"Embedded ARMv7 ifl_sources.zip has unexpected paths outside app/: {bad_paths[:5]}")
+              for req_smali in (
+                  "app/activity/ifl_a_follow_gate.smali",
+                  "app/activity/ifl_a_reel_story.smali",
+                  "app/activity/ifl_a_text_shortcuts.smali",
+                  "app/activity/ifl_a_hidden_chats.smali",
+                  "app/features/FollowGate.smali",
+                  "app/features/TextShortcutsEngine.smali",
+                  "app/features/TextShortcutsStore.smali",
+                  "app/features/HiddenChats.smali",
+                  "app/features/LocalBadge.smali",
+                  "app/sec/LocalCrypto.smali",
+                  "app/ui/GhostModeSheet.smali",
+                  "app/ui/InstagramChromeLayout.smali",
+                  "app/ui/SafsataStyle.smali",
+                  "app/ui/HomeButton.smali",
+                  "app/ui/MenuView.smali",
+                  "app/ui/HiddenChatsUi.smali",
+                  "app/utils/AppInit.smali",
+                  "app/utils/SignatureGuard.smali",
+                  "app/utils/IntegrityGuard.smali",
+                  "app/utils/AdminUser.smali",
+                  "app/api/requests/admin/AdminLogin.smali",
+              ):
+                  if req_smali not in snames:
+                      raise SystemExit(f"Embedded ifl_sources.zip is stale: missing {req_smali}.")
+              chrome_smali = sz.read("app/ui/InstagramChromeLayout.smali")
+              home_smali = sz.read("app/ui/HomeButton.smali")
+              sg_smali = sz.read("app/utils/SignatureGuard.smali")
+              ig_smali = sz.read("app/utils/IntegrityGuard.smali")
+              lc_smali = sz.read("app/sec/LocalCrypto.smali")
+              hc_smali = sz.read("app/features/HiddenChats.smali")
+              ai_smali = sz.read("app/utils/AppInit.smali")
+              mv_smali = sz.read("app/ui/MenuView.smali")
+              au_smali = sz.read("app/utils/AdminUser.smali")
+              al_smali = sz.read("app/api/requests/admin/AdminLogin.smali")
+              hca_smali = sz.read("app/activity/ifl_a_hidden_chats.smali")
+              if b"SBadgeDrawable" not in chrome_smali or b"resolvePalette" not in chrome_smali:
+                  raise SystemExit("InstagramChromeLayout.smali missing SBadgeDrawable or resolvePalette marker.")
+              if b"SBadgeDrawable" not in home_smali or b"WeakReference" not in home_smali:
+                  raise SystemExit("HomeButton.smali missing SBadgeDrawable or WeakReference.")
+              for tok in (
+                  b"inspectSignatures(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$SigState;",
+                  b"isAuthentic(Landroid/content/Context;)Z",
+                  b"verifyState(Landroid/content/Context;)Lvenista/app/utils/SignatureGuard$VerifyResult;",
+                  b"verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"isStandaloneDevDebug(Landroid/content/Context;)Z",
+                  b"constEquals(Ljava/lang/String;Ljava/lang/String;)Z",
+                  b"5f58095a",
+              ):
+                  if tok not in sg_smali:
+                      raise SystemExit(f"Embedded SignatureGuard.smali is stale (missing {tok!r}).")
+              for tok in (
+                  b"isHealthy()Z",
+                  b"getState()Lvenista/app/utils/IntegrityGuard$IntegrityState;",
+                  b"scanApkOnce(Landroid/content/Context;Ljava/io/File;Z)V",
+                  b"verifyApkDigest(Ljava/util/zip/ZipFile;Z)Lvenista/app/utils/IntegrityGuard$DigestResult;",
+                  b"isDigestVerificationActive()Z",
+                  b"verifyCoreClasses()Z",
+                  b"isAllowedPackage(Ljava/lang/String;)Z",
+                  b"checkRuntimeTamper()Z",
+                  b"apkTampered",
+              ):
+                  if tok not in ig_smali:
+                      raise SystemExit(f"Embedded IntegrityGuard.smali is stale (missing {tok!r}).")
+              for tok in (
+                  b"enc:v3:",
+                  b"getExistingKey(Ljava/lang/String;)Ljavax/crypto/SecretKey;",
+                  b"inspectKeyStatus(Ljava/lang/String;)Lvenista/app/sec/LocalCrypto$KeyStatus;",
+                  b"isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in lc_smali:
+                      raise SystemExit(f"Embedded LocalCrypto.smali is stale (missing {tok!r}).")
+              if b"DEFAULT_CODE" in hc_smali:
+                  raise SystemExit("Embedded HiddenChats.smali is stale (still contains DEFAULT_CODE).")
+              for tok in (
+                  b"hide(Landroid/content/Context;Ljava/lang/String;)Z",
+                  b"mutateNames(Landroid/content/Context;Lvenista/app/features/HiddenChats$NamesMutator;)Z",
+                  b"retryDecryptNames(Landroid/content/Context;)Z",
+                  b"warmNamesAsync(Landroid/content/Context;)V",
+                  b"lock_boot_count",
+                  b"Lvenista/app/sec/LocalCrypto;->isEncryptedV3(Ljava/lang/String;)Z",
+              ):
+                  if tok not in hc_smali:
+                      raise SystemExit(f"Embedded HiddenChats.smali is stale (missing {tok!r}).")
+              if b"text(Ljava/lang/String;FIZ)Landroid/widget/TextView;" not in mv_smali:
+                  raise SystemExit("Embedded MenuView.smali is stale (missing float text() signature).")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->check(Landroid/content/Context;)V" not in ai_smali
+                  or b"Lvenista/app/utils/IntegrityGuard;->check(Landroid/content/Context;)V" not in ai_smali
+                  or b"Lvenista/app/features/HiddenChats;->warmNamesAsync(Landroid/content/Context;)V" not in ai_smali
+              ):
+                  raise SystemExit("Embedded AppInit.smali is stale (missing SignatureGuard/IntegrityGuard/HiddenChats warm calls).")
+              if b"loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in au_smali or b"Lvenista/app/sec/LocalCrypto;" not in au_smali:
+                  raise SystemExit("Embedded AdminUser.smali is stale (missing loginSecure/LocalCrypto).")
+              if b"Lvenista/app/utils/AdminUser;->loginSecure(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Z" not in al_smali or b"Security Warning" not in al_smali:
+                  raise SystemExit("Embedded AdminLogin.smali is stale (missing hardened loginSecure warning flow).")
+              if (
+                  b"Lvenista/app/utils/SignatureGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_smali
+                  or b"Lvenista/app/utils/IntegrityGuard;->verifyOrDie(Landroid/content/Context;Ljava/lang/String;)Z" not in hca_smali
+                  or b"IflHiddenRetry" not in hca_smali
+              ):
+                  raise SystemExit("Embedded ifl_a_hidden_chats.smali is stale (missing verifyOrDie or async retry marker).")
+          print(f"Verified ARMv7 embedded ifl_sources.zip ({len(src_bytes)} B, {len(smali_names)} .smali, sha256={embedded_sha})")
+          PY
+
+      - name: Patch & sign Instagram ARMv7 APK (full_patch mode only)
+        if: inputs.mode == 'full_patch'
+        env:
+          INSTAVION_KEYSTORE_B64: ${{ secrets.INSTAVION_KEYSTORE_B64 }}
+          INSTAVION_KEYSTORE_PASSWORD: ${{ secrets.INSTAVION_KEYSTORE_PASSWORD }}
+          INSTAVION_KEY_ALIAS: ${{ secrets.INSTAVION_KEY_ALIAS }}
+          INSTAVION_KEY_PASSWORD: ${{ secrets.INSTAVION_KEY_PASSWORD }}
+          INSTAVION_REQUIRE_SECRET_KEYSTORE: ${{ vars.INSTAVION_REQUIRE_SECRET_KEYSTORE || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/patch
+          cp safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar work/patch/
+          cp work/instagram.apk work/patch/instagram.apk
+
+          KS_SET=0
+          [[ -n "$INSTAVION_KEYSTORE_B64" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEYSTORE_PASSWORD" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEY_ALIAS" ]] && KS_SET=$((KS_SET + 1))
+          [[ -n "$INSTAVION_KEY_PASSWORD" ]] && KS_SET=$((KS_SET + 1))
+          if [[ "$KS_SET" -gt 0 && "$KS_SET" -lt 4 ]]; then
+            echo "ERROR: Incomplete INSTAVION_KEYSTORE_* secret configuration ($KS_SET/4 set)."
+            exit 1
+          fi
+          if [[ "$KS_SET" -eq 4 ]]; then
+            echo "::add-mask::${INSTAVION_KEYSTORE_PASSWORD}"
+            echo "::add-mask::${INSTAVION_KEY_PASSWORD}"
+            echo "::add-mask::${INSTAVION_KEY_ALIAS}"
+            export INSTAVION_KEYSTORE_PATH="$RUNNER_TEMP/instavion_release.keystore"
+            printf '%s' "$INSTAVION_KEYSTORE_B64" | base64 -d > "$INSTAVION_KEYSTORE_PATH"
+            chmod 600 "$INSTAVION_KEYSTORE_PATH"
+            CERT_LINE="$(LC_ALL=C keytool -list -v -keystore "$INSTAVION_KEYSTORE_PATH" -storepass:env INSTAVION_KEYSTORE_PASSWORD -alias "$INSTAVION_KEY_ALIAS" | grep -i 'SHA256:' | head -n 1 || true)"
+            CERT_HEX="$(echo "$CERT_LINE" | sed -E 's/.*SHA256:[[:space:]]*//I' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            EXPECTED_CERT="a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+            if [[ "$CERT_HEX" != "$EXPECTED_CERT" ]]; then
+              echo "ERROR: External keystore certificate SHA-256 mismatch against expected INSTAVION cert!"
+              exit 1
+            fi
+            echo "External signing keystore loaded from GitHub Secrets and certificate SHA-256 verified."
+          fi
+
+          cd work/patch
+          PATCHER_JAR="$(ls -1 ifl-patcher-*.jar | grep -v 'ifl-patcher-core' | head -n 1)"
+          java -jar "$PATCHER_JAR" init instagram.apk 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-init-armv7.log"
+          if ! grep -Fq "Patcher uses debug core" "$GITHUB_WORKSPACE/work/out/patch-init-armv7.log"; then
+            echo "ERROR: Patcher did not load local SAFSATA patcher-core JAR!"
+            exit 1
+          fi
+          echo "=== Decoded instagram/sources/apktool.yml sdkInfo ==="
+          grep -A 5 '^sdkInfo:' instagram/sources/apktool.yml || echo "(no sdkInfo block found)"
+          printf '%s\n' '{ "manifestVersion": 1, "productionMode": false, "managerToken": "", "githubPatToken": "", "serverSessionToken": "", "s3AccessKeyId": "", "s3SecretKey": "", "s3ConnectionUrl": "" }' > instagram/config.json
+
+          if [[ -f "$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf" ]]; then
+            export IFL_EMOJI_FONT="$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf"
+          fi
+
+          # shellcheck disable=SC2086
+          java -jar "$PATCHER_JAR" run instagram $PATCHES 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-run-armv7.log"
+          set +e
+          java -jar "$PATCHER_JAR" build instagram 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log"
+          BUILD_RC=${PIPESTATUS[0]}
+          set -e
+          if [[ "$BUILD_RC" -ne 0 ]]; then
+            echo "===== ARMv7 PATCH BUILD ERROR SUMMARY ====="
+            ERR_LINES="$(grep -nE 'error:|W: |E: |SEVERE|aapt2|AndrolibException|BrutException|BuildProject failed' "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log" | tail -n 80 || true)"
+            if [[ -n "$ERR_LINES" ]]; then
+              printf '%s\n' "$ERR_LINES"
+            else
+              tail -n 80 "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log" || true
+            fi
+            echo "===== END ARMv7 PATCH BUILD ERROR SUMMARY ====="
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              {
+                echo "### ARMv7 patch-build error summary"
+                echo '```text'
+                if [[ -n "$ERR_LINES" ]]; then
+                  printf '%s\n' "$ERR_LINES"
+                else
+                  tail -n 80 "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log" || true
+                fi
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$BUILD_RC"
+          fi
+
+          python3 - <<'PY' instagram/build "$PATCHES" "$GITHUB_WORKSPACE/work/out/patch-init-armv7.log" "$GITHUB_WORKSPACE/work/out/patch-run-armv7.log" "$GITHUB_WORKSPACE/work/out/patch-build-armv7.log"
+          import hashlib, json, os, re, shutil, struct, subprocess, sys, zipfile
+
+          build_dir, patches_raw = sys.argv[1], sys.argv[2]
+          log_paths = sys.argv[3:]
+          clone_requested = "clone" in patches_raw.split()
+          expected_cert_sha = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+
+          ext_ks_active = bool(os.environ.get("INSTAVION_KEYSTORE_PATH", "").strip())
+          ks_path = os.path.join(
+              os.environ.get("GITHUB_WORKSPACE", ""),
+              "safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/signing/testkey.keystore",
+          )
+          expected_ks_sha256 = "4c2bcc1b02433e944c78fe0ccaf9c7c7ada238379b46946a582acaae0d75b014"
+          if os.path.isfile(ks_path):
+              actual_ks_sha256 = hashlib.sha256(open(ks_path, "rb").read()).hexdigest()
+              if actual_ks_sha256 != expected_ks_sha256:
+                  raise SystemExit(f"Keystore SHA-256 mismatch: {actual_ks_sha256}")
+          elif not ext_ks_active:
+              raise SystemExit(f"Missing expected signing keystore: {ks_path}")
+
+          fatal_patterns = (
+              "An error occurred while reflecting",
+              "An error occurred while executing",
+              "Exception in thread",
+              "UninitializedPropertyAccessException",
+              "BuildProject failed",
+              "FAILURE:",
+              "Error while signing APKs",
+              "OutOfMemoryError",
+              "Integrity manifest generation failed",
+              "testkey.keystore not found",
+              "could not verify",
+          )
+          for lp in log_paths:
+              if not os.path.isfile(lp):
+                  raise SystemExit(f"Missing expected log file: {lp}")
+              content = open(lp, encoding="utf-8", errors="ignore").read()
+              for pat in fatal_patterns:
+                  if pat in content:
+                      raise SystemExit(f"Fatal error marker {pat!r} detected in {lp}")
+
+          binfo = json.load(open(os.path.join(build_dir, "build_info.json"), encoding="utf-8"))
+          file_infos = binfo.get("fileInfos") or {}
+          clone_info = file_infos.get("clone")
+          unclone_info = file_infos.get("unclone")
+          if not unclone_info:
+              raise SystemExit("build_info.json missing unclone entry")
+          if clone_requested and not clone_info:
+              raise SystemExit("Clone patch requested, but build_info.json lacks clone entry")
+
+          def find_sdk_tool(name):
+              p = shutil.which(name)
+              if p:
+                  return p
+              ah = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+              bt = os.path.join(ah, "build-tools")
+              if os.path.isdir(bt):
+                  for ver in sorted(os.listdir(bt), reverse=True):
+                      cand = os.path.join(bt, ver, name)
+                      if os.path.isfile(cand):
+                          return cand
+              return None
+
+          apksigner_bin = find_sdk_tool("apksigner")
+          aapt2_bin = find_sdk_tool("aapt2")
+          zipalign_bin = find_sdk_tool("zipalign")
+          if not all((apksigner_bin, aapt2_bin, zipalign_bin)):
+              raise SystemExit("Required Android SDK build-tools missing (apksigner/aapt2/zipalign).")
+
+          def check_arm32_elf(name, data):
+              if len(data) < 52 or data[:4] != b"\x7fELF":
+                  raise SystemExit(f"Invalid ELF header: {name}")
+              if data[4] != 1 or struct.unpack_from("<H", data, 18)[0] != 40:
+                  raise SystemExit(f"Not genuine ELF32 ARM: {name}")
+
+          def check_dex_bytes(name, data):
+              if len(data) < 112 or not re.match(rb"^dex\n\d{3}\x00$", data[:8]):
+                  raise SystemExit(f"Invalid DEX header in {name}")
+              if struct.unpack_from("<I", data, 32)[0] != len(data):
+                  raise SystemExit(f"DEX size mismatch in {name}")
+
+          def get_zip_data_offset(apk_file, entry_name):
+              with zipfile.ZipFile(apk_file, "r") as zf:
+                  header_off = zf.getinfo(entry_name).header_offset
+              with open(apk_file, "rb") as f:
+                  f.seek(header_off)
+                  lfh = f.read(30)
+                  name_len, extra_len = struct.unpack_from("<HH", lfh, 26)
+              return header_off + 30 + name_len + extra_len
+
+          targets = [("unclone", unclone_info, "com.instagram.android")]
+          if clone_info:
+              targets.append(("clone", clone_info, "com.safsata.app"))
+
+          report = {"targetAbi": "armeabi-v7a", "apks": {}}
+          forbidden_suffixes = (".keystore", ".jks", ".p12", ".pfx", ".pk8", "signer.jar", "uber-apk-signer.jar")
+
+          for label, info, expected_pkg in targets:
+              apk_path = os.path.join(build_dir, info["fileName"])
+              with zipfile.ZipFile(apk_path, "r") as z:
+                  bad = z.testzip()
+                  if bad is not None:
+                      raise SystemExit(f"Corrupt entry in {label}: {bad}")
+                  names = set(z.namelist())
+                  leaked = sorted(n for n in names if n.lower().endswith(forbidden_suffixes))
+                  if leaked:
+                      raise SystemExit(f"{label} APK contains forbidden signing/keystore files: {leaked}")
+                  if z.getinfo("resources.arsc").compress_type != zipfile.ZIP_STORED:
+                      raise SystemExit(f"{label} resources.arsc is not STORED")
+                  dex_names = sorted(n for n in names if n.endswith(".dex") and "/" not in n)
+                  if not dex_names:
+                      raise SystemExit(f"{label} APK has no DEX files")
+                  dex_all = b""
+                  for dn in dex_names:
+                      db = z.read(dn)
+                      check_dex_bytes(dn, db)
+                      dex_all += db
+                  for marker in (
+                      b"Lvenista/app/utils/AppInit;",
+                      b"Lvenista/app/utils/SignatureGuard;",
+                      b"Lvenista/app/utils/IntegrityGuard;",
+                      b"Lvenista/app/sec/LocalCrypto;",
+                  ):
+                      if marker not in dex_all:
+                          raise SystemExit(f"{label} APK missing protection class in DEX: {marker!r}")
+                  arm32_sos = sorted(n for n in names if n.startswith("lib/armeabi-v7a/") and n.endswith(".so"))
+                  if not arm32_sos:
+                      raise SystemExit(f"{label} APK missing lib/armeabi-v7a/*.so")
+                  for so_name in arm32_sos:
+                      check_arm32_elf(so_name, z.read(so_name))
+
+                  # Mandatory assets/instavion_integrity.json verification (manifest, arsc, root dex, native .so)
+                  im_entry = "assets/instavion_integrity.json"
+                  if im_entry not in names:
+                      raise SystemExit(f"{label} APK missing required {im_entry}")
+                  im_data = json.loads(z.read(im_entry).decode("utf-8"))
+                  im_map = im_data.get("sha256")
+                  if not isinstance(im_map, dict) or not im_map:
+                      raise SystemExit(f"{label} APK {im_entry} has missing/empty sha256 map")
+                  required_im_entries = {"AndroidManifest.xml", "resources.arsc"} | set(dex_names) | set(arm32_sos)
+                  missing_im = sorted(required_im_entries - set(im_map.keys()))
+                  if missing_im:
+                      raise SystemExit(f"{label} APK {im_entry} omits required entries: {missing_im[:10]}")
+                  for entry_name, want_hex in im_map.items():
+                      low_en = entry_name.lower()
+                      if low_en == im_entry or low_en.startswith("meta-inf/"):
+                          raise SystemExit(f"{label} APK {im_entry} contains disallowed reference: {entry_name}")
+                      if not re.fullmatch(r"[0-9a-f]{64}", str(want_hex)):
+                          raise SystemExit(f"{label} APK {im_entry} has invalid SHA-256 for {entry_name}: {want_hex!r}")
+                      if entry_name not in names:
+                          raise SystemExit(f"{label} APK {im_entry} references missing entry: {entry_name}")
+                      h_en = hashlib.sha256()
+                      with z.open(entry_name, "r") as ef:
+                          for chunk in iter(lambda: ef.read(65536), b""):
+                              h_en.update(chunk)
+                      got_hex = h_en.hexdigest()
+                      if got_hex != want_hex:
+                          raise SystemExit(
+                              f"{label} APK {im_entry} SHA-256 mismatch for {entry_name}: expected {want_hex}, got {got_hex}"
+                          )
+                  print(f"Verified {im_entry} in {label} APK ({len(im_map)} entries matched).")
+
+              arsc_off = get_zip_data_offset(apk_path, "resources.arsc")
+              if arsc_off % 4 != 0:
+                  raise SystemExit(f"{label} resources.arsc not 4-byte aligned (offset={arsc_off})")
+              if subprocess.run([zipalign_bin, "-c", "-p", "4", apk_path]).returncode != 0:
+                  raise SystemExit(f"{label} APK failed zipalign -c -p 4")
+              za16_res = subprocess.run([zipalign_bin, "-c", "-P", "16", "4", apk_path], capture_output=True, text=True)
+              if za16_res.returncode != 0:
+                  print(f"WARN [{label}]: APK is 4KB-aligned (passed -p 4) but not 16KB-aligned (-P 16 4).")
+
+              badg_res = subprocess.run([aapt2_bin, "dump", "badging", apk_path], capture_output=True, text=True)
+              if badg_res.returncode != 0:
+                  raise SystemExit(f"{label} APK failed aapt2 dump badging:\n{badg_res.stderr}")
+              badg = badg_res.stdout
+              pkg_m = re.search(r"package:\s+name='([^']+)'", badg)
+              if not pkg_m or pkg_m.group(1) != expected_pkg:
+                  raise SystemExit(f"{label} package mismatch: {pkg_m.group(0) if pkg_m else 'MISSING'}")
+              native_m = re.search(r"(?m)^native-code:\s*(.+)", badg)
+              if not native_m or "'armeabi-v7a'" not in native_m.group(1):
+                  raise SystemExit(f"{label} native-code missing 'armeabi-v7a': {native_m.group(1) if native_m else 'NONE'}")
+              if label == "clone":
+                  label_m = re.search(r"(?m)^application-label:'([^']*)'", badg)
+                  if not label_m or label_m.group(1) != "INSTAVION":
+                      raise SystemExit(f"clone label mismatch: {label_m.group(1) if label_m else 'NONE'}")
+                  xml_res = subprocess.run(
+                      [aapt2_bin, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
+                      capture_output=True, text=True
+                  )
+                  if xml_res.returncode != 0:
+                      raise SystemExit(f"clone APK failed aapt2 dump xmltree:\n{xml_res.stderr}")
+                  xml_txt = xml_res.stdout
+                  for forbidden_attr in ("android:requiredSplitTypes(", "android:splitTypes("):
+                      if forbidden_attr in xml_txt:
+                          raise SystemExit(f"clone APK AndroidManifest.xml has leftover split attribute: {forbidden_attr}")
+                  if re.search(r"android:isSplitRequired\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                      raise SystemExit("clone APK AndroidManifest.xml has android:isSplitRequired=true")
+                  if re.search(r"android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                      raise SystemExit("clone APK AndroidManifest.xml has android:testOnly=true")
+                  if "com.android.vending.splits.required" in xml_txt:
+                      raise SystemExit("clone APK AndroidManifest.xml has leftover com.android.vending.splits.required meta-data")
+                  for req_act in ("venista.app.activity.ifl_a_menu", "venista.app.activity.ifl_a_follow_gate"):
+                      if req_act not in xml_txt:
+                          raise SystemExit(f"clone APK AndroidManifest.xml missing required activity: {req_act}")
+                  in_provider = False
+                  prov_indent = 0
+                  seen_authorities = set()
+                  for ln in xml_txt.splitlines():
+                      stripped = ln.lstrip()
+                      indent = len(ln) - len(stripped)
+                      if stripped.startswith("E: provider "):
+                          in_provider = True
+                          prov_indent = indent
+                          continue
+                      if in_provider and stripped.startswith("E: ") and indent <= prov_indent:
+                          in_provider = False
+                      if in_provider and "A: http://schemas.android.com/apk/res/android:authorities(" in stripped:
+                          if "com.instagram.android" in stripped:
+                              raise SystemExit(f"clone APK has conflicting Instagram provider authority: {stripped}")
+                          am = re.search(r'="([^"]*)"', stripped)
+                          if am:
+                              for auth in [a.strip() for a in am.group(1).split(";") if a.strip()]:
+                                  if auth in seen_authorities:
+                                      raise SystemExit(f"clone APK has duplicate provider authority: {auth!r}")
+                                  seen_authorities.add(auth)
+
+              sig_res = subprocess.run([apksigner_bin, "verify", "--verbose", "--print-certs", apk_path], capture_output=True, text=True)
+              if sig_res.returncode != 0:
+                  raise SystemExit(f"{label} failed apksigner verify:\n{sig_res.stderr}")
+              cert_m = re.search(
+                  r"(?:Signer #\d+|V\d+(?:\.\d+)?\s+Signer:?)\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})",
+                  sig_res.stdout,
+              )
+              if not cert_m or cert_m.group(1).lower() != expected_cert_sha:
+                  raise SystemExit(f"{label} signing certificate mismatch against expected ARM64 cert!")
+              v1_ok = "Verified using v1 scheme (JAR signing): true" in sig_res.stdout
+              v2_ok = "Verified using v2 scheme (APK Signature Scheme v2): true" in sig_res.stdout
+              v3_ok = "Verified using v3 scheme (APK Signature Scheme v3): true" in sig_res.stdout
+              if not (v2_ok or v3_ok):
+                  raise SystemExit(
+                      f"{label} APK is missing APK Signature Scheme v2/v3 (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."
+                  )
+
+              report["apks"][label] = {
+                  "file": info["fileName"],
+                  "package": expected_pkg,
+                  "arm32LibCount": len(arm32_sos),
+                  "dexCount": len(dex_names),
+                  "certSha256": cert_m.group(1).lower(),
+                  "sha256": hashlib.sha256(open(apk_path, "rb").read()).hexdigest(),
+                  "sizeBytes": os.path.getsize(apk_path),
+              }
+
+          if clone_info:
+              clone_src = os.path.join(build_dir, clone_info["fileName"])
+              named_armv7 = os.path.join(build_dir, "INSTAVION-ARMv7.apk")
+              shutil.copy2(clone_src, named_armv7)
+              with open(named_armv7, "rb") as nf:
+                  if nf.read(4) != b"PK\x03\x04":
+                      raise SystemExit("INSTAVION-ARMv7.apk invalid ZIP/APK header")
+              if hashlib.sha256(open(clone_src, "rb").read()).hexdigest() != hashlib.sha256(open(named_armv7, "rb").read()).hexdigest():
+                  raise SystemExit("INSTAVION-ARMv7.apk copy SHA-256 mismatch against clone.apk!")
+          out_report = os.path.join(os.environ.get("GITHUB_WORKSPACE", ""), "work/out/apk_verification_report_armv7.json")
+          with open(out_report, "w", encoding="utf-8") as rf:
+              json.dump(report, rf, indent=2, ensure_ascii=False)
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Publish INSTAVION-ARMv7.apk & logs to GitHub Release
+        if: always() && inputs.mode == 'full_patch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=()
+          for f in \
+            work/patch/instagram/build/INSTAVION-ARMv7.apk \
+            work/out/prepare_report_armv7.json \
+            work/out/apk_verification_report_armv7.json \
+            work/out/gradle-build-armv7.log \
+            work/out/patch-init-armv7.log \
+            work/out/patch-run-armv7.log \
+            work/out/patch-build-armv7.log; do
+            if [[ -s "$f" ]]; then
+              assets+=("$f")
+            fi
+          done
+          if [[ "${#assets[@]}" -eq 0 ]]; then
+            echo "No ARMv7 outputs found to publish."
+            exit 0
+          fi
+          TAG="instavion-armv7-latest"
+          NOTES="INSTAVION ARMv7 (32-bit) build from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "INSTAVION ARMv7 (Latest)" \
+              --notes "$NOTES" \
+              --latest=false
+          else
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$NOTES" \
+              --latest=false >/dev/null
+          fi
+          gh release upload "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+          echo "### Published ARMv7 Release" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s work/patch/instagram/build/INSTAVION-ARMv7.apk ]]; then
+            echo "- APK: \`INSTAVION-ARMv7.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Clean up temporary external keystore
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/instavion_release.keystore" ]]; then
+            rm -f "$RUNNER_TEMP/instavion_release.keystore"
+            echo "Removed temporary external keystore."
+          fi

@@ -29,11 +29,12 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Validate inputs (no Developer/Employee Mode patches)
         run: |
           set -euo pipefail
+          [[ "$APK_URL" =~ ^https:// ]] || { echo "::error::apk_url must use https://"; exit 1; }
           [[ "$PATCHES" =~ ^[A-Za-z0-9_\ ]+$ ]] || { echo "Invalid patches format"; exit 1; }
           for p in $PATCHES; do
             if [[ "$p" == "unlock_developer_options" || "$p" == "employee_mode" ]]; then
@@ -43,7 +44,7 @@ jobs:
           done
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -73,8 +74,13 @@ jobs:
           cp config.json instagram/config.json
           # shellcheck disable=SC2086
           java -jar ifl-patcher.jar run instagram $PATCHES 2>&1 | tee patch-run.log
+          if grep -q 'FAILURE:' patch-run.log; then
+            echo "::error::A patch task reported FAILURE; inspect patch-run.log."
+            exit 1
+          fi
           java -jar ifl-patcher.jar build instagram 2>&1 | tee patch-build.log
           ls -lh instagram/build/*.apk
+          sha256sum instagram/build/*.apk
 
       - name: Upload built APK
         uses: actions/upload-artifact@v4
