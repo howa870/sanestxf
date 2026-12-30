@@ -177,15 +177,53 @@ jobs:
           fi
           java -jar "$patcher" build instagram 2>&1 | tee patch-build.log
           python3 - <<'PY' instagram/build "$MAPPING_SRC"
-          import glob, hashlib, os, sys, zipfile
+          import glob, hashlib, os, re, shutil, subprocess, sys, zipfile
           bdir, map_src = sys.argv[1], sys.argv[2]
           apks = sorted(glob.glob(os.path.join(bdir, "*.apk")))
           if not apks:
               raise SystemExit("No APK generated in instagram/build")
+
+          def find_sdk_tool(name):
+              p = shutil.which(name)
+              if p:
+                  return p
+              ah = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+              bt = os.path.join(ah, "build-tools")
+              if os.path.isdir(bt):
+                  for ver in sorted(os.listdir(bt), reverse=True):
+                      cand = os.path.join(bt, ver, name)
+                      if os.path.isfile(cand):
+                          return cand
+              return None
+
+          zipalign_bin = find_sdk_tool("zipalign")
+          aapt2_bin = find_sdk_tool("aapt2")
+          apksigner_bin = find_sdk_tool("apksigner")
+          if not all((zipalign_bin, aapt2_bin, apksigner_bin)):
+              raise SystemExit("Required Android SDK build-tools missing (zipalign/aapt2/apksigner).")
+
           expect_map = hashlib.sha256(open(map_src, "rb").read()).hexdigest() if os.path.isfile(map_src) else ""
           for apk in apks:
               with zipfile.ZipFile(apk, "r") as z:
-                  names = set(z.namelist())
+                  bad = z.testzip()
+                  if bad is not None:
+                      raise SystemExit(f"{apk} corrupt ZIP entry: {bad}")
+                  raw_names = z.namelist()
+                  if len(raw_names) != len(set(raw_names)):
+                      raise SystemExit(f"{apk} contains duplicate ZIP entries")
+                  names = set(raw_names)
+                  if "resources.arsc" not in names or z.getinfo("resources.arsc").compress_type != zipfile.ZIP_STORED:
+                      raise SystemExit(f"{apk} resources.arsc missing or not ZIP_STORED")
+                  stale_sigs = sorted(
+                      n for n in names
+                      if n.upper() == "STAMP-CERT-SHA256" or n.upper().startswith("META-INF/SIG-")
+                  )
+                  if stale_sigs:
+                      raise SystemExit(f"{apk} contains stale Play stamp/signature entries: {stale_sigs[:10]}")
+                  compressed_sos = sorted(
+                      n for n in names
+                      if n.startswith("lib/") and n.endswith(".so") and z.getinfo(n).compress_type != zipfile.ZIP_STORED
+                  )
                   if "assets/instavion_integrity.json" not in names:
                       raise SystemExit(f"{apk} missing assets/instavion_integrity.json")
                   if expect_map:
@@ -194,6 +232,78 @@ jobs:
                       got_map = hashlib.sha256(z.read("assets/mobileconfig/id_name_mapping.json")).hexdigest()
                       if got_map != expect_map:
                           raise SystemExit(f"{apk} mapping SHA-256 mismatch: expected {expect_map}, got {got_map}")
+
+              if subprocess.run([zipalign_bin, "-c", "-p", "4", apk]).returncode != 0:
+                  raise SystemExit(f"{apk} failed zipalign -c -p 4")
+              if subprocess.run([zipalign_bin, "-c", "-P", "16", "4", apk], capture_output=True).returncode != 0:
+                  print(f"WARN: {apk} passed 4KB alignment (-p 4) but not 16KB alignment (-P 16 4).")
+
+              badg_res = subprocess.run([aapt2_bin, "dump", "badging", apk], capture_output=True, text=True)
+              if badg_res.returncode != 0:
+                  raise SystemExit(f"{apk} failed aapt2 dump badging:\n{badg_res.stderr}")
+              target_sdk_m = re.search(r"(?m)^targetSdkVersion:'([^']+)'", badg_res.stdout)
+              target_sdk = int(target_sdk_m.group(1)) if (target_sdk_m and target_sdk_m.group(1).isdigit()) else None
+
+              xml_res = subprocess.run(
+                  [aapt2_bin, "dump", "xmltree", apk, "--file", "AndroidManifest.xml"],
+                  capture_output=True, text=True
+              )
+              if xml_res.returncode != 0:
+                  raise SystemExit(f"{apk} failed aapt2 dump xmltree:\n{xml_res.stderr}")
+              xml_txt = xml_res.stdout
+              extract_native_libs_true = bool(
+                  re.search(r"android:extractNativeLibs\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt)
+              )
+              if not extract_native_libs_true and compressed_sos:
+                  raise SystemExit(f"{apk} has compressed .so entries while extractNativeLibs is not true: {compressed_sos[:10]}")
+              for forbidden_attr in ("android:requiredSplitTypes(", "android:splitTypes(", "android:isolatedSplits("):
+                  if forbidden_attr in xml_txt:
+                      raise SystemExit(f"{apk} has leftover split attribute: {forbidden_attr}")
+              for forbidden_meta in (
+                  "com.android.vending.splits.required",
+                  "com.android.vending.splits",
+                  "com.android.stamp.source",
+                  "com.android.stamp.type",
+                  "com.android.dynamic.apk.fused.modules",
+              ):
+                  if f'="{forbidden_meta}"' in xml_txt:
+                      raise SystemExit(f"{apk} has leftover split/stamp meta-data: {forbidden_meta}")
+              if isinstance(target_sdk, int) and target_sdk >= 31:
+                  cur_tag, cur_indent, cur_name, cur_exp, cur_if = None, -1, "", False, False
+                  missing_exp = []
+                  for ln in xml_txt.splitlines():
+                      stripped = ln.lstrip()
+                      indent = len(ln) - len(stripped)
+                      if stripped.startswith("E: "):
+                          if cur_tag in ("activity", "activity-alias", "service", "receiver") and indent <= cur_indent:
+                              if cur_if and not cur_exp:
+                                  missing_exp.append(f"{cur_tag}:{cur_name}")
+                              cur_tag = None
+                          m_tag = re.match(r"E:\s+([a-zA-Z0-9_-]+)\s", stripped)
+                          tname = m_tag.group(1) if m_tag else ""
+                          if tname in ("activity", "activity-alias", "service", "receiver"):
+                              cur_tag, cur_indent, cur_name, cur_exp, cur_if = tname, indent, "", False, False
+                          elif tname == "intent-filter" and cur_tag:
+                              cur_if = True
+                      elif cur_tag is not None:
+                          if "A: http://schemas.android.com/apk/res/android:name(" in stripped and indent == cur_indent + 2:
+                              nm = re.search(r'="([^"]*)"', stripped)
+                              if nm:
+                                  cur_name = nm.group(1)
+                          elif "A: http://schemas.android.com/apk/res/android:exported(" in stripped and indent == cur_indent + 2:
+                              cur_exp = True
+                  if cur_tag and cur_if and not cur_exp:
+                      missing_exp.append(f"{cur_tag}:{cur_name}")
+                  if missing_exp:
+                      raise SystemExit(f"{apk} missing explicit android:exported on intent-filter components: {missing_exp[:10]}")
+
+              sig_res = subprocess.run([apksigner_bin, "verify", "--verbose", apk], capture_output=True, text=True)
+              if sig_res.returncode != 0:
+                  raise SystemExit(f"{apk} failed apksigner verify:\n{sig_res.stderr}")
+              v2_ok = "Verified using v2 scheme (APK Signature Scheme v2): true" in sig_res.stdout
+              v3_ok = "Verified using v3 scheme (APK Signature Scheme v3): true" in sig_res.stdout
+              if not (v2_ok or v3_ok):
+                  raise SystemExit(f"{apk} missing v2/v3 signature scheme")
               print(f"Verified APK: {apk} (sha256={hashlib.sha256(open(apk,'rb').read()).hexdigest()})")
           PY
           ls -lh instagram/build/*.apk

@@ -332,6 +332,40 @@ class CloneGeneral: InstafelPatch() {
                     }
                 }
 
+                // Deduplicate <permission>, <uses-permission>, and <uses-permission-sdk-23> elements
+                // so renaming com.instagram.android -> com.safsata.app never creates colliding entries.
+                val seenPermDefs = mutableSetOf<String>()
+                val dupPermDefs = mutableListOf<Element>()
+                ResourceParser.getElementsFromResFile(manifest, "permission").forEach { el ->
+                    val name = el.getAttribute(TN_ANDROID_NAME)
+                    if (name.isNotEmpty() && !seenPermDefs.add(name)) {
+                        dupPermDefs.add(el)
+                    }
+                }
+                dupPermDefs.forEach { dup ->
+                    val name = dup.getAttribute(TN_ANDROID_NAME)
+                    dup.parentNode?.removeChild(dup)
+                    Log.info("Removed duplicate <permission> declaration: $name")
+                }
+
+                for (usesTag in listOf("uses-permission", "uses-permission-sdk-23")) {
+                    val seenUses = mutableSetOf<String>()
+                    val dupUses = mutableListOf<Element>()
+                    ResourceParser.getElementsFromResFile(manifest, usesTag).forEach { el ->
+                        val name = el.getAttribute(TN_ANDROID_NAME)
+                        val maxSdk = el.getAttribute("android:maxSdkVersion")
+                        val key = "$name|$maxSdk"
+                        if (name.isNotEmpty() && !seenUses.add(key)) {
+                            dupUses.add(el)
+                        }
+                    }
+                    dupUses.forEach { dup ->
+                        val name = dup.getAttribute(TN_ANDROID_NAME)
+                        dup.parentNode?.removeChild(dup)
+                        Log.info("Removed duplicate <$usesTag>: $name")
+                    }
+                }
+
                 updateRefManifest(manifest)
                 success("Permissions successfully updated")
             }

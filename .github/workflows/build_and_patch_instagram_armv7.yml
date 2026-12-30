@@ -1009,7 +1009,25 @@ jobs:
                   bad = z.testzip()
                   if bad is not None:
                       raise SystemExit(f"Corrupt entry in {label}: {bad}")
-                  names = set(z.namelist())
+                  raw_names = z.namelist()
+                  if len(raw_names) != len(set(raw_names)):
+                      seen_z, dup_z = set(), []
+                      for rn in raw_names:
+                          if rn in seen_z:
+                              dup_z.append(rn)
+                          seen_z.add(rn)
+                      raise SystemExit(f"{label} APK contains duplicate ZIP entries ({len(dup_z)}): {dup_z[:10]}")
+                  names = set(raw_names)
+                  stale_sigs = sorted(
+                      n for n in names
+                      if n.upper() == "STAMP-CERT-SHA256" or n.upper().startswith("META-INF/SIG-")
+                  )
+                  if stale_sigs:
+                      raise SystemExit(f"{label} APK contains stale Play stamp/signature entries: {stale_sigs[:10]}")
+                  compressed_sos = sorted(
+                      n for n in names
+                      if n.startswith("lib/") and n.endswith(".so") and z.getinfo(n).compress_type != zipfile.ZIP_STORED
+                  )
                   leaked = sorted(n for n in names if n.lower().endswith(forbidden_suffixes))
                   if leaked:
                       raise SystemExit(f"{label} APK contains forbidden signing/keystore files: {leaked}")
@@ -1105,26 +1123,100 @@ jobs:
               native_m = re.search(r"(?m)^native-code:\s*(.+)", badg)
               if not native_m or "'armeabi-v7a'" not in native_m.group(1):
                   raise SystemExit(f"{label} native-code missing 'armeabi-v7a': {native_m.group(1) if native_m else 'NONE'}")
+              target_sdk_m = re.search(r"(?m)^targetSdkVersion:'([^']+)'", badg)
+              target_sdk = int(target_sdk_m.group(1)) if (target_sdk_m and target_sdk_m.group(1).isdigit()) else None
+              min_sdk_m = re.search(r"(?m)^(?:minSdkVersion|sdkVersion):'([^']+)'", badg)
+              min_sdk = int(min_sdk_m.group(1)) if (min_sdk_m and min_sdk_m.group(1).isdigit()) else None
+              xml_res = subprocess.run(
+                  [aapt2_bin, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
+                  capture_output=True, text=True
+              )
+              if xml_res.returncode != 0:
+                  raise SystemExit(f"{label} APK failed aapt2 dump xmltree:\n{xml_res.stderr}")
+              xml_txt = xml_res.stdout
+              extract_native_libs_true = bool(
+                  re.search(r"android:extractNativeLibs\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt)
+              )
+              if not extract_native_libs_true and compressed_sos:
+                  raise SystemExit(
+                      f"{label} APK has compressed native .so entries while android:extractNativeLibs is not true "
+                      f"({len(compressed_sos)}): {compressed_sos[:10]}"
+                  )
+              for forbidden_attr in (
+                  "android:requiredSplitTypes(",
+                  "android:splitTypes(",
+                  "android:isolatedSplits(",
+              ):
+                  if forbidden_attr in xml_txt:
+                      raise SystemExit(f"{label} APK AndroidManifest.xml has leftover split attribute: {forbidden_attr}")
+              if re.search(r"android:isSplitRequired\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                  raise SystemExit(f"{label} APK AndroidManifest.xml has android:isSplitRequired=true")
+              if re.search(r"android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
+                  raise SystemExit(f"{label} APK AndroidManifest.xml has android:testOnly=true")
+              for forbidden_meta in (
+                  "com.android.vending.splits.required",
+                  "com.android.vending.splits",
+                  "com.android.stamp.source",
+                  "com.android.stamp.type",
+                  "com.android.dynamic.apk.fused.modules",
+              ):
+                  if f'="{forbidden_meta}"' in xml_txt:
+                      raise SystemExit(f"{label} APK AndroidManifest.xml has leftover split/stamp meta-data: {forbidden_meta}")
+              seen_perm_defs = set()
+              dup_perm_defs = []
+              cur_tag = None
+              cur_indent = -1
+              cur_name = ""
+              cur_exported = False
+              cur_has_if = False
+              missing_exported = []
+              for ln in xml_txt.splitlines():
+                  stripped = ln.lstrip()
+                  indent = len(ln) - len(stripped)
+                  if stripped.startswith("E: "):
+                      if cur_tag in ("activity", "activity-alias", "service", "receiver") and indent <= cur_indent:
+                          if cur_has_if and not cur_exported:
+                              missing_exported.append(f"{cur_tag}:{cur_name}")
+                          cur_tag = None
+                      elif cur_tag == "permission" and indent <= cur_indent:
+                          cur_tag = None
+                      m_tag = re.match(r"E:\s+([a-zA-Z0-9_-]+)\s", stripped)
+                      tname = m_tag.group(1) if m_tag else ""
+                      if tname in ("activity", "activity-alias", "service", "receiver", "permission"):
+                          cur_tag = tname
+                          cur_indent = indent
+                          cur_name = ""
+                          cur_exported = False
+                          cur_has_if = False
+                      elif tname == "intent-filter" and cur_tag in ("activity", "activity-alias", "service", "receiver"):
+                          cur_has_if = True
+                  elif cur_tag is not None:
+                      if "A: http://schemas.android.com/apk/res/android:name(" in stripped and indent == cur_indent + 2:
+                          nm = re.search(r'="([^"]*)"', stripped)
+                          if nm:
+                              cur_name = nm.group(1)
+                              if cur_tag == "permission":
+                                  if cur_name in seen_perm_defs:
+                                      dup_perm_defs.append(cur_name)
+                                  seen_perm_defs.add(cur_name)
+                      elif "A: http://schemas.android.com/apk/res/android:exported(" in stripped and indent == cur_indent + 2:
+                          cur_exported = True
+              if cur_tag in ("activity", "activity-alias", "service", "receiver") and cur_has_if and not cur_exported:
+                  missing_exported.append(f"{cur_tag}:{cur_name}")
+              if dup_perm_defs:
+                  raise SystemExit(f"{label} APK has duplicate <permission> declarations ({len(dup_perm_defs)}): {dup_perm_defs[:10]}")
+              if missing_exported:
+                  if isinstance(target_sdk, int) and target_sdk >= 31:
+                      raise SystemExit(
+                          f"{label} APK (targetSdk={target_sdk}) has components with <intent-filter> missing explicit "
+                          f"android:exported ({len(missing_exported)}): {missing_exported[:10]}"
+                      )
+                  print(f"WARN [{label}]: components with <intent-filter> missing explicit android:exported ({len(missing_exported)}): {missing_exported[:10]}")
+
               if label == "clone":
                   label_m = re.search(r"(?m)^application-label:'([^']*)'", badg)
                   if not label_m or label_m.group(1) != "INSTAVION":
                       raise SystemExit(f"clone label mismatch: {label_m.group(1) if label_m else 'NONE'}")
-                  xml_res = subprocess.run(
-                      [aapt2_bin, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
-                      capture_output=True, text=True
-                  )
-                  if xml_res.returncode != 0:
-                      raise SystemExit(f"clone APK failed aapt2 dump xmltree:\n{xml_res.stderr}")
-                  xml_txt = xml_res.stdout
-                  for forbidden_attr in ("android:requiredSplitTypes(", "android:splitTypes("):
-                      if forbidden_attr in xml_txt:
-                          raise SystemExit(f"clone APK AndroidManifest.xml has leftover split attribute: {forbidden_attr}")
-                  if re.search(r"android:isSplitRequired\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
-                      raise SystemExit("clone APK AndroidManifest.xml has android:isSplitRequired=true")
-                  if re.search(r"android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
-                      raise SystemExit("clone APK AndroidManifest.xml has android:testOnly=true")
-                  if "com.android.vending.splits.required" in xml_txt:
-                      raise SystemExit("clone APK AndroidManifest.xml has leftover com.android.vending.splits.required meta-data")
                   for req_act in ("venista.app.activity.ifl_a_menu", "venista.app.activity.ifl_a_follow_gate"):
                       if req_act not in xml_txt:
                           raise SystemExit(f"clone APK AndroidManifest.xml missing required activity: {req_act}")
@@ -1162,6 +1254,10 @@ jobs:
               v1_ok = "Verified using v1 scheme (JAR signing): true" in sig_res.stdout
               v2_ok = "Verified using v2 scheme (APK Signature Scheme v2): true" in sig_res.stdout
               v3_ok = "Verified using v3 scheme (APK Signature Scheme v3): true" in sig_res.stdout
+              if isinstance(min_sdk, int) and min_sdk < 24 and not v1_ok:
+                  raise SystemExit(
+                      f"{label} APK targets minSdk={min_sdk} (<24) but is missing v1 JAR signature (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."
+                  )
               if not (v2_ok or v3_ok):
                   raise SystemExit(
                       f"{label} APK is missing APK Signature Scheme v2/v3 (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."

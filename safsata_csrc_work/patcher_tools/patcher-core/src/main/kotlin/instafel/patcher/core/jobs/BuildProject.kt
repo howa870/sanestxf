@@ -119,12 +119,61 @@ object BuildProject: CLIJob {
         }
     }
 
+    private fun isStaleSignatureEntry(entryName: String): Boolean {
+        val upper = entryName.uppercase()
+        if (upper == "STAMP-CERT-SHA256") return true
+        if (!upper.startsWith("META-INF/")) return false
+        if (upper == "META-INF/MANIFEST.MF") return true
+        val base = upper.removePrefix("META-INF/")
+        if (base.startsWith("SIG-")) return true
+        return upper.endsWith(".SF") ||
+            upper.endsWith(".RSA") ||
+            upper.endsWith(".DSA") ||
+            upper.endsWith(".EC")
+    }
+
+    private fun isNativeLibEntry(entryName: String): Boolean {
+        val low = entryName.lowercase()
+        return low.startsWith("lib/") && low.endsWith(".so")
+    }
+
+    private fun shouldStoreNativeLibs(label: String): Boolean {
+        val manifestFile = if (label == "Clone") {
+            File(cloneRefFolder, "AndroidManifest.xml").takeIf { it.isFile }
+                ?: File(sourcesFolder, "AndroidManifest.xml")
+        } else {
+            File(sourcesFolder, "AndroidManifest.xml")
+        }
+        if (!manifestFile.isFile) return true
+        return try {
+            val text = manifestFile.readText(Charsets.UTF_8)
+            val m = Regex("""android:extractNativeLibs\s*=\s*"([^"]+)"""").find(text)
+            val value = m?.groupValues?.get(1)?.trim()
+            // Default to uncompressed STORED unless extractNativeLibs is explicitly "true".
+            !value.equals("true", ignoreCase = true)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     /**
      * Streams a ZIP entry as {@code ZIP_STORED} using constant 64 KB heap memory (two-pass CRC32 +
      * copy) to avoid OutOfMemoryError on large uncompressed native {@code .so} libraries or
      * {@code resources.arsc} inside ~200 MB APKs.
      */
     private fun copyEntryStored(zip: ZipFile, entry: ZipEntry, zos: ZipOutputStream, buf: ByteArray) {
+        if (entry.isDirectory) {
+            val outDir = ZipEntry(entry.name).apply {
+                method = ZipEntry.STORED
+                size = 0L
+                compressedSize = 0L
+                crc = 0L
+                if (entry.time >= 0L) time = entry.time
+            }
+            zos.putNextEntry(outDir)
+            zos.closeEntry()
+            return
+        }
         val crc = CRC32()
         var total = 0L
         zip.getInputStream(entry).use { input ->
@@ -155,26 +204,53 @@ object BuildProject: CLIJob {
 
     /**
      * Android 11+ (API 30+) strictly rejects APKs whose resources.arsc entry is compressed
-     * (DEFLATED) or not 4-byte aligned. uber-apk-signer's zipalign pass aligns uncompressed
-     * entries but does NOT decompress a DEFLATED resources.arsc, so convert it to ZIP_STORED
-     * before signing if apktool ever compressed it.
+     * (DEFLATED) or not 4-byte aligned, and Android 12–16 rejects APKs with compressed native
+     * {@code lib/&#42;&#42;/&#42;.so} entries when {@code extractNativeLibs} is false (or omitted).
+     * Also strips stale Play Store stamp/signature entries before re-signing.
      */
     private fun ensureResourcesArscStored(apkFile: File, label: String) {
-        val needsRewrite = ZipFile(apkFile).use { zip ->
+        val storeNativeLibs = shouldStoreNativeLibs(label)
+        var arscCompressed = false
+        var compressedSoCount = 0
+        var staleSigCount = 0
+        var duplicateCount = 0
+
+        ZipFile(apkFile).use { zip ->
             val arsc = zip.getEntry("resources.arsc")
             if (arsc == null) {
                 Log.severe("$label APK is missing resources.arsc: ${apkFile.absolutePath}")
                 exitProcess(1)
             }
-            if (arsc.method == ZipEntry.STORED) {
-                Log.info("$label APK resources.arsc is already STORED (${arsc.size} bytes).")
-                false
-            } else {
-                Log.info("$label APK resources.arsc was compressed (method=${arsc.method}); rewriting as STORED for Android 11+ compatibility...")
-                true
+            if (arsc.method != ZipEntry.STORED) {
+                arscCompressed = true
+            }
+            val seenCheck = HashSet<String>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!seenCheck.add(entry.name)) {
+                    duplicateCount++
+                    continue
+                }
+                if (isStaleSignatureEntry(entry.name)) {
+                    staleSigCount++
+                    continue
+                }
+                if (storeNativeLibs && !entry.isDirectory && isNativeLibEntry(entry.name) && entry.method != ZipEntry.STORED) {
+                    compressedSoCount++
+                }
             }
         }
-        if (!needsRewrite) return
+
+        if (!arscCompressed && compressedSoCount == 0 && staleSigCount == 0 && duplicateCount == 0) {
+            Log.info("$label APK archive checks passed (resources.arsc STORED, storeNativeLibs=$storeNativeLibs, no stale stamps/sigs).")
+            return
+        }
+
+        Log.info(
+            "$label APK rewriting archive before signing (arscCompressed=$arscCompressed, " +
+                "compressedSo=$compressedSoCount, storeNativeLibs=$storeNativeLibs, staleSigs=$staleSigCount, duplicates=$duplicateCount)..."
+        )
 
         val tempFile = File(apkFile.parentFile, "${apkFile.name}.arsc_stored_tmp")
         if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
@@ -185,8 +261,12 @@ object BuildProject: CLIJob {
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
+                    if (isStaleSignatureEntry(entry.name)) continue
                     if (!seen.add(entry.name)) continue
-                    if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
+                    val mustStore = entry.name == "resources.arsc" ||
+                        (storeNativeLibs && !entry.isDirectory && isNativeLibEntry(entry.name)) ||
+                        entry.method == ZipEntry.STORED
+                    if (mustStore) {
                         copyEntryStored(zip, entry, zos, buf)
                     } else {
                         val outEntry = ZipEntry(entry.name).apply {
@@ -202,14 +282,14 @@ object BuildProject: CLIJob {
         }
 
         if (!tempFile.isFile || tempFile.length() <= 0L) {
-            Log.severe("Failed to rewrite $label APK with uncompressed resources.arsc: ${tempFile.absolutePath}")
+            Log.severe("Failed to rewrite $label APK with uncompressed resources.arsc/native libs: ${tempFile.absolutePath}")
             exitProcess(1)
         }
         FileUtils.deleteQuietly(apkFile)
         if (!tempFile.renameTo(apkFile)) {
             FileUtils.moveFile(tempFile, apkFile)
         }
-        Log.info("$label APK rewritten with resources.arsc stored uncompressed (${apkFile.length()} bytes).")
+        Log.info("$label APK rewritten cleanly (${apkFile.length()} bytes).")
     }
 
     /**
@@ -281,6 +361,7 @@ object BuildProject: CLIJob {
             .digest(mappingBytes)
             .joinToString("") { "%02x".format(it) }
 
+        val storeNativeLibs = shouldStoreNativeLibs(label)
         val tempFile = File(apkFile.parentFile, "${apkFile.name}.mapping_tmp")
         if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
         val buf = ByteArray(64 * 1024)
@@ -291,15 +372,12 @@ object BuildProject: CLIJob {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (entry.name.equals(assetEntryName, ignoreCase = true)) continue
-                    val upperName = entry.name.uppercase()
-                    if (upperName == "META-INF/MANIFEST.MF" ||
-                        (upperName.startsWith("META-INF/") &&
-                            (upperName.endsWith(".SF") || upperName.endsWith(".RSA") ||
-                                upperName.endsWith(".DSA") || upperName.endsWith(".EC")))) {
-                        continue
-                    }
+                    if (isStaleSignatureEntry(entry.name)) continue
                     if (!seen.add(entry.name)) continue
-                    if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
+                    val mustStore = entry.name == "resources.arsc" ||
+                        (storeNativeLibs && !entry.isDirectory && isNativeLibEntry(entry.name)) ||
+                        entry.method == ZipEntry.STORED
+                    if (mustStore) {
                         copyEntryStored(zip, entry, zos, buf)
                     } else {
                         val outEntry = ZipEntry(entry.name).apply {
@@ -399,6 +477,7 @@ object BuildProject: CLIJob {
         val jsonPayload = GsonBuilder().disableHtmlEscaping().create()
             .toJson(mapOf("version" to 1, "sha256" to digests))
             .toByteArray(Charsets.UTF_8)
+        val storeNativeLibs = shouldStoreNativeLibs(label)
         val tempFile = File(apkFile.parentFile, "${apkFile.name}.integrity_tmp")
         if (tempFile.exists()) FileUtils.deleteQuietly(tempFile)
         ZipFile(apkFile).use { zip ->
@@ -408,15 +487,12 @@ object BuildProject: CLIJob {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (entry.name.equals(manifestEntryName, ignoreCase = true)) continue
-                    val upperName = entry.name.uppercase()
-                    if (upperName == "META-INF/MANIFEST.MF" ||
-                        (upperName.startsWith("META-INF/") &&
-                            (upperName.endsWith(".SF") || upperName.endsWith(".RSA") ||
-                                upperName.endsWith(".DSA") || upperName.endsWith(".EC")))) {
-                        continue
-                    }
+                    if (isStaleSignatureEntry(entry.name)) continue
                     if (!seen.add(entry.name)) continue
-                    if (entry.name == "resources.arsc" || entry.method == ZipEntry.STORED) {
+                    val mustStore = entry.name == "resources.arsc" ||
+                        (storeNativeLibs && !entry.isDirectory && isNativeLibEntry(entry.name)) ||
+                        entry.method == ZipEntry.STORED
+                    if (mustStore) {
                         copyEntryStored(zip, entry, zos, buf)
                     } else {
                         val outEntry = ZipEntry(entry.name).apply {
@@ -757,6 +833,54 @@ object BuildProject: CLIJob {
                     }
                     if (signExit != 0 || !signedTmp.isFile || signedTmp.length() <= 0L) {
                         Log.severe("Error while signing ${apk.name} (exit code $signExit), clearing /build directory and force exiting")
+                        if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)
+                        exitProcess(1)
+                    }
+
+                    // Post-sign alignment & signature verification so invalid APKs fail immediately
+                    val postAlignExit = APKSigner.execBinary(
+                        listOf(zipAlignBin.absolutePath, "-c", "-p", "4", signedTmp.absolutePath),
+                        zipAlignEnv,
+                        "[ZIPALIGN-VERIFY]"
+                    )
+                    if (postAlignExit != 0) {
+                        Log.severe("Post-sign zipalign -c -p 4 failed for ${apk.name} (exit=$postAlignExit)")
+                        if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)
+                        exitProcess(1)
+                    }
+                    val postAlign16Exit = APKSigner.execBinary(
+                        listOf(zipAlignBin.absolutePath, "-c", "-P", "16", "4", signedTmp.absolutePath),
+                        zipAlignEnv,
+                        "[ZIPALIGN-16K]"
+                    )
+                    if (postAlign16Exit != 0) {
+                        Log.warning("${apk.name} passed 4 KB alignment (-p 4) but not 16 KB alignment (-P 16 4).")
+                    }
+
+                    val verifyParams = mutableListOf("verify")
+                    if (minSdkVersion != null) {
+                        verifyParams.add("--min-sdk-version")
+                        verifyParams.add(minSdkVersion.toString())
+                    }
+                    verifyParams.add(signedTmp.absolutePath)
+                    val verifyExit = if (sdkApkSigner != null) {
+                        APKSigner.execBinaryWithEnv(
+                            mutableListOf(sdkApkSigner.absolutePath).apply { addAll(verifyParams) },
+                            emptyMap(),
+                            emptyList(),
+                            "[SIGNER-VERIFY]"
+                        )
+                    } else {
+                        APKSigner.execToolWithEnv(
+                            "com.android.apksigner.ApkSignerTool",
+                            verifyParams,
+                            APK_SIGNER_JAR,
+                            emptyMap(),
+                            emptyList()
+                        )
+                    }
+                    if (verifyExit != 0) {
+                        Log.severe("Post-sign apksigner verify failed for ${apk.name} (exit=$verifyExit)")
                         if (buildFolder.exists()) FileUtils.deleteQuietly(buildFolder)
                         exitProcess(1)
                     }
