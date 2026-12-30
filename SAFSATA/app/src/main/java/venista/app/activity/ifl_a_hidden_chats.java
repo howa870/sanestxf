@@ -45,6 +45,10 @@ public class ifl_a_hidden_chats extends Activity {
     @Override protected void onCreate(Bundle b) {
         setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
+        if (!venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED) {
+            finish();
+            return;
+        }
         if (!venista.app.utils.SignatureGuard.verifyOrDie(this, "hidden_chats")
                 || !venista.app.utils.IntegrityGuard.verifyOrDie(this, "hidden_chats")) {
             Toast.makeText(this,

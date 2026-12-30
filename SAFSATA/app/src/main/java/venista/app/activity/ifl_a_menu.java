@@ -163,7 +163,8 @@ public class ifl_a_menu extends AppCompatActivity {
                     @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.POST_BUTTONS); }
                     @Override public void set(boolean v) { Features.set(ifl_a_menu.this, Features.POST_BUTTONS, v); }
                 });
-        if (AppEnv.isPatchApplied("hidden_chats")) {
+        if (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED
+                && AppEnv.isPatchApplied("hidden_chats")) {
             menu.addQuickLink(
                     Icons.of(this, R.string.ifl_hidden_title),
                     goldAccent,
@@ -181,15 +182,12 @@ public class ifl_a_menu extends AppCompatActivity {
                 Icons.of(this, R.string.ifl_section_privacy));
         menu.setSectionMeta(s,
                 ar ? "الخصوصية والحماية" : "PRIVACY & SECURITY",
-                ar ? "وضع الشبح، الكتابة، لقطات الشاشة ومشاهدة مرة واحدة" : "Ghost mode, typing, screenshots & view-once");
+                ar ? "وضع الشبح، لقطات الشاشة ومشاهدة مرة واحدة" : "Ghost mode, screenshots & view-once");
         s.action(
                 Icons.of(this, R.string.ifl_ghost_tile_on),
                 ar ? "نافذة وضع الشبح" : "Ghost Mode Control",
                 ar ? "تحكم سريع وموحّد بكل خيارات الإخفاء" : "Unified control for all stealth options",
                 () -> venista.app.ui.GhostModeSheet.show(ifl_a_menu.this));
-        if (AppEnv.isPatchApplied("privacy_hooks")) {
-            feature(s, Features.HIDE_TYPING, R.string.ifl_typing_on, R.string.ifl_ui_typing, R.string.ifl_ui_typing_d);
-        }
         if (AppEnv.isPatchApplied("screenshot_shield")) {
             feature(s, Features.SCREENSHOT_SHIELD, R.string.ifl_shield_on, R.string.ifl_ui_shield, R.string.ifl_ui_shield_d);
         }
@@ -199,7 +197,9 @@ public class ifl_a_menu extends AppCompatActivity {
         if (AppEnv.isPatchApplied("local_badge")) {
             feature(s, Features.LOCAL_BADGE, R.string.ifl_employee_on, R.string.ifl_ui_badge, R.string.ifl_ui_badge_d);
         }
-        s.subHeader(ar ? "قفل التطبيق والخزنة الخاصة" : "APP LOCK & PRIVATE VAULT");
+        s.subHeader(venista.app.features.FeatureVisibility.PRIVATE_VAULT_ENABLED
+                ? (ar ? "قفل التطبيق والخزنة الخاصة" : "APP LOCK & PRIVATE VAULT")
+                : (ar ? "قفل التطبيق" : "APP LOCK"));
         MenuView.Row appLockRow = s.toggle(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_ui_ghost, 0, new MenuView.Toggle() {
             @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.APP_LOCK); }
             @Override public void set(boolean on) {
@@ -218,26 +218,28 @@ public class ifl_a_menu extends AppCompatActivity {
                 ? "قفل INSTAVION عند الفتح والعودة من الخلفية باستخدام قفل الجهاز"
                 : "Lock INSTAVION on launch and resume using device biometrics or PIN");
 
-        final MenuView.Toggle vaultToggle = new MenuView.Toggle() {
-            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.PRIVATE_VAULT); }
-            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.PRIVATE_VAULT, on); }
-        };
-        MenuView.Row vaultToggleRow = s.toggle(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_ui_ghost, 0, vaultToggle);
-        vaultToggleRow.setTitle(ar ? "تفعيل الخزنة الخاصة" : "Enable Private Vault");
-        vaultToggleRow.setDescription(ar
-                ? "تخزين محلي مشفّر (AES-256-GCM) للوسائط بعيداً عن المعرض"
-                : "Local Android Keystore AES-256-GCM vault hidden from gallery");
-        MenuView.Row openVaultRow = s.action(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_section_privacy, 0, () -> {
-            if (!Features.get(ifl_a_menu.this, Features.PRIVATE_VAULT)) {
-                Toast.makeText(ifl_a_menu.this,
-                        ar ? "فعّل الخزنة الخاصة أولاً" : "Enable Private Vault first",
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            startActivity(new Intent(ifl_a_menu.this, ifl_a_private_vault.class));
-        });
-        openVaultRow.setTitle(ar ? "فتح الخزنة الخاصة" : "Open Private Vault");
-        openVaultRow.setDescription(ar ? "استيراد، استعادة، أو حذف الملفات المشفّرة" : "Import, restore, or delete encrypted files");
+        if (venista.app.features.FeatureVisibility.PRIVATE_VAULT_ENABLED) {
+            final MenuView.Toggle vaultToggle = new MenuView.Toggle() {
+                @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.PRIVATE_VAULT); }
+                @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.PRIVATE_VAULT, on); }
+            };
+            MenuView.Row vaultToggleRow = s.toggle(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_ui_ghost, 0, vaultToggle);
+            vaultToggleRow.setTitle(ar ? "تفعيل الخزنة الخاصة" : "Enable Private Vault");
+            vaultToggleRow.setDescription(ar
+                    ? "تخزين محلي مشفّر (AES-256-GCM) للوسائط بعيداً عن المعرض"
+                    : "Local Android Keystore AES-256-GCM vault hidden from gallery");
+            MenuView.Row openVaultRow = s.action(Icons.of(this, R.string.ifl_section_privacy), R.string.ifl_section_privacy, 0, () -> {
+                if (!Features.get(ifl_a_menu.this, Features.PRIVATE_VAULT)) {
+                    Toast.makeText(ifl_a_menu.this,
+                            ar ? "فعّل الخزنة الخاصة أولاً" : "Enable Private Vault first",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                startActivity(new Intent(ifl_a_menu.this, ifl_a_private_vault.class));
+            });
+            openVaultRow.setTitle(ar ? "فتح الخزنة الخاصة" : "Open Private Vault");
+            openVaultRow.setDescription(ar ? "استيراد، استعادة، أو حذف الملفات المشفّرة" : "Import, restore, or delete encrypted files");
+        }
     }
 
     private void addMessages(MenuView menu) {
@@ -247,8 +249,9 @@ public class ifl_a_menu extends AppCompatActivity {
                 Icons.of(this, R.string.ifl_section_messages));
         menu.setSectionMeta(s,
                 ar ? "المحادثات والوسائط" : "CHATS & MEDIA",
-                ar ? "الاختصارات، المحذوفة، الأرشيف والمكالمات" : "Shortcuts, deleted log, archive & calls");
-        if (AppEnv.isPatchApplied("hidden_chats")) {
+                ar ? "الاختصارات، المحذوفة والمكالمات" : "Shortcuts, deleted log & calls");
+        if (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED
+                && AppEnv.isPatchApplied("hidden_chats")) {
             s.action(Icons.of(this, R.string.ifl_hidden_title),
                     Txt.s(R.string.ifl_hidden_title),
                     ar ? "إدارة المحادثات المخفية والرمز السري" : "Manage hidden chats & passcode",
@@ -261,8 +264,10 @@ public class ifl_a_menu extends AppCompatActivity {
                 ? "استبدال تلقائي عند الضغط على المسافة مع تحكم مستقل لكل قسم"
                 : "Auto-expand on space with independent per-section controls");
         screen(s, R.string.ifl_dmh_tile, R.string.ifl_dmh_tile, 0, ifl_a_dm_history.class);
-        s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
-                () -> startActivity(new android.content.Intent(ifl_a_menu.this, ifl_a_archive.class)));
+        if (venista.app.features.FeatureVisibility.ARCHIVE_ENABLED) {
+            s.action(Icons.of(this, R.string.ifl_archive_title), R.string.ifl_archive_title, R.string.ifl_archive_d,
+                    () -> startActivity(new android.content.Intent(ifl_a_menu.this, ifl_a_archive.class)));
+        }
         s.subHeader(ar ? "حفظ الرسائل والنشاط" : "MESSAGE SAVING & ACTIVITY");
         final MenuView.Toggle dmSaveToggle = new MenuView.Toggle() {
             @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.DM_SAVE); }
@@ -276,7 +281,9 @@ public class ifl_a_menu extends AppCompatActivity {
         if (AppEnv.isPatchApplied("dm_full_dates")) {
             feature(s, Features.DM_FULL_DATES, R.string.ifl_seen_on, R.string.ifl_ui_dates, R.string.ifl_ui_dates_d);
         }
-        feature(s, Features.VISIT_LOG, R.string.ifl_ui_visits, R.string.ifl_ui_visits, R.string.ifl_ui_visits_d);
+        if (venista.app.features.FeatureVisibility.ARCHIVE_ENABLED) {
+            feature(s, Features.VISIT_LOG, R.string.ifl_ui_visits, R.string.ifl_ui_visits, R.string.ifl_ui_visits_d);
+        }
         if (AppEnv.isPatchApplied("call_recording")) {
             s.toggle(Icons.of(this, R.string.ifl_call_tile_on), R.string.ifl_ui_call, R.string.ifl_ui_call_d, new MenuView.Toggle() {
                 @Override public boolean get() { return CallRecorder.isEnabled(); }
@@ -316,7 +323,9 @@ public class ifl_a_menu extends AppCompatActivity {
         menu.setSectionMeta(s,
                 ar ? "المحادثات والوسائط" : "CHATS & MEDIA",
                 ar ? "التحميلات، مجلد الحفظ، جودة الفيديو والقصص" : "Downloads, save folder, video quality & stories");
-        screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
+        if (venista.app.features.FeatureVisibility.MEDIA_SAVER_ENABLED) {
+            screen(s, R.string.ifl_media_tile, R.string.ifl_media_title, R.string.ifl_ui_media_d, ifl_a_media_saver.class);
+        }
         folderRow = s.action(Icons.download(), R.string.ifl_media_title, 0, this::chooseSaveFolder);
         folderRow.setTitle(ar ? "مجلد الحفظ" : "Save Folder");
         refreshFolderRow();
@@ -337,12 +346,23 @@ public class ifl_a_menu extends AppCompatActivity {
                 ? "إظهار أزرار التحميل السريع وتحميل المجموعة كاملة داخل قوائم المنشور والريلز"
                 : "Show Download & Download Carousel options inside post and reel menus");
 
-        MenuView.Row byAccRow = s.toggle(Icons.download(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
-            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.DL_BY_ACCOUNT); }
-            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.DL_BY_ACCOUNT, on); }
+        MenuView.Row reelShareRow = s.toggle(Icons.download(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.REEL_SHARE_DOWNLOAD); }
+            @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.REEL_SHARE_DOWNLOAD, on); }
         });
-        byAccRow.setTitle(ar ? "مجلد فرعي باسم الحساب" : "Organize Downloads by Account");
-        byAccRow.setDescription(ar ? "حفظ كل تحميل داخل مجلد فرعي باسم المستخدم" : "Save media inside a @username subfolder");
+        reelShareRow.setTitle(ar ? "تنزيل الريلز من قائمة المشاركة" : "Share Sheet Reel Download");
+        reelShareRow.setDescription(ar
+                ? "إظهار زر «تنزيل الريلز» مكان Meta AI أسفل قائمة مشاركة الريلز"
+                : "Show \"Download Reel\" in the Meta AI slot of the Reel share sheet");
+
+        if (venista.app.features.FeatureVisibility.DL_BY_ACCOUNT_ENABLED) {
+            MenuView.Row byAccRow = s.toggle(Icons.download(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
+                @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.DL_BY_ACCOUNT); }
+                @Override public void set(boolean on) { Features.set(ifl_a_menu.this, Features.DL_BY_ACCOUNT, on); }
+            });
+            byAccRow.setTitle(ar ? "مجلد فرعي باسم الحساب" : "Organize Downloads by Account");
+            byAccRow.setDescription(ar ? "حفظ كل تحميل داخل مجلد فرعي باسم المستخدم" : "Save media inside a @username subfolder");
+        }
 
         MenuView.Row smartNameRow = s.toggle(Icons.download(), R.string.ifl_media_title, 0, new MenuView.Toggle() {
             @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.DL_SMART_NAME); }
@@ -538,6 +558,28 @@ public class ifl_a_menu extends AppCompatActivity {
                         .show());
         unavailRow.setTitle(ar ? "ميزات تتطلب Base APK 459.1.0.56.68" : "Features needing Base APK 459.1.0.56.68");
         unavailRow.setDescription(ar ? "اضغط للاطلاع على القائمة الكاملة والأسباب التقنية" : "Tap to view exact list and technical reasons");
+
+        s.subHeader(ar ? "وضع المطوّر (متقدم)" : "DEVELOPER MODE (ADVANCED)");
+        MenuView.Row employeeRow = s.toggle(Icons.of(this, R.string.ifl_section_tools), R.string.ifl_employee_on, 0, new MenuView.Toggle() {
+            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.EMPLOYEE); }
+            @Override public void set(boolean on) {
+                Features.set(ifl_a_menu.this, Features.EMPLOYEE, on);
+                Toast.makeText(ifl_a_menu.this,
+                        Txt.s(on ? R.string.ifl_employee_on : R.string.ifl_employee_off),
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        employeeRow.setTitle(ar ? "وضع الموظف / أدوات المطوّر (محلي)" : "Employee Mode / Developer Tools (local)");
+        employeeRow.setDescription(ar
+                ? "يفعّل علم is_employee المحلي فقط (إن طُبّق الباتش) ويُظهر اختصار المطوّر في القائمة السريعة"
+                : "Enables local is_employee reads (when patched) & shows Developer shortcut in Quick-Menu");
+
+        MenuView.Row devMetaRow = s.action(Icons.of(this, R.string.ifl_section_tools), R.string.ifl_mc_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_metaconfig.class)));
+        devMetaRow.setTitle(ar ? "وضع المطوّر و MetaConfig" : "Developer Mode & MetaConfig");
+        devMetaRow.setDescription(ar
+                ? "مشغّل MobileConfig الأصلي، بحث وتعديل القيم، وتصدير/استيراد Mapping"
+                : "Native MobileConfig launcher, flag search/edit & Mapping import/export");
 
         link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
         link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);

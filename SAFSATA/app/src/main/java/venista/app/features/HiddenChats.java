@@ -950,6 +950,15 @@ public final class HiddenChats {
         try {
             if (n != null) {
                 c = app();
+                if (!FeatureVisibility.HIDDEN_CHATS_ENABLED) {
+                    if (c != null) {
+                        try {
+                            out = ChatNotifyRules.apply(c, nm, out, describe(out));
+                        } catch (Throwable ignored) { }
+                    }
+                    nm.notify(tag, id, out);
+                    return;
+                }
                 cached = names;
                 st = namesState;
 

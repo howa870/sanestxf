@@ -22,7 +22,7 @@ on:
       patches:
         description: "Space-separated patch shortnames (used only when mode=full_patch)"
         required: false
-        default: "instafel custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats video_max_quality feed_tweaks story_mentions clone"
+        default: "instafel custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats video_max_quality feed_tweaks story_mentions unlock_developer_options employee_mode clone"
         type: string
       cache_key:
         description: "Cache key suffix for assembled ARMv7 instagram.apk"

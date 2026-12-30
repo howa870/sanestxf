@@ -85,6 +85,7 @@ public final class VisitLog {
             long now = SystemClock.uptimeMillis();
             if (now - last < 400) return true;
             last = now;
+            if (!venista.app.features.FeatureVisibility.ARCHIVE_ENABLED) return true;
             try {
                 if (!venista.app.features.Features.get(a, venista.app.features.Features.VISIT_LOG)) return true;
                 View decor = a.getWindow().getDecorView();

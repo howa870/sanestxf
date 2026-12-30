@@ -26,6 +26,7 @@ import android.widget.Toast;
 import venista.app.AppEnv;
 import venista.app.R;
 import venista.app.activity.ifl_a_metaconfig;
+import venista.app.features.Features;
 import venista.app.utils.localization.LocalizationUtils;
 import venista.app.utils.localization.LocalizedStringGetter;
 
@@ -158,6 +159,16 @@ public class AppHomeSheet {
                     dismissSheetDialog();
                     AppInit.startVenista(act);
                 }));
+        if (Features.get(act, Features.EMPLOYEE)) {
+            card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+            card.addView(menuItem(dark, R.drawable.ifl_metaoverrides,
+                    sheetLabel("ifl_d5_04", "خيارات المطوّر (MobileConfig)", "Developer Options (MobileConfig)"),
+                    mainText, p.accent, v -> openDeveloperOptions()));
+            card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+            card.addView(menuItem(dark, R.drawable.ifl_developer,
+                    isArabic() ? "إدارة MetaConfig والـ Mapping" : "MetaConfig & Mapping Tools",
+                    mainText, p.sub, v -> openMetaConfig()));
+        }
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_community_icon,
                 sheetLabel("ifl_d5_05", "الانضمام لمجتمع INSTAVION", "Join INSTAVION Community"),
@@ -186,8 +197,14 @@ public class AppHomeSheet {
     }
 
     public void openDeveloperOptions() {
-        /* Developer Options UI removed; kept as a safe no-op stub for ProGuard/hook compatibility. */
+        /* Replaced at patch time by ChangeHomeLongClick when FragmentNavigator & QuickExperimentCategoriesFragment match. */
         dismissSheetDialog();
+        if (act != null) {
+            String msg = isArabic()
+                    ? "مشغّل خيارات المطوّر الأصلية غير مربوط في هذا البناء بعد. أعد البناء مع باتش unlock_developer_options."
+                    : "Native Developer Options launcher is not wired in this build yet. Rebuild with unlock_developer_options.";
+            Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
+        }
     }
 
     public void openMetaConfig() {
@@ -201,6 +218,17 @@ public class AppHomeSheet {
 
     public void onDeveloperOptionsError(Throwable error) {
         dismissSheetDialog();
+        if (act == null) return;
+        String msg;
+        if (error == null) {
+            msg = isArabic()
+                    ? "الجلسة غير جاهزة لفتح MobileConfig. اضغط مطوّلاً على زر الرئيسية داخل Instagram أولاً."
+                    : "Instagram main session is not bound yet. Long-press Home inside Instagram first.";
+        } else {
+            msg = (isArabic() ? "تعذّر فتح خيارات المطوّر الأصلية: " : "Failed to open native Developer Options: ")
+                    + error.getClass().getSimpleName();
+        }
+        Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
     }
 
     private boolean isArabic() {

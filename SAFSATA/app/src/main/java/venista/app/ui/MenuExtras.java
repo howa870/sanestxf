@@ -71,6 +71,7 @@ public final class MenuExtras {
                 MAIN.removeCallbacks(tick);
                 dismiss();
                 SheetExtras.dismiss();
+                ShareReelButton.dismiss();
             }
             @Override public void onActivityDestroyed(Activity a) { if (activity == a) activity = null; }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
@@ -125,6 +126,11 @@ public final class MenuExtras {
         } catch (Throwable t) {
             Diag.note("sheet.error", android.util.Log.getStackTraceString(t));
         }
+        try {
+            ShareReelButton.look(activity, roots);
+        } catch (Throwable t) {
+            Diag.note("share.reel_btn.error", android.util.Log.getStackTraceString(t));
+        }
         View comment = find(roots, "comment_row_view_container");
         View options = find(roots, "context_menu_options_list");
         View picture = find(roots, "expanded_profile_pic");
@@ -143,14 +149,21 @@ public final class MenuExtras {
                 } else if (find(roots, "message_actions_container") != null) {
                     int x = (int) Trace.lastDownX(), y = (int) Trace.lastDownY();
                     messageRows(menu, options, x, y);
-                } else if (!inReelOrClips && HiddenChatsUi.inChatList(activity)) {
+                } else if (!inReelOrClips
+                        && (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED
+                        || venista.app.features.FeatureVisibility.CHAT_INFO_ENABLED)
+                        && HiddenChatsUi.inChatList(activity)) {
                     // Strictly scoped to DM chat list / inbox search with a verified chat row name.
                     final Activity a = activity;
                     final String name = HiddenChatsUi.nameAt(a, (int) Trace.lastDownY());
                     Diag.note("hidden.menu", "name found=" + !name.isEmpty());
                     if (!name.isEmpty()) {
-                        addRow(menu, options, R.string.ifl_hidden_hide, v -> HiddenChatsUi.hideFromMenu(a, name));
-                        addRow(menu, options, R.string.ifl_chat_info, v -> venista.app.dm.MessageInfo.showChat(a, name));
+                        if (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED) {
+                            addRow(menu, options, R.string.ifl_hidden_hide, v -> HiddenChatsUi.hideFromMenu(a, name));
+                        }
+                        if (venista.app.features.FeatureVisibility.CHAT_INFO_ENABLED) {
+                            addRow(menu, options, R.string.ifl_chat_info, v -> venista.app.dm.MessageInfo.showChat(a, name));
+                        }
                     }
                 }
             }

@@ -48,6 +48,10 @@ public class ifl_a_private_vault extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         SafsataStyle.applySystemBars(this);
 
+        if (!venista.app.features.FeatureVisibility.PRIVATE_VAULT_ENABLED) {
+            finish();
+            return;
+        }
         if (!Features.get(this, Features.PRIVATE_VAULT)) {
             Toast.makeText(this,
                     ar ? "فعّل الخزنة الخاصة من إعدادات INSTAVION أولاً" : "Enable Private Vault in INSTAVION settings first",

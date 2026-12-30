@@ -48,6 +48,10 @@ public class ifl_a_archive extends Activity {
     @Override protected void onCreate(Bundle b) {
         setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(b);
+        if (!venista.app.features.FeatureVisibility.ARCHIVE_ENABLED) {
+            finish();
+            return;
+        }
 
         dark = SafsataStyle.isDark(this);
         p = SafsataStyle.palette(dark);

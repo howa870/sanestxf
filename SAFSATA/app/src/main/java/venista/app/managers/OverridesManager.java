@@ -253,11 +253,12 @@ public class OverridesManager {
                 JSONObject mappingObjects = new JSONObject();
                 for (int i = 0; i < mappingContent.length(); i++) {
                     String mappingRaw = mappingContent.get(i).toString();
-                    String flagName = mappingRaw.substring(0, 5);
                     ParseResult map = convertMappingIntoObject(mappingRaw);
-                    mappingObjects.put(map.getFlagId(), map.getMappingObject());
+                    if (map != null) {
+                        mappingObjects.put(map.getFlagId(), map.getMappingObject());
+                    }
                 }
-                Log.v("SAFSATA", "Parsed " + mappingContent.length() + " item");
+                Log.v("SAFSATA", "Parsed " + mappingObjects.length() + " item");
                 return mappingObjects;
             } else {
                 return null;
@@ -269,10 +270,12 @@ public class OverridesManager {
     }
 
     private ParseResult convertMappingIntoObject(String mappingRaw) throws JSONException {
+        if (mappingRaw == null || mappingRaw.isEmpty()) return null;
         String[] flagSubs = mappingRaw.split(":");
+        if (flagSubs.length < 2) return null;
         JSONObject map = new JSONObject();
         JSONObject subs = new JSONObject();
-        for (int i = 2; i < flagSubs.length; i += 2) {
+        for (int i = 2; i + 1 < flagSubs.length; i += 2) {
             subs.put(
                     flagSubs[i],
                     flagSubs[i + 1]

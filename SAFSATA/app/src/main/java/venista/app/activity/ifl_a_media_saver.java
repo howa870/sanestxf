@@ -93,6 +93,10 @@ public class ifl_a_media_saver extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(SafsataStyle.activityTheme(this));
         super.onCreate(savedInstanceState);
+        if (!venista.app.features.FeatureVisibility.MEDIA_SAVER_ENABLED) {
+            finish();
+            return;
+        }
 
         dark = SafsataStyle.isDark(this);
         p = SafsataStyle.palette(dark);
@@ -130,7 +134,8 @@ public class ifl_a_media_saver extends Activity {
         fTexts.addView(folderValue, fvlp);
         folderCard.addView(fTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (Features.get(this, Features.PRIVATE_VAULT)) {
+        if (venista.app.features.FeatureVisibility.PRIVATE_VAULT_ENABLED
+                && Features.get(this, Features.PRIVATE_VAULT)) {
             TextView vaultBtn = SafsataStyle.secondaryButton(
                     this, ar ? "الخزنة" : "Vault", dark,
                     v -> startActivity(new Intent(this, ifl_a_private_vault.class)));
@@ -648,7 +653,8 @@ public class ifl_a_media_saver extends Activity {
                 bf.setMarginEnd(dp(6));
                 row.addView(fav, bf);
 
-                if (Features.get(ifl_a_media_saver.this, Features.PRIVATE_VAULT)) {
+                if (venista.app.features.FeatureVisibility.PRIVATE_VAULT_ENABLED
+                        && Features.get(ifl_a_media_saver.this, Features.PRIVATE_VAULT)) {
                     TextView vault = SafsataStyle.secondaryButton(ifl_a_media_saver.this,
                             ar ? "خزنة" : "Vault", dark, v -> moveToVault(d));
                     vault.setMinHeight(dp(34));

@@ -70,6 +70,7 @@ public final class Features {
     public static final String COPY_TOOLS = "copy_tools";
     public static final String COMMENT_GIF_INFO = "comment_gif_info";
     public static final String EXACT_DATES = "exact_dates";
+    public static final String REEL_SHARE_DOWNLOAD = "reel_share_download";
 
     private static final String KEY_DEFAULTS_V2 = "_instavion_defaults_v2";
     private static final String[] LEGACY_DEFAULT_ON = {
@@ -91,7 +92,7 @@ public final class Features {
             POST_BUTTONS, HIDE_TYPING, HIDE_SEEN, KEEP_VIEW_ONCE, LOCAL_BADGE,
             HIDE_THREADS, DM_FULL_DATES, MAX_VIDEO_QUALITY,
             APP_LOCK, CUSTOM_CHAT_SOUNDS, CALL_ALERTS, DL_BY_ACCOUNT, DL_SMART_NAME,
-            PRIVATE_VAULT, COPY_TOOLS, COMMENT_GIF_INFO, EXACT_DATES
+            PRIVATE_VAULT, COPY_TOOLS, COMMENT_GIF_INFO, EXACT_DATES, REEL_SHARE_DOWNLOAD
     };
 
     private static volatile boolean migrated;

@@ -8,7 +8,9 @@
 
 package instafel.patcher.core.patches.general
 
+import instafel.patcher.core.source.SmaliParser
 import instafel.patcher.core.utils.Env
+import instafel.patcher.core.utils.Log
 import instafel.patcher.core.utils.SearchUtils
 import instafel.patcher.core.utils.Utils
 import instafel.patcher.core.utils.modals.FileSearchResult
@@ -29,6 +31,11 @@ class ChangeHomeLongClick : InstafelPatch() {
 
     lateinit var homeLongClickClass: File
     lateinit var activityVariableName: String
+    private var fNavigatorClassName: String = ""
+    private var fNavigatorConstructorParams: String = ""
+    private var fNavigatorSessionType: String = ""
+    private var fNavigatorCreatorMethodName: String = ""
+    private var fNavigatorTransitionMethodName: String = ""
 
     override fun initializeTasks() = mutableListOf(
 
@@ -249,6 +256,223 @@ class ChangeHomeLongClick : InstafelPatch() {
 
                 success("DevHolder class successfully created.")
             }
+        },
+
+        @PInfos.TaskInfo("Resolve Instagram FragmentNavigator for native MetaConfig launcher")
+        object : InstafelTask() {
+            override fun execute() {
+                val qeFragment = smaliUtils
+                    .getSmaliFilesByName(
+                        "/com/instagram/debug/quickexperiment/QuickExperimentCategoriesFragment.smali"
+                    )
+                    .firstOrNull()
+
+                if (qeFragment == null) {
+                    Log.warning("QuickExperimentCategoriesFragment.smali not found; native launcher wiring skipped.")
+                    success("Skipped (QuickExperimentCategoriesFragment not found in this build).")
+                    return
+                }
+
+                val refClass = smaliUtils
+                    .getSmaliFilesByName(
+                        "/com/instagram/profile/fragment/UserDetailFragment.smali"
+                    )
+                    .firstOrNull()
+
+                if (refClass == null) {
+                    Log.warning("UserDetailFragment.smali not found; native launcher wiring skipped.")
+                    success("Skipped (UserDetailFragment not found in this build).")
+                    return
+                }
+
+                val content = smaliUtils.getSmaliFileContent(refClass.absolutePath)
+                val navigatorCalls = smaliUtils.getContainLines(
+                    content,
+                    "invoke-virtual",
+                    "(Landroidx/fragment/app/Fragment;)V"
+                )
+
+                if (navigatorCalls.isEmpty()) {
+                    Log.warning("FragmentNavigator call not found in UserDetailFragment; skipped.")
+                    success("Skipped (FragmentNavigator call not found).")
+                    return
+                }
+
+                var resolved = false
+                for (matchLine in navigatorCalls) {
+                    val creator = try {
+                        SmaliParser.parseInstruction(content[matchLine.num].trim(), matchLine.num)
+                    } catch (_: IllegalArgumentException) {
+                        continue
+                    }
+
+                    if (!creator.className.startsWith("LX/")) continue
+                    val candidateClass = creator.className.removePrefix("LX/").removeSuffix(";")
+                    val candidateCreator = creator.methodName
+
+                    var candidateTransition = ""
+                    for (offset in 1..4) {
+                        val idx = matchLine.num + offset
+                        if (idx >= content.size) break
+                        val line = content[idx].trim()
+                        if (line.startsWith("invoke-virtual") && line.contains("LX/$candidateClass;->") && line.endsWith("()V")) {
+                            val parsedTransition = try {
+                                SmaliParser.parseInstruction(line, idx)
+                            } catch (_: IllegalArgumentException) {
+                                continue
+                            }
+                            candidateTransition = parsedTransition.methodName
+                            break
+                        }
+                    }
+                    if (candidateTransition.isEmpty()) continue
+
+                    var candidateParams = ""
+                    val initNeedle = "LX/$candidateClass;-><init>("
+                    for (index in (matchLine.num - 1) downTo maxOf(0, matchLine.num - 15)) {
+                        val line = content[index].trim()
+                        if (line.contains("invoke-direct") && line.contains(initNeedle)) {
+                            val start = line.indexOf("<init>(") + 7
+                            val end = line.lastIndexOf(")")
+                            if (start > 6 && end > start) {
+                                candidateParams = line.substring(start, end)
+                            }
+                            break
+                        }
+                    }
+
+                    if (candidateParams.isEmpty()) {
+                        val navigatorFile = smaliUtils.getSmaliFilesByName("/X/$candidateClass.smali").firstOrNull()
+                        if (navigatorFile != null) {
+                            val navContent = smaliUtils.getSmaliFileContent(navigatorFile.absolutePath)
+                            for (line in navContent) {
+                                val trimmed = line.trim()
+                                if (trimmed.startsWith(".method public constructor <init>(") && !trimmed.contains("<init>()V")) {
+                                    val start = trimmed.indexOf("<init>(") + 7
+                                    val end = trimmed.lastIndexOf(")")
+                                    if (start > 6 && end > start) {
+                                        candidateParams = trimmed.substring(start, end)
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                    }
+
+                    val ctorTypes = tokenizeDescriptor(candidateParams)
+                    if (ctorTypes.size == 2 && ctorTypes[0] == "Landroidx/fragment/app/FragmentActivity;") {
+                        fNavigatorClassName = candidateClass
+                        fNavigatorCreatorMethodName = candidateCreator
+                        fNavigatorTransitionMethodName = candidateTransition
+                        fNavigatorConstructorParams = candidateParams
+                        fNavigatorSessionType = ctorTypes[1]
+                        resolved = true
+                        break
+                    }
+                }
+
+                if (!resolved) {
+                    Log.warning("Unsupported FragmentNavigator signature in this build; native launcher wiring skipped.")
+                    success("Skipped (FragmentNavigator signature not matched).")
+                    return
+                }
+
+                success("FragmentNavigator resolved to LX/$fNavigatorClassName ($fNavigatorCreatorMethodName / $fNavigatorTransitionMethodName).")
+            }
+        },
+
+        @PInfos.TaskInfo("Wire AppHomeSheet.openDeveloperOptions to native MetaConfig fragment")
+        object : InstafelTask() {
+            override fun execute() {
+                if (
+                    fNavigatorClassName.isEmpty() ||
+                    fNavigatorConstructorParams.isEmpty() ||
+                    fNavigatorSessionType.isEmpty() ||
+                    fNavigatorCreatorMethodName.isEmpty() ||
+                    fNavigatorTransitionMethodName.isEmpty()
+                ) {
+                    success("Skipped (FragmentNavigator unavailable).")
+                    return
+                }
+
+                val sheetClass = smaliUtils
+                    .getSmaliFilesByName("/venista/app/utils/AppHomeSheet.smali")
+                    .firstOrNull()
+
+                if (sheetClass == null) {
+                    Log.warning("AppHomeSheet.smali not found; native launcher wiring skipped.")
+                    success("Skipped (AppHomeSheet.smali not found).")
+                    return
+                }
+
+                val newMethod = """
+                    .method public openDeveloperOptions()V
+                        .registers 6
+
+                        invoke-static {}, Lvenista/app/utils/DevHolder;->getActivity()Lcom/instagram/mainactivity/InstagramMainActivity;
+
+                        move-result-object v0
+
+                        invoke-static {}, Lvenista/app/utils/DevHolder;->getSession()Lcom/instagram/common/session/UserSession;
+
+                        move-result-object v1
+
+                        if-eqz v0, :cond_missing_dev
+
+                        if-eqz v1, :cond_missing_dev
+
+                        :try_start_dev
+                        check-cast v0, Landroidx/fragment/app/FragmentActivity;
+
+                        check-cast v1, $fNavigatorSessionType
+
+                        new-instance v2, Lcom/instagram/debug/quickexperiment/QuickExperimentCategoriesFragment;
+
+                        invoke-direct {v2}, Lcom/instagram/debug/quickexperiment/QuickExperimentCategoriesFragment;-><init>()V
+
+                        new-instance v3, LX/$fNavigatorClassName;
+
+                        invoke-direct {v3, v0, v1}, LX/$fNavigatorClassName;-><init>($fNavigatorConstructorParams)V
+
+                        invoke-virtual {v3, v2}, LX/$fNavigatorClassName;->$fNavigatorCreatorMethodName(Landroidx/fragment/app/Fragment;)V
+
+                        invoke-virtual {v3}, LX/$fNavigatorClassName;->$fNavigatorTransitionMethodName()V
+                        :try_end_dev
+                        .catch Ljava/lang/Throwable; {:try_start_dev .. :try_end_dev} :catch_dev
+
+                        invoke-virtual {p0}, Lvenista/app/utils/AppHomeSheet;->dismissSheetDialog()V
+
+                        return-void
+
+                        :catch_dev
+                        move-exception v4
+
+                        invoke-virtual {p0, v4}, Lvenista/app/utils/AppHomeSheet;->onDeveloperOptionsError(Ljava/lang/Throwable;)V
+
+                        return-void
+
+                        :cond_missing_dev
+                        const/4 v4, 0x0
+
+                        invoke-virtual {p0, v4}, Lvenista/app/utils/AppHomeSheet;->onDeveloperOptionsError(Ljava/lang/Throwable;)V
+
+                        return-void
+                    .end method
+                """.trimIndent()
+
+                val content = smaliUtils
+                    .getSmaliFileContent(sheetClass.absolutePath)
+                    .toMutableList()
+
+                val updatedContent = smaliUtils
+                    .removeMethodContent(content, "openDeveloperOptions", "()V")
+                    .toMutableList()
+
+                updatedContent.addAll(newMethod.split("\n"))
+                smaliUtils.writeContentIntoFile(sheetClass.absolutePath, updatedContent)
+
+                success("AppHomeSheet.openDeveloperOptions wired to QuickExperimentCategoriesFragment.")
+            }
         }
     )
 
@@ -289,5 +513,26 @@ class ChangeHomeLongClick : InstafelPatch() {
         } catch (e: Exception) {
             -1
         }
+    }
+
+    private fun tokenizeDescriptor(desc: String): List<String> {
+        val types = mutableListOf<String>()
+        var i = 0
+        while (i < desc.length) {
+            val start = i
+            while (i < desc.length && desc[i] == '[') i++
+            if (i >= desc.length) return emptyList()
+            when (desc[i]) {
+                'L' -> {
+                    val semi = desc.indexOf(';', i)
+                    if (semi < 0) return emptyList()
+                    i = semi + 1
+                }
+                'Z', 'B', 'S', 'C', 'I', 'J', 'F', 'D' -> i++
+                else -> return emptyList()
+            }
+            types.add(desc.substring(start, i))
+        }
+        return types
     }
 }

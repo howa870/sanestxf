@@ -137,6 +137,7 @@ public final class UrlDownloader {
 
     private static String targetFolder(Context app, String owner) {
         String base = saveFolder(app);
+        if (!venista.app.features.FeatureVisibility.DL_BY_ACCOUNT_ENABLED) return base;
         if (venista.app.features.Features.get(app, venista.app.features.Features.DL_BY_ACCOUNT)
                 && owner != null && !owner.isEmpty()) {
             return sanitizeFolder(base + "/" + owner);

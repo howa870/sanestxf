@@ -12,7 +12,9 @@ import android.os.Build;
 import android.os.SystemClock;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 import venista.app.R;
 import venista.app.trace.Trace;
@@ -30,6 +32,7 @@ public final class DownloadProgress {
     private static volatile boolean receiver;
     private static int next = 9100;
     private static volatile StatusListener statusListener;
+    private static final Set<StatusListener> EXTRA_LISTENERS = new CopyOnWriteArraySet<>();
 
     public interface StatusListener {
         void onStarted(String title);
@@ -40,6 +43,16 @@ public final class DownloadProgress {
     /** Optional UI observer for live download state; pass null to clear. Never blocks downloads. */
     public static void setListener(StatusListener listener) {
         statusListener = listener;
+    }
+
+    /** Registers an additional non-conflicting download observer. */
+    public static void addListener(StatusListener listener) {
+        if (listener != null) EXTRA_LISTENERS.add(listener);
+    }
+
+    /** Unregisters a previously added download observer. */
+    public static void removeListener(StatusListener listener) {
+        if (listener != null) EXTRA_LISTENERS.remove(listener);
     }
 
     public static final class Job {
@@ -68,6 +81,9 @@ public final class DownloadProgress {
         StatusListener l = statusListener;
         if (l != null) {
             try { l.onStarted(title); } catch (Throwable ignored) { }
+        }
+        for (StatusListener el : EXTRA_LISTENERS) {
+            try { el.onStarted(title); } catch (Throwable ignored) { }
         }
         return j;
     }
@@ -118,6 +134,9 @@ public final class DownloadProgress {
         if (l != null) {
             try { l.onProgress(done, total); } catch (Throwable ignored) { }
         }
+        for (StatusListener el : EXTRA_LISTENERS) {
+            try { el.onProgress(done, total); } catch (Throwable ignored) { }
+        }
     }
 
     public static void end(Job j, boolean ok, String message) {
@@ -149,6 +168,9 @@ public final class DownloadProgress {
         StatusListener l = statusListener;
         if (l != null) {
             try { l.onFinished(ok, j.cancelled, message); } catch (Throwable ignored) { }
+        }
+        for (StatusListener el : EXTRA_LISTENERS) {
+            try { el.onFinished(ok, j.cancelled, message); } catch (Throwable ignored) { }
         }
     }
 

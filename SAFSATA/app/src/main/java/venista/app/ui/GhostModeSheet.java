@@ -52,8 +52,7 @@ public final class GhostModeSheet {
         if (ctx == null) return false;
         try {
             if (AppEnv.isPatchApplied("ghost_stories") && GhostMode.isStoryGhost()) return true;
-            if (AppEnv.isPatchApplied("privacy_hooks")
-                    && (Features.get(ctx, Features.HIDE_SEEN) || Features.get(ctx, Features.HIDE_TYPING))) {
+            if (AppEnv.isPatchApplied("privacy_hooks") && Features.get(ctx, Features.HIDE_SEEN)) {
                 return true;
             }
             if (AppEnv.isPatchApplied("screenshot_shield") && Features.get(ctx, Features.SCREENSHOT_SHIELD)) return true;
@@ -83,7 +82,6 @@ public final class GhostModeSheet {
         try {
             if (AppEnv.isPatchApplied("privacy_hooks")) {
                 Features.set(ctx, Features.HIDE_SEEN, enabled);
-                Features.set(ctx, Features.HIDE_TYPING, enabled);
             }
         } catch (Throwable ignored) { }
         try {
@@ -284,6 +282,78 @@ public final class GhostModeSheet {
 
         shell.addView(switchRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Independent Hide Typing switch (moved from Privacy section — never alters other privacy toggles)
+        if (AppEnv.isPatchApplied("privacy_hooks")) {
+            final boolean typingInit = Features.get(a, Features.HIDE_TYPING);
+            final GradientDrawable typingCardBg = new GradientDrawable();
+            typingCardBg.setCornerRadius(SafsataStyle.dpF(a, 18));
+            typingCardBg.setColor(typingInit ? SafsataStyle.blend(cardFill, gold, dark ? 0.10f : 0.06f) : cardFill);
+            typingCardBg.setStroke(SafsataStyle.strokePx(a), typingInit ? borderActive : borderIdle);
+
+            LinearLayout typingRow = new LinearLayout(a);
+            typingRow.setOrientation(LinearLayout.HORIZONTAL);
+            typingRow.setGravity(Gravity.CENTER_VERTICAL);
+            typingRow.setPadding(SafsataStyle.dp(a, 16), SafsataStyle.dp(a, 12), SafsataStyle.dp(a, 16), SafsataStyle.dp(a, 12));
+            typingRow.setBackground(SafsataStyle.ripple(a, typingCardBg, 18, dark));
+            typingRow.setMinimumHeight(SafsataStyle.dp(a, 60));
+
+            LinearLayout typingText = new LinearLayout(a);
+            typingText.setOrientation(LinearLayout.VERTICAL);
+            final TextView typingTitle = SafsataStyle.text(
+                    a,
+                    ar ? "إخفاء جاري الكتابة" : "Hide Typing Indicator",
+                    14.5f,
+                    typingInit ? gold : p.text,
+                    true);
+            TextView typingDesc = SafsataStyle.text(
+                    a,
+                    ar ? "مفتاح مستقل لا يعطّل بقية ميزات الخصوصية" : "Independent switch — keeps other privacy options unchanged",
+                    11.5f,
+                    p.sub,
+                    false);
+            typingText.addView(typingTitle);
+            LinearLayout.LayoutParams tdlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tdlp.topMargin = SafsataStyle.dp(a, 2);
+            typingText.addView(typingDesc, tdlp);
+
+            LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            ttlp.setMarginEnd(SafsataStyle.dp(a, 12));
+            typingRow.addView(typingText, ttlp);
+
+            final Switch typingSwitch = new Switch(a);
+            typingSwitch.setSaveEnabled(false);
+            typingSwitch.setShowText(false);
+            typingSwitch.setSwitchMinWidth(SafsataStyle.dp(a, 50));
+            if (Build.VERSION.SDK_INT >= 23) {
+                int[][] states = new int[][]{
+                        new int[]{android.R.attr.state_checked},
+                        new int[]{-android.R.attr.state_checked}
+                };
+                typingSwitch.setThumbTintList(new ColorStateList(states, new int[]{switchOnThumb, switchOffThumb}));
+                typingSwitch.setTrackTintList(new ColorStateList(states, new int[]{gold, switchOffTrack}));
+            }
+            typingSwitch.setChecked(typingInit);
+            typingRow.addView(typingSwitch, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            typingSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                Features.set(a, Features.HIDE_TYPING, isChecked);
+                typingCardBg.setColor(isChecked ? SafsataStyle.blend(cardFill, gold, dark ? 0.10f : 0.06f) : cardFill);
+                typingCardBg.setStroke(SafsataStyle.strokePx(a), isChecked ? borderActive : borderIdle);
+                typingTitle.setTextColor(isChecked ? gold : p.text);
+            });
+            typingRow.setOnClickListener(v -> {
+                SafsataStyle.applyTapFeedback(v);
+                typingSwitch.setChecked(!typingSwitch.isChecked());
+            });
+
+            LinearLayout.LayoutParams tWrapLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tWrapLp.topMargin = SafsataStyle.dp(a, 12);
+            shell.addView(typingRow, tWrapLp);
+        }
 
         dialog.setContentView(shell);
         Window w = dialog.getWindow();
