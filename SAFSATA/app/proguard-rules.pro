@@ -85,9 +85,6 @@
 }
 -keep class venista.app.utils.AppHomeSheet {
     public void dismissSheetDialog();
-    public void openDeveloperOptions();
-    public void openMetaConfig();
-    public void onDeveloperOptionsError(java.lang.Throwable);
 }
 -keep class venista.app.utils.DevHolder {
     public static com.instagram.mainactivity.InstagramMainActivity getActivity();
@@ -121,7 +118,6 @@
 }
 
 -keep class venista.app.features.Features {
-    public static boolean employee();
     public static boolean screenshotShield();
     public static boolean maxVideoQuality();
 }

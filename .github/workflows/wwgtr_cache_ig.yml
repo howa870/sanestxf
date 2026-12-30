@@ -1,0 +1,116 @@
+name: Cache Instagram APK (WWGTR Build Helper)
+
+# Adapted from WWGTR-Insta cache_ig.yml for INSTAVION.
+# Pre-caches a merged Instagram APK under instagram-apk-<cache_key> so patch builds
+# reuse it without re-downloading split parts every run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct URL of an Instagram APK or .apkm/.xapk bundle (leave empty to read parts from devvv)"
+        required: false
+        default: ""
+        type: string
+      cache_key:
+        description: "Cache key suffix (e.g. arm64-v1 or armv7-v1)"
+        required: false
+        default: "arm64-v1"
+        type: string
+      arch:
+        description: "Target architecture parts folder in howa870/devvv (read-only)"
+        required: false
+        default: "arm64"
+        type: choice
+        options:
+          - arm64
+          - arm32
+      devvv_ref:
+        description: "Git ref (branch/tag/SHA) in howa870/devvv for reading base parts"
+        required: false
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cache-instagram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEVVV_REPO: "howa870/devvv"
+      DEVVV_REF: ${{ inputs.devvv_ref }}
+      DEVVV_READ_TOKEN: ${{ secrets.DEVVV_READ_TOKEN }}
+      APK_URL: ${{ inputs.apk_url }}
+      ARCH: ${{ inputs.arch }}
+      CACHE_KEY: ${{ inputs.cache_key }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "$CACHE_KEY" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid cache_key"; exit 1; }
+          [[ "$DEVVV_REF" =~ ^[A-Za-z0-9._/-]+$ && "$DEVVV_REF" != *".."* ]] || { echo "Invalid devvv_ref"; exit 1; }
+
+      - name: Set up JDK 21 (for APKEditor)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Restore existing cache
+        id: igcache
+        uses: actions/cache@v4
+        with:
+          path: work/instagram.apk
+          key: instagram-apk-${{ inputs.cache_key }}
+
+      - name: Download & merge Instagram base APK
+        if: steps.igcache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build/assemble_ig_apk.sh
+          if [[ -n "$APK_URL" ]]; then
+            ./scripts/build/assemble_ig_apk.sh --apk-url "$APK_URL" --out work/instagram.apk
+          else
+            PARTS_DIR="ig_base_parts_${ARCH}"
+            echo "Fetching read-only split parts from ${DEVVV_REPO}@${DEVVV_REF}:${PARTS_DIR}..."
+            rm -rf work/parts && mkdir -p work/parts
+            AUTH=()
+            if [[ -n "$DEVVV_READ_TOKEN" ]]; then
+              AUTH=(-H "Authorization: Bearer ${DEVVV_READ_TOKEN}")
+            fi
+            LIST_JSON="$(curl -fsSL "${AUTH[@]}" -H "Accept: application/vnd.github.v3+json" \
+              "https://api.github.com/repos/${DEVVV_REPO}/contents/${PARTS_DIR}?ref=${DEVVV_REF}")"
+            python3 - <<'PY' "$LIST_JSON" "work/parts"
+          import json, sys, urllib.request, os
+          items = json.loads(sys.argv[1])
+          out = sys.argv[2]
+          token = os.environ.get("DEVVV_READ_TOKEN", "")
+          count = 0
+          for item in sorted(items, key=lambda x: x["name"]):
+              name = item["name"]
+              if name.startswith("part_") or name == "sha256.txt":
+                  req = urllib.request.Request(item["download_url"])
+                  if token:
+                      req.add_header("Authorization", f"Bearer {token}")
+                  with urllib.request.urlopen(req) as r, open(os.path.join(out, name), "wb") as f:
+                      f.write(r.read())
+                  count += 1
+          if count == 0:
+              raise SystemExit("No part_* files returned from devvv.")
+          print(f"Downloaded {count} files.")
+          PY
+            ./scripts/build/assemble_ig_apk.sh --parts-dir work/parts --out work/instagram.apk
+            rm -rf work/parts
+          fi
+
+      - name: Report cached APK
+        run: |
+          test -s work/instagram.apk
+          sha256sum work/instagram.apk
+          echo "Instagram APK ready for cache key: instagram-apk-${CACHE_KEY}"

@@ -10,7 +10,6 @@ import java.lang.reflect.Method;
 public final class Features {
     private static final String PREFS = "ifl_features";
     public static final String SCREENSHOT_SHIELD = "screenshot_shield";
-    public static final String EMPLOYEE = "employee";
     public static final String NO_AUTOPLAY = "no_autoplay";
     public static final String HIDE_NOTES = "hide_notes";
     public static final String DM_SAVE = "dm_save";
@@ -74,13 +73,13 @@ public final class Features {
 
     private static final String KEY_DEFAULTS_V2 = "_instavion_defaults_v2";
     private static final String[] LEGACY_DEFAULT_ON = {
-            EMPLOYEE, DM_SAVE, DM_ALERTS, HIDE_THREADS_PROFILE, HIDE_SUBSCRIPTIONS,
+            DM_SAVE, DM_ALERTS, HIDE_THREADS_PROFILE, HIDE_SUBSCRIPTIONS,
             STORY_MENTIONS, VISIT_LOG, CONVERT_H264, DM_MEDIA_SAVE, HIDE_META_APPS,
             HIDE_PEOPLE_SUGGESTIONS, POST_BUTTONS, HIDE_THREADS, DM_FULL_DATES
     };
 
     public static final String[] ALL_BOOLEAN_KEYS = {
-            SCREENSHOT_SHIELD, EMPLOYEE, NO_AUTOPLAY, HIDE_NOTES, DM_SAVE, DM_ALERTS,
+            SCREENSHOT_SHIELD, NO_AUTOPLAY, HIDE_NOTES, DM_SAVE, DM_ALERTS,
             HIDE_THREADS_PROFILE, HIDE_SUBSCRIPTIONS, STORY_MENTIONS, VISIT_LOG,
             CONVERT_H264, DM_MEDIA_SAVE, HIDE_SUGGESTED_POSTS, HIDE_COUNTS,
             HIDE_FOLLOW_FEED, HIDE_COMMENT_BTN, HIDE_LIKE_BTN, HIDE_SHARE_BTN,
@@ -97,7 +96,6 @@ public final class Features {
 
     private static volatile boolean migrated;
     private static volatile Boolean shield;
-    private static volatile Boolean employee;
     private static volatile Boolean noAutoplay;
     private static volatile Boolean hideNotes;
     private static volatile Boolean hideTyping;
@@ -138,7 +136,6 @@ public final class Features {
     /** Invalidates cached volatile flags after a local settings restore. */
     public static void invalidateCache() {
         shield = null;
-        employee = null;
         noAutoplay = null;
         hideNotes = null;
         hideTyping = null;
@@ -154,13 +151,6 @@ public final class Features {
     public static boolean screenshotShield() {
         Boolean v = shield;
         if (v == null) { v = read(SCREENSHOT_SHIELD, false); shield = v; }
-        return v;
-    }
-
-    /** True while Instagram should believe this is an employee build. */
-    public static boolean employee() {
-        Boolean v = employee;
-        if (v == null) { v = read(EMPLOYEE, false); employee = v; }
         return v;
     }
 
@@ -235,7 +225,6 @@ public final class Features {
                     .edit().putBoolean(key, on).apply();
         } catch (Throwable ignored) { }
         if (SCREENSHOT_SHIELD.equals(key)) shield = on;
-        if (EMPLOYEE.equals(key)) employee = on;
         if (NO_AUTOPLAY.equals(key)) noAutoplay = on;
         if (HIDE_NOTES.equals(key)) hideNotes = on;
         if (HIDE_TYPING.equals(key)) hideTyping = on;

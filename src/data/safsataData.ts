@@ -302,13 +302,12 @@ export const SAFSATA_SECTIONS: PreviewSection[] = [
     icon: 'bug',
     gradient: ['#E86B47', '#C04422'],
     title: { ar: 'الأدوات', en: 'Tools' },
-    subtitle: { ar: 'التشخيص، الاستخدام، MetaConfig', en: 'Diagnostics, usage, MetaConfig' },
+    subtitle: { ar: 'التشخيص، الاستخدام، ملفات الإعدادات', en: 'Diagnostics, usage, config files' },
     rows: [
-      { id: 'employee', kind: 'toggle', icon: 'badge', gradient: ['#2D9CFF', '#006EE6'], title: { ar: 'وضع الموظف', en: 'Employee mode' }, desc: { ar: 'أعد تشغيل إنستغرام للتطبيق', en: 'Restart Instagram to apply' }, defaultOn: false },
       { id: 'diag', kind: 'action', icon: 'bug', gradient: ['#E86B47', '#C04422'], title: { ar: 'التشخيص', en: 'Diagnostics' } },
       { id: 'trace', kind: 'toggle', icon: 'trace', gradient: ['#7B6BF2', '#5242CC'], title: { ar: 'سجل التتبع', en: 'Trace log' }, desc: { ar: 'الشاشات ومسارات الشبكة دون المحتوى', en: 'Screens and network paths' }, defaultOn: false },
       { id: 'usage', kind: 'action', icon: 'chart', gradient: ['#26B5E8', '#0D86B8'], title: { ar: 'إحصائيات الاستخدام', en: 'Usage statistics' }, desc: { ar: 'الوقت المقضي بإنستجرام يومياً', en: 'Time spent per day and section' } },
-      { id: 'metaconfig', kind: 'action', icon: 'gear', gradient: ['#6E7A8A', '#4B5563'], title: { ar: 'إعدادات MetaConfig', en: 'MetaConfig settings' }, desc: { ar: 'استيراد وتصدير وعرض mc_overrides.json', en: 'Import, export & view overrides' } },
+      { id: 'metaconfig', kind: 'action', icon: 'gear', gradient: ['#6E7A8A', '#4B5563'], title: { ar: 'ملفات الإعدادات (JSON)', en: 'Config files (JSON)' }, desc: { ar: 'استيراد وتصدير mc_overrides.json و id_name_mapping.json', en: 'Import & export mc_overrides.json and id_name_mapping.json' } },
     ],
   },
   {

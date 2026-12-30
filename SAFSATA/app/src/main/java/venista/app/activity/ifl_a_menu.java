@@ -535,6 +535,13 @@ public class ifl_a_menu extends AppCompatActivity {
         importRow.setTitle(ar ? "استيراد الإعدادات (JSON محلي)" : "Import Settings (Local JSON)");
         importRow.setDescription(ar ? "استعادة الإعدادات من ملف نسخة احتياطية على جهازك" : "Restore settings from a local backup file");
 
+        MenuView.Row configFilesRow = s.action(Icons.download(), R.string.ifl_mc_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_config_files.class)));
+        configFilesRow.setTitle(ar ? "استيراد وتصدير ملفات الإعدادات (JSON)" : "Import & Export Config Files (JSON)");
+        configFilesRow.setDescription(ar
+                ? "استيراد وتصدير وعرض ملفَي mc_overrides.json و id_name_mapping.json"
+                : "Import, export & view mc_overrides.json and id_name_mapping.json");
+
         s.subHeader(ar ? "ملاحظات التوافق" : "COMPATIBILITY NOTES");
         MenuView.Row unavailRow = s.action(Icons.of(this, R.string.ifl_about_title), R.string.ifl_about_title, 0, () ->
                 new android.app.AlertDialog.Builder(ifl_a_menu.this, venista.app.ui.SafsataStyle.dialogTheme(ifl_a_menu.this))
@@ -558,28 +565,6 @@ public class ifl_a_menu extends AppCompatActivity {
                         .show());
         unavailRow.setTitle(ar ? "ميزات تتطلب Base APK 459.1.0.56.68" : "Features needing Base APK 459.1.0.56.68");
         unavailRow.setDescription(ar ? "اضغط للاطلاع على القائمة الكاملة والأسباب التقنية" : "Tap to view exact list and technical reasons");
-
-        s.subHeader(ar ? "وضع المطوّر (متقدم)" : "DEVELOPER MODE (ADVANCED)");
-        MenuView.Row employeeRow = s.toggle(Icons.of(this, R.string.ifl_section_tools), R.string.ifl_employee_on, 0, new MenuView.Toggle() {
-            @Override public boolean get() { return Features.get(ifl_a_menu.this, Features.EMPLOYEE); }
-            @Override public void set(boolean on) {
-                Features.set(ifl_a_menu.this, Features.EMPLOYEE, on);
-                Toast.makeText(ifl_a_menu.this,
-                        Txt.s(on ? R.string.ifl_employee_on : R.string.ifl_employee_off),
-                        Toast.LENGTH_LONG).show();
-            }
-        });
-        employeeRow.setTitle(ar ? "وضع الموظف / أدوات المطوّر (محلي)" : "Employee Mode / Developer Tools (local)");
-        employeeRow.setDescription(ar
-                ? "يفعّل علم is_employee المحلي فقط (إن طُبّق الباتش) ويُظهر اختصار المطوّر في القائمة السريعة"
-                : "Enables local is_employee reads (when patched) & shows Developer shortcut in Quick-Menu");
-
-        MenuView.Row devMetaRow = s.action(Icons.of(this, R.string.ifl_section_tools), R.string.ifl_mc_title, 0,
-                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_metaconfig.class)));
-        devMetaRow.setTitle(ar ? "وضع المطوّر و MetaConfig" : "Developer Mode & MetaConfig");
-        devMetaRow.setDescription(ar
-                ? "مشغّل MobileConfig الأصلي، بحث وتعديل القيم، وتصدير/استيراد Mapping"
-                : "Native MobileConfig launcher, flag search/edit & Mapping import/export");
 
         link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
         link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
