@@ -99,23 +99,28 @@ public final class InstagramChromeLayout {
     }
 
     private static void attach(Activity a) {
-        if (!isMainActivity(a) || WATCHERS.containsKey(a)) return;
+        if (a == null || a.isFinishing() || a.isDestroyed() || !isMainActivity(a) || WATCHERS.containsKey(a)) return;
         Window w = a.getWindow();
         if (w == null || w.getDecorView() == null) return;
+        ViewTreeObserver vto = w.getDecorView().getViewTreeObserver();
+        if (vto == null || !vto.isAlive()) return;
         HeaderWatcher watcher = new HeaderWatcher(a);
         WATCHERS.put(a, watcher);
         try {
-            w.getDecorView().getViewTreeObserver().addOnPreDrawListener(watcher);
-        } catch (Throwable ignored) { }
+            vto.addOnPreDrawListener(watcher);
+        } catch (Throwable ignored) {
+            WATCHERS.remove(a);
+        }
     }
 
     private static void detach(Activity a) {
         HeaderWatcher watcher = WATCHERS.remove(a);
-        if (watcher == null) return;
+        if (watcher == null || a == null) return;
         try {
             Window w = a.getWindow();
             if (w != null && w.getDecorView() != null) {
-                w.getDecorView().getViewTreeObserver().removeOnPreDrawListener(watcher);
+                ViewTreeObserver vto = w.getDecorView().getViewTreeObserver();
+                if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(watcher);
             }
         } catch (Throwable ignored) { }
     }
@@ -136,7 +141,7 @@ public final class InstagramChromeLayout {
 
         @Override public boolean onPreDraw() {
             Activity a = activityRef.get();
-            if (a == null || a.isFinishing()) return true;
+            if (a == null || a.isFinishing() || a.isDestroyed()) return true;
             long now = SystemClock.uptimeMillis();
             int rv = refreshVersion;
             int sg = SafsataStyle.generation();
@@ -177,7 +182,7 @@ public final class InstagramChromeLayout {
                 Drawable cur = iv.getDrawable();
                 boolean needsReplace = !(cur instanceof SafsataWordmarkDrawable)
                         || lastColor != textColor;
-                if (needsReplace) {
+                if (needsReplace && a.getResources() != null) {
                     float density = a.getResources().getDisplayMetrics().density;
                     int h = iv.getHeight() > 0 ? iv.getHeight() : dp(a, 28);
                     SafsataWordmarkDrawable wm = new SafsataWordmarkDrawable(density, h, textColor, accentColor);

@@ -30,12 +30,16 @@ public final class EmojiImages {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
+                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f03) != null) return;
+                if (decor == null || decor.getTag(0x7f0f1f03) != null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Watcher w = new Watcher(a);
                 decor.setTag(0x7f0f1f03, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
+                vto.addOnPreDrawListener(w);
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
@@ -71,8 +75,8 @@ public final class EmojiImages {
             if (depth > 70 || v.getVisibility() != View.VISIBLE) return;
             if (v instanceof ImageView) {
                 CharSequence d = v.getContentDescription();
-                if (d == null && v.getParent() instanceof View && ((View) v.getParent()).getContentDescription() != null
-                        && ((ViewGroup) v.getParent()).getChildCount() == 1) d = ((View) v.getParent()).getContentDescription();
+                if (d == null && v.getParent() instanceof ViewGroup && ((ViewGroup) v.getParent()).getContentDescription() != null
+                        && ((ViewGroup) v.getParent()).getChildCount() == 1) d = ((ViewGroup) v.getParent()).getContentDescription();
                 if (d != null && d.length() <= 16 && onlyEmoji(d)) {
                     redraw((ImageView) v);
                     String id = "-";

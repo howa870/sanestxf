@@ -42,6 +42,7 @@ public final class ComposeCollapser extends View {
      * removes them. Call before every frame while they apply.
      */
     public static void set(Activity a, View host, String owner, List<int[]> cuts, int background) {
+        if (a == null || host == null) return;
         ComposeCollapser c = BY_HOST.get(host);
         if (cuts == null || cuts.isEmpty()) {
             if (c != null && c.owners.remove(owner) != null) {
@@ -51,11 +52,16 @@ public final class ComposeCollapser extends View {
             return;
         }
         if (c == null || c.getParent() == null) {
+            if (a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
             // the twin sits right above the list inside the list's own container, not on top of
             // the whole window: pages and sheets Instagram opens over the list stay over the twin
             // too, so it never has to step aside (stepping aside showed the cut rows: the flicker)
             ViewGroup root = container(host);
-            if (root == null) root = (ViewGroup) a.getWindow().getDecorView();
+            if (root == null) {
+                View decor = a.getWindow().getDecorView();
+                if (decor instanceof ViewGroup) root = (ViewGroup) decor;
+            }
+            if (root == null || host.getWidth() <= 0 || host.getHeight() <= 0) return;
             c = new ComposeCollapser(a, host, background);
             BY_HOST.put(host, c);
             int at = -1;
@@ -70,7 +76,7 @@ public final class ComposeCollapser extends View {
                     + " inside " + root.getClass().getSimpleName());
         }
         c.owners.put(owner, new ArrayList<>(cuts));
-        c.update((ViewGroup) c.getParent());
+        if (c.getParent() instanceof ViewGroup) c.update((ViewGroup) c.getParent());
     }
 
     /** The nearest FrameLayout holding the list (Compose's own views take no children). */
@@ -116,7 +122,7 @@ public final class ComposeCollapser extends View {
     private long lastDrawAt;
 
     private void update(ViewGroup root) {
-        if (!host.isAttachedToWindow()) { release(); return; }
+        if (root == null || host == null || !host.isAttachedToWindow()) { release(); return; }
         // the list stays hidden (alpha 0) while it is off screen too: coming back to it (from a
         // chat, from the background) its first frame is the twin's, never the full list
         if (!host.isShown()) { if (host.getAlpha() != 0f) host.setAlpha(0f); return; }
@@ -236,7 +242,7 @@ public final class ComposeCollapser extends View {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (cut.isEmpty()) {
+        if (ev == null || host == null || !host.isAttachedToWindow() || cut.isEmpty()) {
             gestureShift = 0;
             touchShift = 0;
             return false;
@@ -247,10 +253,15 @@ public final class ComposeCollapser extends View {
             venista.app.trace.Trace.step("collapser", "touch at y=" + (int) ev.getY() + " goes to the list at y=" + (int) (ev.getY() + gestureShift)
                     + " (cuts " + drawnKey + ")");
         }
-        MotionEvent e = MotionEvent.obtain(ev);
-        e.offsetLocation(0, gestureShift);
-        boolean handled = host.dispatchTouchEvent(e);
-        e.recycle();
-        return handled;
+        MotionEvent e = null;
+        try {
+            e = MotionEvent.obtain(ev);
+            e.offsetLocation(0, gestureShift);
+            return host.dispatchTouchEvent(e);
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            if (e != null) e.recycle();
+        }
     }
 }

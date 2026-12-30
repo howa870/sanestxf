@@ -43,19 +43,37 @@ public final class Cleaner {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
+                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f07) != null) return;
+                if (decor == null || decor.getTag(0x7f0f1f07) != null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Watcher w = new Watcher(a);
                 decor.setTag(0x7f0f1f07, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
+                vto.addOnPreDrawListener(w);
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a == null || a.getWindow() == null) return;
+                    View decor = a.getWindow().getDecorView();
+                    if (decor == null) return;
+                    Object tag = decor.getTag(0x7f0f1f07);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f07, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -91,9 +109,11 @@ public final class Cleaner {
         int id(String name) { return a.getResources().getIdentifier(name, "id", a.getPackageName()); }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             try {
                 long now = SystemClock.uptimeMillis();
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return true;
                 if (now - lastScan > 400) {
                     lastScan = now;
                     subs = Features.get(a, Features.HIDE_SUBSCRIPTIONS);
@@ -257,12 +277,21 @@ public final class Cleaner {
             List<View> rows = new ArrayList<>();
             findCards(decor, rows, 0);
             for (View row : rows) {
-                if (folded.containsKey(row)) continue;
+                if (row == null || folded.containsKey(row)) continue;
                 ViewGroup.LayoutParams lp = row.getLayoutParams();
                 if (lp == null) continue;
                 folded.put(row, lp.height);
-                lp.height = 0;
-                row.setLayoutParams(lp);
+                row.setAlpha(0f);
+                row.post(() -> {
+                    try {
+                        if (!folded.containsKey(row) || !row.isAttachedToWindow()) return;
+                        ViewGroup.LayoutParams cur = row.getLayoutParams();
+                        if (cur != null && cur.height != 0) {
+                            cur.height = 0;
+                            row.setLayoutParams(cur);
+                        }
+                    } catch (Throwable ignored) { }
+                });
                 Trace.step("cleaner", "folded a suggested-accounts unit in the feed");
             }
             for (View row : new ArrayList<>(folded.keySet())) {
@@ -300,10 +329,20 @@ public final class Cleaner {
 
         private void unfold(View row) {
             Integer old = folded.remove(row);
-            ViewGroup.LayoutParams lp = row.getLayoutParams();
-            if (old == null || lp == null) return;
-            lp.height = old;
-            row.setLayoutParams(lp);
+            if (row == null) return;
+            row.setAlpha(1f);
+            if (old == null) return;
+            final int targetH = old;
+            row.post(() -> {
+                try {
+                    if (folded.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur != null && cur.height != targetH) {
+                        cur.height = targetH;
+                        row.setLayoutParams(cur);
+                    }
+                } catch (Throwable ignored) { }
+            });
         }
 
         private void unfoldAll() {

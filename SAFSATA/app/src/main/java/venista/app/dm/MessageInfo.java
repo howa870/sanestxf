@@ -49,40 +49,46 @@ public final class MessageInfo {
     /** @param mediaNewer for a picture or video: how many media messages the chat shows below it, else -1 */
     public static void show(Activity a, String words, String length, int newer, int mediaNewer) {
         String chatName = venista.app.ui.ChatLayer.currentChat();
+        if (a == null) return;
         new Thread(() -> {
-            ChatList.Chat chat = chatName == null || chatName.isEmpty() ? null : ChatList.named(a, chatName);
-            List<Msg> recent = load(a, chat == null ? null : chat.id);
-            Msg pick = null;
-            if (words != null) {
-                String w = words.trim();
-                for (Msg m : recent) if (m.text != null && m.text.trim().equals(w)) { pick = m; break; }
-                if (pick == null) for (Msg m : recent) if (m.text != null && !w.isEmpty() && (m.text.contains(w) || w.contains(m.text.trim()) && m.text.trim().length() > 3)) { pick = m; break; }
-            } else if (length != null) {
-                Matcher mm = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(length);
-                long sec = mm.find() ? Long.parseLong(mm.group(1)) * 60 + Long.parseLong(mm.group(2)) : -1;
-                List<Msg> same = new ArrayList<>();
-                long best = Long.MAX_VALUE;
-                for (Msg m : recent) {
-                    if (m.type == null || !m.type.contains("voice")) continue;
-                    long d = Math.abs(Math.round(duration(m.json) / 1000.0) - sec);
-                    if (d < best) { best = d; same.clear(); }
-                    if (d == best) same.add(m);
+            try {
+                ChatList.Chat chat = chatName == null || chatName.isEmpty() ? null : ChatList.named(a, chatName);
+                List<Msg> recent = load(a, chat == null ? null : chat.id);
+                Msg pick = null;
+                if (words != null) {
+                    String w = words.trim();
+                    for (Msg m : recent) if (m.text != null && m.text.trim().equals(w)) { pick = m; break; }
+                    if (pick == null) for (Msg m : recent) if (m.text != null && !w.isEmpty() && (m.text.contains(w) || w.contains(m.text.trim()) && m.text.trim().length() > 3)) { pick = m; break; }
+                } else if (length != null) {
+                    Matcher mm = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(length);
+                    long sec = mm.find() ? Long.parseLong(mm.group(1)) * 60 + Long.parseLong(mm.group(2)) : -1;
+                    List<Msg> same = new ArrayList<>();
+                    long best = Long.MAX_VALUE;
+                    for (Msg m : recent) {
+                        if (m.type == null || !m.type.contains("voice")) continue;
+                        long d = Math.abs(Math.round(duration(m.json) / 1000.0) - sec);
+                        if (d < best) { best = d; same.clear(); }
+                        if (d == best) same.add(m);
+                    }
+                    if (!same.isEmpty()) pick = same.get(Math.min(newer, same.size() - 1));
+                } else if (mediaNewer >= 0) {
+                    int seen = 0;
+                    for (Msg m : recent) {
+                        if (!isMedia(m.type)) continue;
+                        if (seen++ == mediaNewer) { pick = m; break; }
+                    }
                 }
-                if (!same.isEmpty()) pick = same.get(Math.min(newer, same.size() - 1));
-            } else if (mediaNewer >= 0) {
-                int seen = 0;
-                for (Msg m : recent) {
-                    if (!isMedia(m.type)) continue;
-                    if (seen++ == mediaNewer) { pick = m; break; }
-                }
+                Trace.step("message.info", "chat " + (chat != null ? "known" : "unknown") + ", words=" + (words != null) + " voice=" + (length != null)
+                        + " media#" + mediaNewer + " rows=" + recent.size() + " found=" + (pick != null) + (pick != null ? " type=" + pick.type : ""));
+                final Msg found = pick;
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    if (found != null) sheet(a, found);
+                    else choose(a, recent);
+                });
+            } catch (Throwable t) {
+                venista.app.diag.Diag.fail("message.info", t);
             }
-            Trace.step("message.info", "chat " + (chat != null ? "known" : "unknown") + ", words=" + (words != null) + " voice=" + (length != null)
-                    + " media#" + mediaNewer + " rows=" + recent.size() + " found=" + (pick != null) + (pick != null ? " type=" + pick.type : ""));
-            final Msg found = pick;
-            a.runOnUiThread(() -> {
-                if (found != null) sheet(a, found);
-                else choose(a, recent);
-            });
         }, "IflMessageInfo").start();
     }
 
@@ -182,23 +188,29 @@ public final class MessageInfo {
 
     /** Everything Instagram stores about one chat (its row in direct.db), and its account's data. */
     public static void showChat(Activity a, String name) {
+        if (a == null) return;
         new Thread(() -> {
-            ChatList.Chat c = ChatList.named(a, name);
-            Trace.step("chat.info", "chat found=" + (c != null));
-            a.runOnUiThread(() -> {
-                List<InfoSheet.Row> rows = new ArrayList<>();
-                rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_chat_info_name), name, false));
-                if (c != null) {
-                    if (c.id != null) rows.add(new InfoSheet.Row("thread id", c.id, false));
-                    InfoSheet.addJson(c.json, rows);
-                }
-                String user = c != null && c.usernames.size() == 1 ? c.usernames.get(0) : null;
-                String extra = user == null ? null : venista.app.features.UserData.json(user);
-                if (extra != null) InfoSheet.addJson(extra, rows);
-                StringBuilder all = new StringBuilder();
-                for (InfoSheet.Row r : rows) all.append(r.label).append(": ").append(r.copy).append('\n');
-                InfoSheet.show(a, null, Txt.s(R.string.ifl_chat_info), user, rows, all.toString().trim());
-            });
+            try {
+                ChatList.Chat c = ChatList.named(a, name);
+                Trace.step("chat.info", "chat found=" + (c != null));
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    List<InfoSheet.Row> rows = new ArrayList<>();
+                    rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_chat_info_name), name, false));
+                    if (c != null) {
+                        if (c.id != null) rows.add(new InfoSheet.Row("thread id", c.id, false));
+                        InfoSheet.addJson(c.json, rows);
+                    }
+                    String user = c != null && c.usernames.size() == 1 ? c.usernames.get(0) : null;
+                    String extra = user == null ? null : venista.app.features.UserData.json(user);
+                    if (extra != null) InfoSheet.addJson(extra, rows);
+                    StringBuilder all = new StringBuilder();
+                    for (InfoSheet.Row r : rows) all.append(r.label).append(": ").append(r.copy).append('\n');
+                    InfoSheet.show(a, null, Txt.s(R.string.ifl_chat_info), user, rows, all.toString().trim());
+                });
+            } catch (Throwable t) {
+                venista.app.diag.Diag.fail("chat.info", t);
+            }
         }, "IflChatInfo").start();
     }
 }

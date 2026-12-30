@@ -780,8 +780,15 @@ public class ifl_a_menu extends AppCompatActivity {
     private void scanMessages() {
         Toast.makeText(this, Txt.s(R.string.ifl_dmscan_running), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            venista.app.dm.DmProbe.run(getApplicationContext());
-            runOnUiThread(() -> Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_dmscan_done), Toast.LENGTH_LONG).show());
+            try {
+                venista.app.dm.DmProbe.run(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_dmscan_done), Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable t) {
+                venista.app.diag.Diag.fail("dm.probe", t);
+            }
         }, "IflDmProbe").start();
     }
 
@@ -856,22 +863,31 @@ public class ifl_a_menu extends AppCompatActivity {
 
     private void applyPickedFont(final android.net.Uri uri, final boolean emoji) {
         new Thread(() -> {
-            final FontManager.Result r = FontManager.choose(ifl_a_menu.this, uri, emoji);
-            venista.app.diag.Diag.note(emoji ? "font.emoji_pick" : "font.text_pick", r.name());
-            runOnUiThread(() -> {
-                String toastMsg;
-                switch (r) {
-                    case OK: toastMsg = Txt.s(R.string.ifl_font_applied); break;
-                    case NOT_A_FONT: toastMsg = Txt.s(R.string.ifl_font_not_a_font); break;
-                    case TOO_BIG: toastMsg = isArabic()
-                            ? "ملف الخط كبير جداً (الحد 100 ميغابايت)."
-                            : "This font file is too large (limit 100 MB)."; break;
-                    case NEEDS_TEXT_BASE: toastMsg = Txt.s(R.string.ifl_font_needs_text); break;
-                    default: toastMsg = Txt.s(R.string.ifl_font_error); break;
-                }
-                Toast.makeText(ifl_a_menu.this, toastMsg, Toast.LENGTH_LONG).show();
-                refreshFontRows();
-            });
+            try {
+                final FontManager.Result r = FontManager.choose(ifl_a_menu.this, uri, emoji);
+                venista.app.diag.Diag.note(emoji ? "font.emoji_pick" : "font.text_pick", r.name());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    String toastMsg;
+                    switch (r) {
+                        case OK: toastMsg = Txt.s(R.string.ifl_font_applied); break;
+                        case NOT_A_FONT: toastMsg = Txt.s(R.string.ifl_font_not_a_font); break;
+                        case TOO_BIG: toastMsg = isArabic()
+                                ? "ملف الخط كبير جداً (الحد 100 ميغابايت)."
+                                : "This font file is too large (limit 100 MB)."; break;
+                        case NEEDS_TEXT_BASE: toastMsg = Txt.s(R.string.ifl_font_needs_text); break;
+                        default: toastMsg = Txt.s(R.string.ifl_font_error); break;
+                    }
+                    Toast.makeText(ifl_a_menu.this, toastMsg, Toast.LENGTH_LONG).show();
+                    refreshFontRows();
+                });
+            } catch (Throwable t) {
+                venista.app.diag.Diag.fail("font.import", t);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(ifl_a_menu.this, Txt.s(R.string.ifl_font_error), Toast.LENGTH_LONG).show();
+                });
+            }
         }, "IflFontImport").start();
     }
 

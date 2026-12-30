@@ -113,11 +113,13 @@ public class ifl_a_private_vault extends Activity {
             }
             b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    if (isFinishing() || isDestroyed()) return;
                     unlocked = true;
                     buildContent();
                 }
 
                 @Override public void onAuthenticationError(int code, CharSequence msg) {
+                    if (isFinishing() || isDestroyed()) return;
                     Toast.makeText(ifl_a_private_vault.this,
                             ar ? "لم يتم التحقق" : "Authentication cancelled", Toast.LENGTH_SHORT).show();
                 }
@@ -180,12 +182,16 @@ public class ifl_a_private_vault extends Activity {
             try {
                 PrivateVault.importUri(getApplicationContext(), uri);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     Toast.makeText(this, ar ? "تم الحفظ في الخزنة" : "Saved to vault", Toast.LENGTH_SHORT).show();
                     renderItems();
                 });
             } catch (Throwable t) {
-                runOnUiThread(() -> Toast.makeText(this,
-                        (ar ? "فشل التشفير: " : "Encryption failed: ") + t.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this,
+                            (ar ? "فشل التشفير: " : "Encryption failed: ") + t.getMessage(), Toast.LENGTH_LONG).show();
+                });
             }
         }, "ifl-vault-import").start();
     }
@@ -255,11 +261,17 @@ public class ifl_a_private_vault extends Activity {
         new Thread(() -> {
             try {
                 String path = PrivateVault.restoreToGallery(getApplicationContext(), it);
-                runOnUiThread(() -> Toast.makeText(this,
-                        (ar ? "تمت الاستعادة: " : "Restored: ") + path, Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this,
+                            (ar ? "تمت الاستعادة: " : "Restored: ") + path, Toast.LENGTH_LONG).show();
+                });
             } catch (Throwable t) {
-                runOnUiThread(() -> Toast.makeText(this,
-                        (ar ? "فشلت الاستعادة: " : "Restore failed: ") + t.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this,
+                            (ar ? "فشلت الاستعادة: " : "Restore failed: ") + t.getMessage(), Toast.LENGTH_LONG).show();
+                });
             }
         }, "ifl-vault-restore").start();
     }

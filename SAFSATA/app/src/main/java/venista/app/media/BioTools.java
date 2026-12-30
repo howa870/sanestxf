@@ -214,7 +214,10 @@ public final class BioTools extends Overlay {
         new Thread(() -> {
             try {
                 UrlDownloader.saveBitmap(a.getApplicationContext(), b);
-                a.runOnUiThread(() -> MediaGrab.toast(a, R.string.ifl_dl_done));
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    MediaGrab.toast(a, R.string.ifl_dl_done);
+                });
             } catch (Throwable t) {
                 venista.app.diag.Diag.fail("account.pic", t);
             }

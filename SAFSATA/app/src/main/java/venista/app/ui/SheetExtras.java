@@ -164,7 +164,18 @@ final class SheetExtras {
         shownFor = kind;
         shownY = y;
         try {
-            popup.showAtLocation(a.getWindow().getDecorView(), Gravity.TOP | Gravity.START, 0, y);
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) {
+                popup = null;
+                shownFor = null;
+                return;
+            }
+            View decor = a.getWindow().getDecorView();
+            if (decor == null) {
+                popup = null;
+                shownFor = null;
+                return;
+            }
+            popup.showAtLocation(decor, Gravity.TOP | Gravity.START, 0, y);
             Diag.note("sheet.extras", "shown in " + kind + " menu");
         } catch (Throwable t) {
             popup = null;
@@ -252,6 +263,7 @@ final class SheetExtras {
         final DownloadProgress.StatusListener listener = new DownloadProgress.StatusListener() {
             @Override public void onStarted(String title) {
                 MAIN.post(() -> {
+                    if (!reelDownloadListenerActive || a.isFinishing() || a.isDestroyed() || !btn.isAttachedToWindow()) return;
                     if (resetReelBtn != null) {
                         MAIN.removeCallbacks(resetReelBtn);
                         resetReelBtn = null;
@@ -266,7 +278,7 @@ final class SheetExtras {
 
             @Override public void onProgress(final long done, final long total) {
                 MAIN.post(() -> {
-                    if (dlState[0] != 1) return;
+                    if (!reelDownloadListenerActive || dlState[0] != 1 || a.isFinishing() || a.isDestroyed() || !btn.isAttachedToWindow()) return;
                     if (total > 0) {
                         int pct = (int) Math.max(0L, Math.min(100L, (done * 100L) / total));
                         bg.setState(pct / 100f, 1);
@@ -280,6 +292,7 @@ final class SheetExtras {
 
             @Override public void onFinished(final boolean ok, final boolean cancelled, final String message) {
                 MAIN.post(() -> {
+                    if (!reelDownloadListenerActive || a.isFinishing() || a.isDestroyed() || !btn.isAttachedToWindow()) return;
                     dlState[0] = 0;
                     if (resetReelBtn != null) {
                         MAIN.removeCallbacks(resetReelBtn);
@@ -304,6 +317,7 @@ final class SheetExtras {
                     }
                     resetReelBtn = () -> {
                         resetReelBtn = null;
+                        if (a.isFinishing() || a.isDestroyed() || !btn.isAttachedToWindow()) return;
                         applyIdle.run();
                     };
                     MAIN.postDelayed(resetReelBtn, ok ? 2400L : 2800L);

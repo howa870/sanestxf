@@ -43,19 +43,37 @@ public final class StoryMentionBadge {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
+                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f02) != null) return;
+                if (decor == null || decor.getTag(0x7f0f1f02) != null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Watcher w = new Watcher(a);
                 decor.setTag(0x7f0f1f02, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
+                vto.addOnPreDrawListener(w);
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a == null || a.getWindow() == null) return;
+                    View decor = a.getWindow().getDecorView();
+                    if (decor == null) return;
+                    Object tag = decor.getTag(0x7f0f1f02);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f02, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -80,8 +98,10 @@ public final class StoryMentionBadge {
         }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             try {
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return true;
                 // Instagram 459 draws the story header (name and age) with Compose
                 View title = rowId == 0 ? null : decor.findViewById(rowId);
                 if (title == null || !title.isShown()) title = titleId == 0 ? null : decor.findViewById(titleId);
@@ -103,9 +123,11 @@ public final class StoryMentionBadge {
                 // Instagram's own data: the story's mentions as it was loaded (hidden + visible)
                 String user = null;
                 long age = -1;
-                if (title instanceof android.widget.TextView) user = ((android.widget.TextView) title).getText().toString();
-                else for (venista.app.ui.ComposeNodes.Node n : venista.app.ui.ComposeNodes.read(title)) {
-                    String t = n.text.trim();
+                if (title instanceof android.widget.TextView) {
+                    CharSequence raw = ((android.widget.TextView) title).getText();
+                    user = raw == null ? null : raw.toString();
+                } else for (venista.app.ui.ComposeNodes.Node n : venista.app.ui.ComposeNodes.read(title)) {
+                    String t = n.text == null ? "" : n.text.trim();
                     if (user == null && t.matches("[A-Za-z0-9._]{2,30}")) { user = t; nameRect.set(n.bounds); }
                     else if (age < 0) { age = ageOf(t); if (age >= 0) timeRect.set(n.bounds); }
                 }
@@ -180,6 +202,7 @@ public final class StoryMentionBadge {
                     if (names.isEmpty()) MediaGrab.toast(a, venista.app.R.string.ifl_story_no_mentions);
                     else StoryTools.showNames(a, names);
                 });
+                if (!(decor instanceof ViewGroup)) return;
                 ((ViewGroup) decor).addView(badge, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
@@ -194,8 +217,9 @@ public final class StoryMentionBadge {
 
         /** Below the story header, aligned to the username and clamped inside the visible screen. */
         private void position(Rect title) {
-            if (badge == null) return;
+            if (badge == null || a.getWindow() == null) return;
             View decor = a.getWindow().getDecorView();
+            if (decor == null) return;
             decor.getLocationOnScreen(at);
             boolean rtl = decor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
             Rect name = nameRect.isEmpty() ? title : nameRect;
@@ -228,13 +252,16 @@ public final class StoryMentionBadge {
                 save.setContentDescription(venista.app.ui.Txt.s(venista.app.R.string.ifl_story_save));
                 save.setOnClickListener(v -> {
                     venista.app.trace.Trace.event("ACT", "SAFSATA button: story/highlight download");
+                    if (a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
                     View dv = a.getWindow().getDecorView();
+                    if (dv == null) return;
                     int mc = a.getResources().getIdentifier("reel_viewer_media_container", "id", a.getPackageName());
                     int ml = a.getResources().getIdentifier("reel_viewer_media_layout", "id", a.getPackageName());
                     View media = mc == 0 ? null : dv.findViewById(mc);
                     if (media == null && ml != 0) media = dv.findViewById(ml);
                     StoryTools.save(a, media);
                 });
+                if (!(decor instanceof ViewGroup)) return;
                 ((ViewGroup) decor).addView(save, new FrameLayout.LayoutParams(dp(44), dp(44)));
             }
             save.setVisibility(View.VISIBLE);
@@ -250,7 +277,9 @@ public final class StoryMentionBadge {
          * The "⋯" sits at the end Instagram's language puts it, so ours follows the app's language too.
          */
         private void placeSave(Rect title) {
+            if (save == null || a.getWindow() == null) return;
             View decor = a.getWindow().getDecorView();
+            if (decor == null) return;
             decor.getLocationOnScreen(at);
             if (moreId == -1) moreId = a.getResources().getIdentifier("mimicry_top_right_hamburger_container", "id", a.getPackageName());
             View m = moreId == 0 ? null : decor.findViewById(moreId);

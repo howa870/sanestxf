@@ -96,12 +96,14 @@ public final class InstagramThemeEngine {
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityPreCreated(Activity a, Bundle savedInstanceState) {
                 // Runs on API 29+ BEFORE super.onCreate inflates XML/IGDS/Compose themes.
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 try {
                     applyToActivityResources(a, SafsataStyle.getMode(a));
                 } catch (Throwable ignored) { }
             }
 
             @Override public void onActivityCreated(Activity a, Bundle savedInstanceState) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 try {
                     track(a);
                     String mode = SafsataStyle.getMode(a);
@@ -120,7 +122,7 @@ public final class InstagramThemeEngine {
             }
 
             @Override public void onActivityResumed(Activity a) {
-                if (a == null) return;
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 try {
                     track(a);
                     lastScreen = a.getClass().getSimpleName();

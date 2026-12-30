@@ -161,7 +161,7 @@ public final class SafsataStyle {
                     if (decor != null) {
                         decor.postDelayed(() -> {
                             try {
-                                if (!a.isFinishing()) observeInstagramActivity(a);
+                                if (!a.isFinishing() && !a.isDestroyed()) observeInstagramActivity(a);
                             } catch (Throwable ignored) { }
                         }, 180L);
                     }

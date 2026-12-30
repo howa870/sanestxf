@@ -68,9 +68,9 @@ public final class Usage {
     private static final Runnable TICK = new Runnable() {
         @Override public void run() {
             Activity a = current;
-            if (a == null) return;
+            if (a == null || a.isFinishing() || a.isDestroyed()) return;
             try {
-                add(day(System.currentTimeMillis()) + "|" + part(a), 1);
+                if (a.getWindow() != null) add(day(System.currentTimeMillis()) + "|" + part(a), 1);
                 if (System.currentTimeMillis() - lastFlush > 15000) flush();
             } catch (Throwable ignored) { }
             MAIN.postDelayed(this, 1000);
@@ -78,7 +78,9 @@ public final class Usage {
     };
 
     private static String part(Activity a) {
+        if (a == null || a.getWindow() == null) return "other";
         View d = a.getWindow().getDecorView();
+        if (d == null) return "other";
         if (shown(a, d, "reel_viewer_root")) return "stories";
         if (shown(a, d, "message_composer_bar") || shown(a, d, "direct_inbox_action_bar")) return "messages";
         if (shown(a, d, "clips_video_container") || shown(a, d, "clips_viewer_view_pager")) return "reels";

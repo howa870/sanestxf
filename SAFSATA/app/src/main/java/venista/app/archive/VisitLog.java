@@ -52,19 +52,37 @@ public final class VisitLog {
         I.app = a;
         a.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity act) {
+                if (act == null || act.isFinishing() || act.isDestroyed()) return;
                 if (!act.getClass().getName().startsWith("com.instagram")) return;
+                if (act.getWindow() == null) return;
                 View decor = act.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f0b) != null) return;
+                if (decor == null || decor.getTag(0x7f0f1f0b) != null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Watcher w = new Watcher(act);
                 decor.setTag(0x7f0f1f0b, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
+                vto.addOnPreDrawListener(w);
             }
             @Override public void onActivityPaused(Activity act) { }
             @Override public void onActivityCreated(Activity act, Bundle b) { }
             @Override public void onActivityStarted(Activity act) { }
             @Override public void onActivityStopped(Activity act) { }
             @Override public void onActivitySaveInstanceState(Activity act, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity act) { }
+            @Override public void onActivityDestroyed(Activity act) {
+                try {
+                    if (act == null || act.getWindow() == null) return;
+                    View decor = act.getWindow().getDecorView();
+                    if (decor == null) return;
+                    Object tag = decor.getTag(0x7f0f1f0b);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f0b, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -82,6 +100,7 @@ public final class VisitLog {
         }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 400) return true;
             last = now;
@@ -89,6 +108,7 @@ public final class VisitLog {
             try {
                 if (!venista.app.features.Features.get(a, venista.app.features.Features.VISIT_LOG)) return true;
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return true;
                 I.searchTick(decor, search);
                 I.profileTick(a, decor, bar, title);
                 I.reelTick(decor, reelAuthor);
@@ -103,7 +123,8 @@ public final class VisitLog {
 
     private void searchTick(View decor, int searchId) {
         View v = searchId == 0 ? null : decor.findViewById(searchId);
-        String q = v instanceof EditText && v.isShown() ? ((EditText) v).getText().toString().trim() : "";
+        CharSequence rawQ = v instanceof EditText && v.isShown() ? ((EditText) v).getText() : null;
+        String q = rawQ == null ? "" : rawQ.toString().trim();
         long now = System.currentTimeMillis();
         if (!q.equals(query)) {
             query = q;
@@ -138,7 +159,10 @@ public final class VisitLog {
         String user = null;
         if (bar != null && bar.isShown()) {
             View t = titleId == 0 ? null : bar.findViewById(titleId);
-            if (t instanceof TextView) user = ((TextView) t).getText().toString().trim();
+            if (t instanceof TextView) {
+                CharSequence rawTitle = ((TextView) t).getText();
+                user = rawTitle == null ? null : rawTitle.toString().trim();
+            }
             if (user != null && !user.matches("[A-Za-z0-9._]{1,30}")) user = null;
         }
         long now = System.currentTimeMillis();
@@ -183,7 +207,9 @@ public final class VisitLog {
         if (authorId == 0 || decor == null) return;
         View v = decor.findViewById(authorId);
         if (!(v instanceof TextView) || !v.isShown()) return;
-        String user = ((TextView) v).getText().toString().trim();
+        CharSequence rawAuthor = ((TextView) v).getText();
+        if (rawAuthor == null) return;
+        String user = rawAuthor.toString().trim();
         if (user.startsWith("@")) user = user.substring(1);
         if (!user.matches("[A-Za-z0-9._]{1,30}")) return;
         long now = System.currentTimeMillis();

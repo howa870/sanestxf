@@ -172,6 +172,12 @@ public class AppHomeSheet {
 
     public void restartInstagram() {
         Intent intent = act.getPackageManager().getLaunchIntentForPackage(act.getPackageName());
+        if (intent == null) {
+            android.widget.Toast.makeText(act,
+                    isArabic() ? "تعذّر إعادة تشغيل التطبيق" : "Could not restart app",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_CLEAR_TASK);

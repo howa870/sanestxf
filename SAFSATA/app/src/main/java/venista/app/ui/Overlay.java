@@ -149,26 +149,36 @@ public abstract class Overlay {
 
         Screen(Activity a) {
             activity = a;
-            decor = a.getWindow().getDecorView();
+            decor = a.getWindow() == null ? null : a.getWindow().getDecorView();
             layer = new FrameLayout(a);
             layer.setTag("ifl_layer");
             layer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         }
 
         void begin() {
+            if (!(decor instanceof ViewGroup)) return;
+            ViewTreeObserver observer = decor.getViewTreeObserver();
+            if (observer == null || !observer.isAlive()) return;
             ((ViewGroup) decor).addView(layer, new FrameLayout.LayoutParams(-1, -1));
-            decor.getViewTreeObserver().addOnPreDrawListener(this);
+            observer.addOnPreDrawListener(this);
         }
 
         void end() {
-            ViewTreeObserver observer = decor.getViewTreeObserver();
-            if (observer.isAlive()) observer.removeOnPreDrawListener(this);
-            ((ViewGroup) decor).removeView(layer);
+            try {
+                if (decor != null) {
+                    ViewTreeObserver observer = decor.getViewTreeObserver();
+                    if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
+                    if (decor instanceof ViewGroup) ((ViewGroup) decor).removeView(layer);
+                } else if (layer.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) layer.getParent()).removeView(layer);
+                }
+            } catch (Throwable ignored) { }
             for (Pin pin : pins.values()) detach(pin);
             pins.clear();
         }
 
         @Override public boolean onPreDraw() {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed() || activity.getWindow() == null || decor == null) return true;
             try {
                 long now = SystemClock.uptimeMillis();
                 if (now - lastScan >= SCAN_MS) {
@@ -234,8 +244,11 @@ public abstract class Overlay {
         }
 
         private void detach(Pin pin) {
-            ViewGroup parent = pin.host != null ? pin.host : layer;
-            parent.removeView(pin.button);
+            try {
+                if (pin != null && pin.button != null && pin.button.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) pin.button.getParent()).removeView(pin.button);
+                }
+            } catch (Throwable ignored) { }
         }
 
         private void follow() {

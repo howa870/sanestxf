@@ -47,10 +47,19 @@ public final class DmMedia {
 
     /** A list of the newest media in your chats; tap one to save it. */
     public static void chooseVisual(Activity a) {
+        if (a == null) return;
         new Thread(() -> {
-            List<Item> items = new ArrayList<>();
-            for (Item i : recent(a.getApplicationContext())) if (i.kind != UrlCatalog.Kind.AUDIO) items.add(i);
-            a.runOnUiThread(() -> show(a, items));
+            try {
+                List<Item> items = new ArrayList<>();
+                for (Item i : recent(a.getApplicationContext())) if (i.kind != UrlCatalog.Kind.AUDIO) items.add(i);
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    show(a, items);
+                });
+            } catch (Throwable t) {
+                Diag.fail("dm.media.choose", t);
+                MediaGrab.toast(a, R.string.ifl_story_failed);
+            }
         }, "IflDmMedia").start();
     }
 
@@ -75,12 +84,19 @@ public final class DmMedia {
     }
 
     public static void saveVoiceLike(Activity a, String label, int newer) {
+        if (a == null) return;
         new Thread(() -> {
-            Item pick = pickVoice(a.getApplicationContext(), label, newer);
-            a.runOnUiThread(() -> {
-                if (pick == null) MediaGrab.toast(a, R.string.ifl_story_none);
-                else store(a, pick);
-            });
+            try {
+                Item pick = pickVoice(a.getApplicationContext(), label, newer);
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    if (pick == null) MediaGrab.toast(a, R.string.ifl_story_none);
+                    else store(a, pick);
+                });
+            } catch (Throwable t) {
+                Diag.fail("dm.voice.save", t);
+                MediaGrab.toast(a, R.string.ifl_story_failed);
+            }
         }, "IflDmMedia").start();
     }
 
@@ -90,12 +106,12 @@ public final class DmMedia {
      */
     public static void forwardVoiceLike(Activity a, String label, int newer) {
         new Thread(() -> {
-            Item pick = pickVoice(a.getApplicationContext(), label, newer);
-            if (pick == null) {
-                a.runOnUiThread(() -> MediaGrab.toast(a, R.string.ifl_story_none));
-                return;
-            }
             try {
+                Item pick = pickVoice(a.getApplicationContext(), label, newer);
+                if (pick == null) {
+                    a.runOnUiThread(() -> MediaGrab.toast(a, R.string.ifl_story_none));
+                    return;
+                }
                 java.io.File out = new java.io.File(a.getCacheDir(), "ifl_forward_voice.m4a");
                 try (InputStream in = new URL(pick.url).openStream();
                      java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) {
@@ -106,6 +122,7 @@ public final class DmMedia {
                 final venista.app.voice.VoiceMessageConverter.Result direct =
                         venista.app.voice.VoiceMessageConverter.passThrough(out, venista.app.voice.VoiceMessageConverter.DEFAULT_WAVEFORM_BARS);
                 a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
                     venista.app.voice.VoiceJob.startForward(a, android.net.Uri.fromFile(out), direct);
                     android.widget.Toast.makeText(a, Txt.s(R.string.ifl_voice_forward_pick), android.widget.Toast.LENGTH_LONG).show();
                     a.finish(); // back to the chat list: open the chat to send it to

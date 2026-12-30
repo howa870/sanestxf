@@ -28,7 +28,9 @@ public final class PostInfo {
 
     /** The author of the post whose ⋯ was tapped, or null. */
     public static String author(Activity a, float tapY) {
+        if (a == null || a.getWindow() == null) return null;
         View decor = a.getWindow().getDecorView();
+        if (decor == null) return null;
         int menuId = a.getResources().getIdentifier("media_option_button", "id", a.getPackageName());
         List<Rect> heads = new ArrayList<>();
         collectHeads(decor, menuId, heads, 0);
@@ -46,7 +48,9 @@ public final class PostInfo {
     }
 
     public static void show(Activity a, float tapY) {
+        if (a == null || a.getWindow() == null) return;
         View decor = a.getWindow().getDecorView();
+        if (decor == null) return;
         int menuId = a.getResources().getIdentifier("media_option_button", "id", a.getPackageName());
         List<Rect> heads = new ArrayList<>();
         collectHeads(decor, menuId, heads, 0);

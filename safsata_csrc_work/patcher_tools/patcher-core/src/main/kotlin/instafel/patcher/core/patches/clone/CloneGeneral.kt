@@ -295,9 +295,14 @@ class CloneGeneral: InstafelPatch() {
 
                 permissions.removeIf { perm ->
                     val permName = perm.getAttribute(TN_ANDROID_NAME)
-                    (0 until blacklistedPermissions.length()).any { i ->
+                    val blacklisted = (0 until blacklistedPermissions.length()).any { i ->
                         permName.startsWith(blacklistedPermissions.getString(i))
                     }
+                    if (blacklisted) {
+                        perm.parentNode?.removeChild(perm)
+                        Log.info("Removed blacklisted <${perm.tagName}>: $permName")
+                    }
+                    blacklisted
                 }
 
                 val renamedPermissions = mutableMapOf<String, String>()

@@ -95,6 +95,9 @@ public final class Archive extends SQLiteOpenHelper {
         if (o < 4) downloadV4Columns(db);
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger storyWrites = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicInteger liveWrites = new java.util.concurrent.atomic.AtomicInteger();
+
     /** Stores (or refreshes) one story's raw JSON, keyed by media id. */
     public void putStory(String mediaId, String username, long expire, String json) {
         if (mediaId == null || json == null) return;
@@ -105,7 +108,11 @@ public final class Archive extends SQLiteOpenHelper {
             v.put("expire", expire);
             v.put("json", json);
             v.put("at", System.currentTimeMillis());
-            getWritableDatabase().insertWithOnConflict("stories", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            SQLiteDatabase db = getWritableDatabase();
+            db.insertWithOnConflict("stories", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            if ((storyWrites.incrementAndGet() % 200) == 0) {
+                db.execSQL("DELETE FROM stories WHERE rowid NOT IN (SELECT rowid FROM stories ORDER BY at DESC LIMIT 1500)");
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -120,7 +127,11 @@ public final class Archive extends SQLiteOpenHelper {
             v.put("viewers", viewers);
             v.put("json", json);
             v.put("at", System.currentTimeMillis());
-            getWritableDatabase().insertWithOnConflict("lives", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            SQLiteDatabase db = getWritableDatabase();
+            db.insertWithOnConflict("lives", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            if ((liveWrites.incrementAndGet() % 200) == 0) {
+                db.execSQL("DELETE FROM lives WHERE rowid NOT IN (SELECT rowid FROM lives ORDER BY at DESC LIMIT 300)");
+            }
         } catch (Throwable ignored) { }
     }
 

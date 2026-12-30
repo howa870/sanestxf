@@ -68,21 +68,29 @@ public final class HiddenChatsUi {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
                 if (a.getClass().getName().startsWith("venista.")) return;
                 if (TRACKERS.containsKey(a)) return;
+                View decor = a.getWindow().getDecorView();
+                if (decor == null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Tracker t = new Tracker(a);
                 TRACKERS.put(a, t);
-                a.getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(t);
+                vto.addOnPreDrawListener(t);
             }
             @Override public void onActivityDestroyed(Activity a) {
                 Tracker t = TRACKERS.remove(a);
                 if (t != null) {
                     t.cancelPendingSearch();
                     try {
-                        a.getWindow().getDecorView().getViewTreeObserver().removeOnPreDrawListener(t);
+                        if (a != null && a.getWindow() != null && a.getWindow().getDecorView() != null) {
+                            ViewTreeObserver vto = a.getWindow().getDecorView().getViewTreeObserver();
+                            if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(t);
+                        }
                     } catch (Throwable ignored) { }
                 }
-                if (a.getClass().getName().endsWith("ModalActivity")) revealed = null;
+                if (a != null && a.getClass().getName().endsWith("ModalActivity")) revealed = null;
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
@@ -110,9 +118,10 @@ public final class HiddenChatsUi {
     }
 
     public static String nameAt(Activity a, int y) {
-        if (a == null || y <= 0) return "";
+        if (a == null || y <= 0 || a.getWindow() == null) return "";
         y += ComposeCollapser.touchShift; // the list is drawn with parts taken out: map back to the real row
         View decor = a.getWindow().getDecorView();
+        if (decor == null) return "";
         for (View host : hosts(a, decor)) {
             List<ComposeNodes.Node> nodes = ComposeNodes.read(host);
             for (ComposeNodes.Node row : rows(host, nodes)) {
@@ -132,7 +141,9 @@ public final class HiddenChatsUi {
 
     /** True while a chat list or inbox search is on screen (so "Hide chat" belongs in the menu). */
     public static boolean inChatList(Activity a) {
-        return !hosts(a, a.getWindow().getDecorView()).isEmpty();
+        if (a == null || a.getWindow() == null) return false;
+        View decor = a.getWindow().getDecorView();
+        return decor != null && !hosts(a, decor).isEmpty();
     }
 
     public static void hideFromMenu(Activity a, String name) {
@@ -360,6 +371,7 @@ public final class HiddenChatsUi {
         }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             try {
                 watchSearch();
                 java.util.Set<String> cached = HiddenChats.namesIfLoaded();
@@ -378,6 +390,7 @@ public final class HiddenChatsUi {
                     lastScan = 0;
                 }
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return true;
                 long now = SystemClock.uptimeMillis();
                 // read the list before anything is drawn, every frame while that is cheap: a hidden
                 // chat coming into view (opening the inbox, scrolling, a refresh) is cut out in the
@@ -390,11 +403,10 @@ public final class HiddenChatsUi {
                         if (!same || !c.host.isShown() || !ComposeNodes.boundsOf(c.host, c.id, r) || !fits(c.host, r)) { lost = true; break; }
                     }
                 }
-                boolean folds = false;
                 if (lost || now - lastScan > (scanCost < 6 ? 0 : 120)) {
                     long t0 = SystemClock.uptimeMillis();
                     lastScan = t0;
-                    folds = scan(decor);
+                    scan(decor);
                     scanCost = SystemClock.uptimeMillis() - t0;
                     if (scanCost > slowest) { slowest = scanCost; Trace.step("hidden.scan", "slowest list read so far: " + scanCost + " ms"); }
                 }
@@ -408,8 +420,6 @@ public final class HiddenChatsUi {
                     }
                 }
                 collapse();
-                // a row was just folded: skip at most 2 frames so the list never stalls
-                if (folds && skipped++ < 2) return false;
                 skipped = 0;
             } catch (Throwable t) {
                 Diag.fail("hidden.error", t);
@@ -469,7 +479,7 @@ public final class HiddenChatsUi {
             v.setTranslationX(at.left - origin[0]);
             v.setTranslationY(at.top - origin[1]);
             ViewGroup.LayoutParams lp = v.getLayoutParams();
-            if (lp.width != at.width() || lp.height != at.height()) {
+            if (lp != null && (lp.width != at.width() || lp.height != at.height())) {
                 lp.width = at.width();
                 lp.height = at.height();
                 v.setLayoutParams(lp);
@@ -554,34 +564,52 @@ public final class HiddenChatsUi {
         }
 
         private void fold(View row, String chatNameNorm) {
+            if (row == null) return;
             ViewGroup.LayoutParams lp = row.getLayoutParams();
             if (lp == null) return;
             int[] old = {lp.height, 0, 0};
             if (lp instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
                 old[1] = m.topMargin; old[2] = m.bottomMargin;
-                m.topMargin = 0; m.bottomMargin = 0;
             }
             folded.put(row, new FoldedRow(old, chatNameNorm));
             row.setAlpha(0f); // gone in this very frame, before the list lays out again
-            lp.height = 0;
-            row.setLayoutParams(lp);
+            row.post(() -> {
+                try {
+                    if (!folded.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur == null) return;
+                    if (cur instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) cur;
+                        m.topMargin = 0; m.bottomMargin = 0;
+                    }
+                    cur.height = 0;
+                    row.setLayoutParams(cur);
+                } catch (Throwable ignored) { }
+            });
             Diag.note("hidden.fold", "folded rows: " + folded.size());
         }
 
         private void unfold(View row) {
             FoldedRow fr = folded.remove(row);
+            if (row == null) return;
             row.setAlpha(1f);
             if (row.getVisibility() != View.VISIBLE) row.setVisibility(View.VISIBLE);
-            ViewGroup.LayoutParams lp = row.getLayoutParams();
-            if (fr == null || lp == null) return;
-            lp.height = fr.old[0];
-            if (lp instanceof ViewGroup.MarginLayoutParams) {
-                ((ViewGroup.MarginLayoutParams) lp).topMargin = fr.old[1];
-                ((ViewGroup.MarginLayoutParams) lp).bottomMargin = fr.old[2];
-            }
-            row.setLayoutParams(lp);
-            row.requestLayout();
+            if (fr == null) return;
+            row.post(() -> {
+                try {
+                    if (folded.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur == null) return;
+                    cur.height = fr.old[0];
+                    if (cur instanceof ViewGroup.MarginLayoutParams) {
+                        ((ViewGroup.MarginLayoutParams) cur).topMargin = fr.old[1];
+                        ((ViewGroup.MarginLayoutParams) cur).bottomMargin = fr.old[2];
+                    }
+                    row.setLayoutParams(cur);
+                    row.requestLayout();
+                } catch (Throwable ignored) { }
+            });
         }
 
         /** Returns true when a row was folded or unfolded (the list must lay out again). */
@@ -639,6 +667,7 @@ public final class HiddenChatsUi {
         }
 
         private void ensureLayer(View decor) {
+            if (!(decor instanceof ViewGroup)) return;
             if (layer != null && layer.getParent() == decor) return;
             layer = new FrameLayout(a);
             layer.setClickable(false);
@@ -658,8 +687,11 @@ public final class HiddenChatsUi {
          * and read-only verification so normal searches never freeze or trigger lockouts.
          */
         private void watchSearch() {
+            if (a == null || a.getWindow() == null) return;
+            View decor = a.getWindow().getDecorView();
+            if (decor == null) return;
             int sid = id(a, "search_bar_real_field");
-            View v = sid == 0 ? null : a.getWindow().getDecorView().findViewById(sid);
+            View v = sid == 0 ? null : decor.findViewById(sid);
             if (!(v instanceof EditText) || WATCHED.containsKey(v)) return;
             final EditText field = (EditText) v;
             WATCHED.put(field, Boolean.TRUE);
@@ -846,10 +878,12 @@ public final class HiddenChatsUi {
             }
             b.build().authenticate(new CancellationSignal(), a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    if (a.isFinishing() || a.isDestroyed()) return;
                     ok.run();
                 }
 
                 @Override public void onAuthenticationError(int code, CharSequence msg) {
+                    if (a.isFinishing() || a.isDestroyed()) return;
                     if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                             || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
                         return;

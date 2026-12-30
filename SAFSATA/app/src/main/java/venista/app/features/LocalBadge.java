@@ -25,7 +25,8 @@ public final class LocalBadge {
     static String USER_CLASS = "__IFL_BADGE_USER_CLASS__";
     /** UserSession backing String field name for the numeric logged-in user ID, written by FollowGateHooks. */
     static String SESSION_USER_ID_FIELD = "__IFL_SESSION_USER_ID_FIELD__";
-    private static Field nameOnly;
+    private static volatile Field nameOnly;
+    private static volatile android.app.Application cachedApp;
 
     /** True for Instagram's user objects. */
     public static boolean isUser(Object o) {
@@ -48,8 +49,8 @@ public final class LocalBadge {
             return null;
         }
     }
-    private static java.util.Set<String> listed;
-    private static Field usernameField, blueField;
+    private static volatile java.util.Set<String> listed;
+    private static volatile Field usernameField, blueField;
 
     /** Accounts that get the badge: listed usernames (from the repository file). */
     /**
@@ -58,6 +59,9 @@ public final class LocalBadge {
      */
     public static void warm(android.content.Context c) {
         try {
+            if (c != null && cachedApp == null && c.getApplicationContext() instanceof android.app.Application) {
+                cachedApp = (android.app.Application) c.getApplicationContext();
+            }
             String s = c.getSharedPreferences("ifl_badge", 0).getString("self", null);
             if (s != null && selfName == null) selfName = s;
             listed("-");
@@ -117,8 +121,8 @@ public final class LocalBadge {
 
     private static volatile String selfId;
     private static volatile Class<?> cls;
-    private static Field idField, verifiedField;
-    private static boolean broken;
+    private static volatile Field idField, verifiedField;
+    private static volatile boolean broken;
 
     private LocalBadge() {}
 
@@ -142,7 +146,16 @@ public final class LocalBadge {
         }
     }
 
-    private static final java.util.Map<Class<?>, java.lang.reflect.Method> STRING_GETTER = new java.util.HashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method> STRING_GETTER = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.lang.reflect.Method NO_METHOD;
+    static {
+        java.lang.reflect.Method sentinel = null;
+        try {
+            sentinel = LocalBadge.class.getDeclaredMethod("noMethodSentinel");
+        } catch (Throwable ignored) { }
+        NO_METHOD = sentinel;
+    }
+    private static void noMethodSentinel() {}
     // String.hashCode of the keys a user's ID is stored under in Instagram's GraphQL ("Pando") trees
     private static final int[] ID_KEYS = {"id".hashCode(), "pk".hashCode(), "strong_id__".hashCode(), "pk_id".hashCode()};
 
@@ -158,21 +171,7 @@ public final class LocalBadge {
     private static Boolean pandoAnswer(Object tree, Boolean value) {
         if (tree == null || broken || !Features.localBadge()) return value;
         try {
-            java.lang.reflect.Method m;
-            Class<?> c = tree.getClass();
-            synchronized (STRING_GETTER) {
-                if (!STRING_GETTER.containsKey(c)) {
-                    java.lang.reflect.Method found = null;
-                    for (String name : new String[]{"getOptionalStringValueByHashCode", "getStringValueByHashCode"}) {
-                        try {
-                            found = c.getMethod(name, int.class);
-                            break;
-                        } catch (NoSuchMethodException ignored) { }
-                    }
-                    STRING_GETTER.put(c, found);
-                }
-                m = STRING_GETTER.get(c);
-            }
+            java.lang.reflect.Method m = stringGetterFor(tree.getClass());
             if (m == null) return value;
             try {
                 Object u = m.invoke(tree, USERNAME_KEY);
@@ -215,18 +214,22 @@ public final class LocalBadge {
     private static final int IS_PRIVATE_KEY = "is_private".hashCode();
 
     private static java.lang.reflect.Method stringGetterFor(Class<?> c) {
-        synchronized (STRING_GETTER) {
-            if (STRING_GETTER.containsKey(c)) return STRING_GETTER.get(c);
-            java.lang.reflect.Method found = null;
-            for (String name : new String[]{"getOptionalStringValueByHashCode", "getStringValueByHashCode"}) {
-                try {
-                    found = c.getMethod(name, int.class);
-                    break;
-                } catch (NoSuchMethodException ignored) { }
-            }
-            STRING_GETTER.put(c, found);
+        if (c == null) return null;
+        java.lang.reflect.Method cached = STRING_GETTER.get(c);
+        if (cached != null) return cached == NO_METHOD ? null : cached;
+        java.lang.reflect.Method found = null;
+        for (String name : new String[]{"getOptionalStringValueByHashCode", "getStringValueByHashCode"}) {
+            try {
+                found = c.getMethod(name, int.class);
+                break;
+            } catch (NoSuchMethodException ignored) { }
+        }
+        if (found != null) {
+            STRING_GETTER.putIfAbsent(c, found);
             return found;
         }
+        if (NO_METHOD != null) STRING_GETTER.putIfAbsent(c, NO_METHOD);
+        return null;
     }
 
     private static boolean isFollowGateKey(int hash) {
@@ -253,32 +256,36 @@ public final class LocalBadge {
     public static Boolean tree(Object tree, int hash, Boolean value) {
         try {
             MediaCapture.consider(tree); // capture stories/lives streaming past (deduped per tree)
-            if (isFollowGateKey(hash)) {
-                rememberUsernameIfPresent(tree);
-                FollowGate.observeTreeBoolean(tree, hash, value);
-                return value;
-            }
-            if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
-            FollowGate.observeTree(tree);
-            Diag.hit("badge.tree_asks");
-            Boolean out = pandoAnswer(tree, value);
-            rememberUsernameIfPresent(tree);
-            if (venista.app.trace.Trace.deepFast()) {
-                try {
-                    java.lang.reflect.Method m = stringGetterFor(tree.getClass());
-                    Object u = m == null ? null : m.invoke(tree, USERNAME_KEY);
-                    String key = u + "=" + out + "/" + hash;
-                    // only the accounts that should carry the badge: the rest is noise
-                    if (u != null && shows(String.valueOf(u)) && LOGGED.add(key) && LOGGED.size() < 300)
-                        venista.app.trace.Trace.step("badge", "graph asks " + (hash == SHOW_BLUE ? "show-badge" : "is_verified") + " of @" + u + " -> " + out
-                                + (shows(String.valueOf(u)) ? " (should be verified)" : ""));
-                } catch (Throwable ignored) { }
-            }
-            if (asks++ < 2) Diag.note("badge.tree", "asked, ids=" + idsOf(tree) + " self=…" + (selfId == null ? "?" : selfId.substring(Math.max(0, selfId.length() - 4))) + " -> " + out);
-            return OWN_DRAWING ? value : out;
+            return treeInternal(tree, hash, value);
         } catch (Throwable ignored) {
             return value;
         }
+    }
+
+    private static Boolean treeInternal(Object tree, int hash, Boolean value) {
+        if (isFollowGateKey(hash)) {
+            rememberUsernameIfPresent(tree);
+            FollowGate.observeTreeBoolean(tree, hash, value);
+            return value;
+        }
+        if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
+        FollowGate.observeTree(tree);
+        Diag.hit("badge.tree_asks");
+        Boolean out = pandoAnswer(tree, value);
+        rememberUsernameIfPresent(tree);
+        if (venista.app.trace.Trace.deepFast()) {
+            try {
+                java.lang.reflect.Method m = stringGetterFor(tree.getClass());
+                Object u = m == null ? null : m.invoke(tree, USERNAME_KEY);
+                String key = u + "=" + out + "/" + hash;
+                // only the accounts that should carry the badge: the rest is noise
+                if (u != null && shows(String.valueOf(u)) && LOGGED.add(key) && LOGGED.size() < 300)
+                    venista.app.trace.Trace.step("badge", "graph asks " + (hash == SHOW_BLUE ? "show-badge" : "is_verified") + " of @" + u + " -> " + out
+                            + (shows(String.valueOf(u)) ? " (should be verified)" : ""));
+            } catch (Throwable ignored) { }
+        }
+        if (asks.getAndIncrement() < 2) Diag.note("badge.tree", "asked, ids=" + idsOf(tree) + " self=…" + (selfId == null ? "?" : selfId.substring(Math.max(0, selfId.length() - 4))) + " -> " + out);
+        return OWN_DRAWING ? value : out;
     }
 
     /** Primitive version for the trees' non-optional boolean lookups. */
@@ -291,20 +298,20 @@ public final class LocalBadge {
                 return value;
             }
             if (hash != IS_VERIFIED && hash != SHOW_BLUE) return value;
-            Boolean b = tree(tree, hash, value);
+            Boolean b = treeInternal(tree, hash, value);
             return b != null && b;
         } catch (Throwable ignored) {
             return value;
         }
     }
 
-    private static int asks;
+    private static final java.util.concurrent.atomic.AtomicInteger asks = new java.util.concurrent.atomic.AtomicInteger();
     private static final java.util.Set<String> LOGGED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     private static String idsOf(Object tree) {
         StringBuilder sb = new StringBuilder();
         try {
-            java.lang.reflect.Method m = STRING_GETTER.get(tree.getClass());
+            java.lang.reflect.Method m = stringGetterFor(tree.getClass());
             if (m == null) return "no-getter";
             for (int key : ID_KEYS) {
                 Object v;
@@ -340,8 +347,12 @@ public final class LocalBadge {
                     selfName = (String) n;
                     Diag.note("badge.self_name", "known");
                     try {
-                        android.app.Application app = (android.app.Application) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
-                        app.getSharedPreferences("ifl_badge", 0).edit().putString("self", selfName).apply();
+                        android.app.Application app = cachedApp;
+                        if (app == null) {
+                            app = (android.app.Application) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+                            if (app != null) cachedApp = app;
+                        }
+                        if (app != null) app.getSharedPreferences("ifl_badge", 0).edit().putString("self", selfName).apply();
                     } catch (Throwable ignored) { }
                 }
             }

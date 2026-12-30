@@ -329,13 +329,13 @@ public final class HomeButton extends Overlay {
 
     private static int statusBarTop(Screen screen) {
         try {
-            if (Build.VERSION.SDK_INT >= 30 && screen.decor.getRootWindowInsets() != null) {
-                return screen.decor.getRootWindowInsets()
-                        .getInsets(android.view.WindowInsets.Type.statusBars()).top;
+            if (screen == null || screen.decor == null) return 0;
+            android.view.WindowInsets insets = Build.VERSION.SDK_INT >= 23 ? screen.decor.getRootWindowInsets() : null;
+            if (insets == null) return 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                return insets.getInsets(android.view.WindowInsets.Type.statusBars()).top;
             }
-            if (Build.VERSION.SDK_INT >= 23 && screen.decor.getRootWindowInsets() != null) {
-                return screen.decor.getRootWindowInsets().getSystemWindowInsetTop();
-            }
+            return insets.getSystemWindowInsetTop();
         } catch (Throwable ignored) { }
         return 0;
     }
@@ -351,7 +351,8 @@ public final class HomeButton extends Overlay {
     }
 
     private static void toggleQuickPanel(final Activity a, final View anchor) {
-        if (a == null || a.isFinishing() || a.isDestroyed() || anchor == null) return;
+        if (a == null || a.isFinishing() || a.isDestroyed() || anchor == null
+                || !anchor.isAttachedToWindow() || a.getWindow() == null || a.getWindow().getDecorView() == null) return;
         PopupWindow existing = OPEN_PANELS.get(a);
         if (existing != null && existing.isShowing()) {
             dismissPanel(a);
@@ -449,7 +450,12 @@ public final class HomeButton extends Overlay {
         int desiredY = loc[1] + anchor.getHeight() + SafsataStyle.dp(a, 8);
 
         try {
-            pw.showAtLocation(anchor.getRootView(), Gravity.NO_GRAVITY, desiredX, desiredY);
+            View root = a.getWindow() != null ? a.getWindow().getDecorView() : anchor.getRootView();
+            if (root != null && root.isAttachedToWindow()) {
+                pw.showAtLocation(root, Gravity.NO_GRAVITY, desiredX, desiredY);
+            } else {
+                OPEN_PANELS.remove(a);
+            }
         } catch (Throwable ignored) {
             OPEN_PANELS.remove(a);
         }
@@ -506,21 +512,24 @@ public final class HomeButton extends Overlay {
                 ar ? "الوضع الليلي" : "Dark Mode"
         };
         int checked = SafsataStyle.isDark(a) ? 1 : 0;
-        new AlertDialog.Builder(a, SafsataStyle.dialogTheme(a))
-                .setTitle(ar ? "المظهر" : "Appearance")
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    String selected = keys[which];
-                    dialog.dismiss();
-                    SafsataStyle.setMode(a, selected);
-                    Toast.makeText(
-                            a.getApplicationContext(),
-                            SafsataStyle.MODE_LIGHT.equals(selected)
-                                    ? (ar ? "تم تفعيل الوضع النهاري" : "Light mode enabled")
-                                    : (ar ? "تم تفعيل الوضع الليلي" : "Dark mode enabled"),
-                            Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
-                .show();
+        try {
+            new AlertDialog.Builder(a, SafsataStyle.dialogTheme(a))
+                    .setTitle(ar ? "المظهر" : "Appearance")
+                    .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                        String selected = keys[which];
+                        try { dialog.dismiss(); } catch (Throwable ignored) { }
+                        if (a.isFinishing() || a.isDestroyed()) return;
+                        SafsataStyle.setMode(a, selected);
+                        Toast.makeText(
+                                a.getApplicationContext(),
+                                SafsataStyle.MODE_LIGHT.equals(selected)
+                                        ? (ar ? "تم تفعيل الوضع النهاري" : "Light mode enabled")
+                                        : (ar ? "تم تفعيل الوضع الليلي" : "Dark mode enabled"),
+                                Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton(ar ? "إلغاء" : "Cancel", null)
+                    .show();
+        } catch (Throwable ignored) { }
     }
 
     private static final class PanelIconDrawable extends Drawable {

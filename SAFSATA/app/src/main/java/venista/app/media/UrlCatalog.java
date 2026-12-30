@@ -50,6 +50,8 @@ public final class UrlCatalog {
     }
 
     private static final int MAX = 300;
+    private static final java.util.regex.Pattern ASSET_PATTERN =
+            java.util.regex.Pattern.compile("\"(?:XPV_ASSET_ID|ASSET_ID|VIDEO_ID)\"\\s*:\\s*\"?(\\d{5,})");
     private static final LinkedHashMap<String, Entry> ENTRIES = new LinkedHashMap<>();
 
     private UrlCatalog() {}
@@ -223,7 +225,7 @@ public final class UrlCatalog {
     public static String assetOf(String url) {
         String json = PostButtons.tag(url);
         if (json.isEmpty()) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"(?:XPV_ASSET_ID|ASSET_ID|VIDEO_ID)\"\\s*:\\s*\"?(\\d{5,})").matcher(json);
+        java.util.regex.Matcher m = ASSET_PATTERN.matcher(json);
         return m.find() ? m.group(1) : null;
     }
 

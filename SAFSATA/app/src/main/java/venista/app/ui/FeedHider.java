@@ -46,13 +46,18 @@ public final class FeedHider {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
+                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return;
                 Watcher w = (Watcher) decor.getTag(0x7f0f1f0c);
                 if (w == null) {
+                    ViewTreeObserver vto = decor.getViewTreeObserver();
+                    if (vto == null || !vto.isAlive()) return;
                     w = new Watcher(a);
                     decor.setTag(0x7f0f1f0c, w);
-                    decor.getViewTreeObserver().addOnPreDrawListener(w);
+                    vto.addOnPreDrawListener(w);
                 }
                 w.tabs = hiddenTabs(a); // settings may have changed
             }
@@ -61,7 +66,21 @@ public final class FeedHider {
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a == null || a.getWindow() == null) return;
+                    View decor = a.getWindow().getDecorView();
+                    if (decor == null) return;
+                    Object tag = decor.getTag(0x7f0f1f0c);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f0c, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -84,12 +103,13 @@ public final class FeedHider {
         int id(String n) { return a.getResources().getIdentifier(n, "id", a.getPackageName()); }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 120) return true;
             last = now;
-            boolean changed = false;
             try {
                 View decor = a.getWindow().getDecorView();
+                if (decor == null) return true;
                 tabs = hiddenTabs(a);
                 for (String t : TABS) {
                     int i = id(t);
@@ -104,10 +124,11 @@ public final class FeedHider {
                 boolean sugg = Features.get(a, Features.HIDE_SUGGESTED_POSTS);
                 boolean counts = Features.get(a, Features.HIDE_COUNTS);
                 // Home feed only (an opened post of an account you do not follow also has a Follow button).
-                View home = decor.findViewById(id("feed_tab"));
+                int feedTabId = id("feed_tab");
+                View home = feedTabId == 0 ? null : decor.findViewById(feedTabId);
                 boolean onHome = a.getClass().getName().endsWith("InstagramMainActivity") && home != null && home.isSelected();
-                if (sugg && onHome) changed = suggested(decor);
-                else if (!folded.isEmpty()) { for (View r : new java.util.ArrayList<>(folded.keySet())) unfold(r); changed = true; }
+                if (sugg && onHome) suggested(decor);
+                else if (!folded.isEmpty()) { for (View r : new java.util.ArrayList<>(folded.keySet())) unfold(r); }
                 if (counts) {
                     counts(decor, 0);
                 } else if (!hiddenCounts.isEmpty()) {
@@ -122,7 +143,6 @@ public final class FeedHider {
             } catch (Throwable t) {
                 Diag.fail("feed.hider", t);
             }
-            if (changed && skipped++ < 2) return false;
             skipped = 0;
             return true;
         }
@@ -207,21 +227,39 @@ public final class FeedHider {
         }
 
         private void fold(View row) {
+            if (row == null) return;
             ViewGroup.LayoutParams lp = row.getLayoutParams();
             if (lp == null) return;
             folded.put(row, new int[]{lp.height});
             row.setAlpha(0f);
-            lp.height = 1;
-            row.setLayoutParams(lp);
+            row.post(() -> {
+                try {
+                    if (!folded.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur != null && cur.height != 1) {
+                        cur.height = 1;
+                        row.setLayoutParams(cur);
+                    }
+                } catch (Throwable ignored) { }
+            });
         }
 
         private void unfold(View row) {
             int[] old = folded.remove(row);
+            if (row == null) return;
             row.setAlpha(1f);
-            ViewGroup.LayoutParams lp = row.getLayoutParams();
-            if (old == null || lp == null) return;
-            lp.height = old[0];
-            row.setLayoutParams(lp);
+            if (old == null) return;
+            final int targetH = old[0];
+            row.post(() -> {
+                try {
+                    if (folded.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur != null && cur.height != targetH) {
+                        cur.height = targetH;
+                        row.setLayoutParams(cur);
+                    }
+                } catch (Throwable ignored) { }
+            });
         }
 
         // ---- numbers ----

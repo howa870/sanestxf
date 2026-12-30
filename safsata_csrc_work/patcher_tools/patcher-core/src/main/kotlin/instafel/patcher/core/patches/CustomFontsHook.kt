@@ -146,7 +146,7 @@ class CustomFontsHook : InstafelPatch() {
                     if (t.startsWith(".method") && !t.contains(" static ") && Regex(""" \w+\(Landroid/content/Context;\)Ljava/lang/Boolean;$""").containsMatchIn(t)) {
                         val localsAt = (i + 1 until minOf(i + 6, content.size)).firstOrNull { content[it].trim().startsWith(".locals") }
                         if (localsAt != null) {
-                            val locals = content[localsAt].trim().split(" ").last().toIntOrNull() ?: 0
+                            val locals = content[localsAt].trim().split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
                             if (locals < 1) content[localsAt] = "    .locals 1"
                             content.add(localsAt + 1, """
     invoke-static {}, Lvenista/app/font/FontManager;->emojiReplaced()Z
@@ -187,7 +187,7 @@ class CustomFontsHook : InstafelPatch() {
                                 && Regex("""\(Ljava/lang/CharSequence;I*\)Ljava/lang/CharSequence;$""").containsMatchIn(t)) {
                                 val la = (j + 1 until minOf(j + 6, lines.size)).firstOrNull { lines[it].trim().startsWith(".locals") }
                                 if (la != null) {
-                                    val locals = lines[la].trim().split(" ").last().toIntOrNull() ?: 0
+                                    val locals = lines[la].trim().split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
                                     if (locals < 1) lines[la] = "    .locals 1"
                                     lines.add(la + 1, """
     invoke-static {}, Lvenista/app/font/FontManager;->emojiReplaced()Z

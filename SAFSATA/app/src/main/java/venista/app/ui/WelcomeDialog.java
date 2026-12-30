@@ -181,7 +181,9 @@ public final class WelcomeDialog {
                 return;
             }
         } catch (Throwable ignored) { }
-        activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(venista.app.sec.Vt.g(6) + CHANNEL)));
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(venista.app.sec.Vt.g(6) + CHANNEL)));
+        } catch (Throwable ignored) { }
     }
 
     private static int dp(Activity a, int v) {

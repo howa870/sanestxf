@@ -57,19 +57,37 @@ public final class UiHider {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
+                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f0f) != null) return;
+                if (decor == null || decor.getTag(0x7f0f1f0f) != null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Watcher w = new Watcher(a);
                 decor.setTag(0x7f0f1f0f, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
+                vto.addOnPreDrawListener(w);
             }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a == null || a.getWindow() == null) return;
+                    View decor = a.getWindow().getDecorView();
+                    if (decor == null) return;
+                    Object tag = decor.getTag(0x7f0f1f0f);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f0f, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
@@ -83,6 +101,7 @@ public final class UiHider {
         Watcher(Activity a) { this.a = a; }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 150) return true;
             last = now;
@@ -117,7 +136,8 @@ public final class UiHider {
                     }
                 }
                 if (on.isEmpty()) return true;
-                walk(a.getWindow().getDecorView(), on, 0);
+                View decor = a.getWindow().getDecorView();
+                if (decor != null) walk(decor, on, 0);
             } catch (Throwable t) {
                 Diag.fail("ui.hider", t);
             }

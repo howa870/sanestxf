@@ -30,43 +30,63 @@ public final class ThreadsHider {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
+                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().endsWith("InstagramMainActivity")) return;
+                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor.getTag(0x7f0f1f01) != null) return;
+                if (decor == null || decor.getTag(0x7f0f1f01) != null) return;
+                ViewTreeObserver vto = decor.getViewTreeObserver();
+                if (vto == null || !vto.isAlive()) return;
                 Watcher w = new Watcher(a, decor);
                 decor.setTag(0x7f0f1f01, w);
-                decor.getViewTreeObserver().addOnPreDrawListener(w);
+                vto.addOnPreDrawListener(w);
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) { }
+            @Override public void onActivityDestroyed(Activity a) {
+                try {
+                    if (a == null || a.getWindow() == null) return;
+                    View decor = a.getWindow().getDecorView();
+                    if (decor == null) return;
+                    Object tag = decor.getTag(0x7f0f1f01);
+                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
+                        ViewTreeObserver vto = decor.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
+                        }
+                        decor.setTag(0x7f0f1f01, null);
+                    }
+                } catch (Throwable ignored) { }
+            }
         });
     }
 
     private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
+        final Activity a;
         final View decor;
         final int tifu, list;
         int folds;
         int skipped;
 
         Watcher(Activity a, View decor) {
+            this.a = a;
             this.decor = decor;
             tifu = a.getResources().getIdentifier("tifu_media_layout", "id", a.getPackageName());
             list = a.getResources().getIdentifier("list", "id", a.getPackageName());
         }
 
         @Override public boolean onPreDraw() {
+            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null || decor == null) return true;
             try {
                 boolean on = Features.hideThreads();
-                boolean changed = false;
                 // give rows back their height when they no longer hold a Threads card
                 for (View row : new ArrayList<>(FOLDED.keySet())) {
+                    if (row == null || !row.isAttachedToWindow()) { FOLDED.remove(row); continue; }
                     if (!on || !threadsUnit(row)) {
                         unfold(row);
-                        changed = true;
                     }
                 }
                 if (on && list != 0) {
@@ -75,15 +95,13 @@ public final class ThreadsHider {
                         ViewGroup g = (ViewGroup) l;
                         for (int i = 0; i < g.getChildCount(); i++) {
                             View row = g.getChildAt(i);
-                            if (!FOLDED.containsKey(row) && threadsUnit(row)) {
+                            if (row != null && !FOLDED.containsKey(row) && threadsUnit(row)) {
                                 fold(row);
-                                changed = true;
                             }
                         }
                     }
                 }
-                if (profilePass()) changed = true;
-                if (changed && skipped++ < 2) return false; // cap skips so feed refresh never freezes
+                profilePass();
                 skipped = 0;
                 return true;
             } catch (Throwable t) {
@@ -248,6 +266,7 @@ public final class ThreadsHider {
         }
 
         private void fold(View row) {
+            if (row == null) return;
             ViewGroup.LayoutParams lp = row.getLayoutParams();
             if (lp == null) return;
             int[] old = {lp.height, 0, 0};
@@ -255,26 +274,45 @@ public final class ThreadsHider {
                 ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
                 old[1] = m.topMargin;
                 old[2] = m.bottomMargin;
-                m.topMargin = 0;
-                m.bottomMargin = 0;
             }
             FOLDED.put(row, old);
-            lp.height = 0;
-            row.setLayoutParams(lp);
+            row.setAlpha(0f);
+            row.post(() -> {
+                try {
+                    if (!FOLDED.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur == null) return;
+                    if (cur instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) cur;
+                        m.topMargin = 0;
+                        m.bottomMargin = 0;
+                    }
+                    cur.height = 0;
+                    row.setLayoutParams(cur);
+                } catch (Throwable ignored) { }
+            });
             folds++;
             Diag.note("threads.hidden", "Threads cards folded: " + folds);
         }
 
         private void unfold(View row) {
             int[] old = FOLDED.remove(row);
-            ViewGroup.LayoutParams lp = row.getLayoutParams();
-            if (old == null || lp == null) return;
-            lp.height = old[0];
-            if (lp instanceof ViewGroup.MarginLayoutParams) {
-                ((ViewGroup.MarginLayoutParams) lp).topMargin = old[1];
-                ((ViewGroup.MarginLayoutParams) lp).bottomMargin = old[2];
-            }
-            row.setLayoutParams(lp);
+            if (row == null) return;
+            row.setAlpha(1f);
+            if (old == null) return;
+            row.post(() -> {
+                try {
+                    if (FOLDED.containsKey(row) || !row.isAttachedToWindow()) return;
+                    ViewGroup.LayoutParams cur = row.getLayoutParams();
+                    if (cur == null) return;
+                    cur.height = old[0];
+                    if (cur instanceof ViewGroup.MarginLayoutParams) {
+                        ((ViewGroup.MarginLayoutParams) cur).topMargin = old[1];
+                        ((ViewGroup.MarginLayoutParams) cur).bottomMargin = old[2];
+                    }
+                    row.setLayoutParams(cur);
+                } catch (Throwable ignored) { }
+            });
         }
     }
 }

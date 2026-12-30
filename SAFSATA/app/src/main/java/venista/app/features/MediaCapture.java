@@ -5,15 +5,20 @@ import android.app.Application;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.regex.Pattern;
 
 import venista.app.archive.Archive;
 import venista.app.trace.Trace;
@@ -34,15 +39,49 @@ public final class MediaCapture {
     private static final int DASH_ABR = "dash_abr_playback_url".hashCode();
     private static final int DASH_PLAYBACK = "dash_playback_url".hashCode();
 
-    private static final Map<Class<?>, Method> STRING_GETTER = new HashMap<>();
-    private static final Map<Class<?>, Method> JSON_WRITER = new HashMap<>();
-    // every tree instance is probed once; sized/weak so it never holds memory or trees alive
-    private static final Map<Object, Boolean> SEEN = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Pattern MEDIA_ID_PATTERN = Pattern.compile("\\d+_\\d+");
+    private static final int SEEN_MASK = 511;
+    // Lock-free identity ring using WeakReference: never acquires a global lock and never calls
+    // native Pando TreeJNI.hashCode()/equals() (which can crash on partially initialized/freed trees).
+    private static final AtomicReferenceArray<WeakReference<Object>> SEEN = new AtomicReferenceArray<>(SEEN_MASK + 1);
+    private static final ConcurrentHashMap<Class<?>, Method> STRING_GETTER = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> JSON_WRITER = new ConcurrentHashMap<>();
+    private static final Method NO_METHOD;
+    static {
+        Method sentinel = null;
+        try {
+            sentinel = MediaCapture.class.getDeclaredMethod("noMethodSentinel");
+        } catch (Throwable ignored) { }
+        NO_METHOD = sentinel;
+    }
+    private static void noMethodSentinel() {}
 
-    private static int stories, lives;
-    // Instagram looks up many keys on the same tree back-to-back; a per-thread "last tree seen"
-    // collapses that run to a reference compare, so only genuinely new trees reach the shared map.
-    private static final ThreadLocal<Object> LAST = new ThreadLocal<>();
+    // Bounded daemon executor for JSON parsing and SQLite persistence off the UI/Pando hot path.
+    private static final ThreadPoolExecutor IO_EXEC = new ThreadPoolExecutor(
+            1, 1, 30L, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<Runnable>(64),
+            r -> {
+                Thread t = new Thread(r, "IflMediaCapture");
+                t.setDaemon(true);
+                t.setPriority(Thread.MIN_PRIORITY);
+                return t;
+            },
+            new ThreadPoolExecutor.DiscardOldestPolicy());
+
+    private static volatile Application cachedApp;
+    private static final AtomicInteger stories = new AtomicInteger();
+    private static final AtomicInteger lives = new AtomicInteger();
+    // Instagram looks up many keys on the same tree back-to-back; a per-thread WeakReference
+    // collapses that run to a reference compare without pinning old trees in memory.
+    private static final ThreadLocal<WeakReference<Object>> LAST = new ThreadLocal<>();
+
+    private static boolean markSeen(Object tree) {
+        int idx = System.identityHashCode(tree) & SEEN_MASK;
+        WeakReference<Object> existing = SEEN.get(idx);
+        if (existing != null && existing.get() == tree) return false;
+        SEEN.set(idx, new WeakReference<>(tree));
+        return true;
+    }
 
     /**
      * Cheap per-tree gate, then capture. Called for every GraphQL boolean lookup via the badge hook,
@@ -52,9 +91,10 @@ public final class MediaCapture {
     public static void consider(Object tree) {
         if (tree == null) return;
         try {
-            if (tree == LAST.get()) return;
-            LAST.set(tree);
-            if (SEEN.put(tree, Boolean.TRUE) != null) return; // already handled this instance
+            WeakReference<Object> lastRef = LAST.get();
+            if (lastRef != null && lastRef.get() == tree) return;
+            LAST.set(new WeakReference<>(tree));
+            if (!markSeen(tree)) return;
             Method g = stringGetter(tree.getClass());
             if (g == null) return;
             String bcast = str(g, tree, BROADCAST_ID);
@@ -65,38 +105,50 @@ public final class MediaCapture {
             String id = str(g, tree, ID);
             // a media id is strictly "<mediaPk>_<userPk>" (both numeric) — this rejects junk like
             // "control_center" or sticker ids that merely contain an underscore
-            if (id != null && id.matches("\\d+_\\d+")) captureStory(tree, id);
+            if (id != null && MEDIA_ID_PATTERN.matcher(id).matches()) captureStory(tree, id);
         } catch (Throwable ignored) { }
     }
 
-    private static void captureStory(Object tree, String id) {
-        String json = toJson(tree);
-        if (json == null || json.length() < 4) return; // Pando trees don't serialize to useful JSON ("{}")
+    private static void captureStory(Object tree, final String id) {
+        // Extract JSON on the owning thread so native Pando trees are never touched off-thread,
+        // then parse JSON and write SQLite on the bounded background executor.
+        final String json = toJson(tree);
+        if (json == null || json.length() < 4) return;
         try {
-            JSONObject o = new JSONObject(json);
-            String user = findUsername(o);
-            long expire = o.optLong("expiring_at", o.optLong("expiring_at_seconds", 0));
-            Application app = app();
-            if (app != null) Archive.get(app).putStory(id, user, expire, json);
-            if (++stories <= 3 || stories % 25 == 0)
-                Trace.step("cache.story", "stored #" + stories + " media=" + id + " @" + user + " mentions=" + mentionsIn(json).size());
-            if (stories <= 2) dumpStructure("story", o, json);
+            IO_EXEC.execute(() -> {
+                try {
+                    JSONObject o = new JSONObject(json);
+                    String user = findUsername(o);
+                    long expire = o.optLong("expiring_at", o.optLong("expiring_at_seconds", 0));
+                    Application app = app();
+                    if (app != null) Archive.get(app).putStory(id, user, expire, json);
+                    int n = stories.incrementAndGet();
+                    if (n <= 3 || n % 25 == 0)
+                        Trace.step("cache.story", "stored #" + n + " media=" + id + " @" + user + " mentions=" + mentionsIn(json).size());
+                    if (n <= 2) dumpStructure("story", o, json);
+                } catch (Throwable ignored) { }
+            });
         } catch (Throwable ignored) { }
     }
 
     private static void captureLive(Object tree) {
-        String json = toJson(tree);
-        if (json == null) return;
+        final String json = toJson(tree);
+        if (json == null || json.length() < 4) return;
         try {
-            JSONObject o = new JSONObject(json);
-            String bid = o.optString("broadcast_id", o.optString("id", null));
-            String user = findUsername(o);
-            String status = o.optString("broadcast_status", o.optString("status", null));
-            long viewers = o.optLong("viewer_count", o.optLong("view_count", 0));
-            Application app = app();
-            if (app != null && bid != null) Archive.get(app).putLive(bid, user, status, viewers, json);
-            if (++lives <= 3 || lives % 10 == 0)
-                Trace.step("cache.live", "stored #" + lives + " bid=" + bid + " @" + user + " status=" + status + " viewers=" + viewers);
+            IO_EXEC.execute(() -> {
+                try {
+                    JSONObject o = new JSONObject(json);
+                    String bid = o.optString("broadcast_id", o.optString("id", null));
+                    String user = findUsername(o);
+                    String status = o.optString("broadcast_status", o.optString("status", null));
+                    long viewers = o.optLong("viewer_count", o.optLong("view_count", 0));
+                    Application app = app();
+                    if (app != null && bid != null) Archive.get(app).putLive(bid, user, status, viewers, json);
+                    int n = lives.incrementAndGet();
+                    if (n <= 3 || n % 10 == 0)
+                        Trace.step("cache.live", "stored #" + n + " bid=" + bid + " @" + user + " status=" + status + " viewers=" + viewers);
+                } catch (Throwable ignored) { }
+            });
         } catch (Throwable ignored) { }
     }
 
@@ -124,7 +176,7 @@ public final class MediaCapture {
         } catch (Throwable ignored) { }
     }
 
-    private static int reels;
+    private static final AtomicInteger reels = new AtomicInteger();
 
     /**
      * Called by the reel_cache_capture patch with Instagram's own list of reel items (one per user's
@@ -140,36 +192,39 @@ public final class MediaCapture {
 
     private static void considerReel(Object item) {
         if (item == null) return;
+        if (!markSeen(item)) return; // same reel reached via another hook/frame
+        final String json = toJson(item);
+        if (json == null || json.length() < 4) return;
         try {
-            if (SEEN.put(item, Boolean.TRUE) != null) return; // same reel reached via another hook/frame
-        } catch (Throwable ignored) {
-            return;
-        }
-        String json = toJson(item);
-        if (json == null) return;
-        JSONObject o;
-        try { o = new JSONObject(json); } catch (Throwable t) { return; }
-        String owner = findUsername(o);
-        Application app = app();
-        if (app == null) return;
-        // store the whole reel JSON per owner (mentions/expiry resolved from it later)
-        if (owner != null) {
-            long expire = o.optLong("expiring_at", o.optLong("latest_reel_media", 0));
-            Archive.get(app).putStory("reel|" + owner, owner, expire, json);
-        }
-        // a live user has a broadcast object somewhere in the reel
-        JSONObject b = findBroadcast(o);
-        if (b != null) {
-            String bid = b.optString("id", b.optString("broadcast_id", null));
-            String status = b.optString("broadcast_status", b.optString("dash_playback_url", null) != null ? "active" : null);
-            long viewers = b.optLong("viewer_count", 0);
-            String bUser = findUsername(b);
-            Archive.get(app).putLive(bid != null ? bid : "reel|" + owner, bUser != null ? bUser : owner, status, viewers, b.toString());
-            if (++lives <= 5 || lives % 10 == 0)
-                Trace.step("cache.live", "live @" + (bUser != null ? bUser : owner) + " bid=" + bid + " status=" + status);
-        }
-        if (++reels <= 5 || reels % 25 == 0)
-            Trace.step("cache.reel", "reel #" + reels + " @" + owner + " mentions=" + mentionsIn(json).size() + (b != null ? " LIVE" : ""));
+            IO_EXEC.execute(() -> {
+                try {
+                    JSONObject o = new JSONObject(json);
+                    String owner = findUsername(o);
+                    Application app = app();
+                    if (app == null) return;
+                    // store the whole reel JSON per owner (mentions/expiry resolved from it later)
+                    if (owner != null) {
+                        long expire = o.optLong("expiring_at", o.optLong("latest_reel_media", 0));
+                        Archive.get(app).putStory("reel|" + owner, owner, expire, json);
+                    }
+                    // a live user has a broadcast object somewhere in the reel
+                    JSONObject b = findBroadcast(o);
+                    if (b != null) {
+                        String bid = b.optString("id", b.optString("broadcast_id", null));
+                        String status = b.optString("broadcast_status", b.optString("dash_playback_url", null) != null ? "active" : null);
+                        long viewers = b.optLong("viewer_count", 0);
+                        String bUser = findUsername(b);
+                        Archive.get(app).putLive(bid != null ? bid : "reel|" + owner, bUser != null ? bUser : owner, status, viewers, b.toString());
+                        int ln = lives.incrementAndGet();
+                        if (ln <= 5 || ln % 10 == 0)
+                            Trace.step("cache.live", "live @" + (bUser != null ? bUser : owner) + " bid=" + bid + " status=" + status);
+                    }
+                    int rn = reels.incrementAndGet();
+                    if (rn <= 5 || rn % 25 == 0)
+                        Trace.step("cache.reel", "reel #" + rn + " @" + owner + " mentions=" + mentionsIn(json).size() + (b != null ? " LIVE" : ""));
+                } catch (Throwable ignored) { }
+            });
+        } catch (Throwable ignored) { }
     }
 
     // One-time diagnostic: reveal the real JSON shape so owner/mention extraction can be fixed.
@@ -274,40 +329,47 @@ public final class MediaCapture {
     }
 
     private static Method stringGetter(Class<?> c) {
-        synchronized (STRING_GETTER) {
-            if (!STRING_GETTER.containsKey(c)) {
-                Method found = null;
-                for (String name : new String[]{"getOptionalStringValueByHashCode", "getStringValueByHashCode"}) {
-                    try { found = c.getMethod(name, int.class); break; } catch (NoSuchMethodException ignored) { }
-                }
-                STRING_GETTER.put(c, found);
-            }
-            return STRING_GETTER.get(c);
+        if (c == null) return null;
+        Method cached = STRING_GETTER.get(c);
+        if (cached != null) return cached == NO_METHOD ? null : cached;
+        Method found = null;
+        for (String name : new String[]{"getOptionalStringValueByHashCode", "getStringValueByHashCode"}) {
+            try { found = c.getMethod(name, int.class); break; } catch (NoSuchMethodException ignored) { }
         }
+        if (found != null) {
+            STRING_GETTER.putIfAbsent(c, found);
+            return found;
+        }
+        if (NO_METHOD != null) STRING_GETTER.putIfAbsent(c, NO_METHOD);
+        return null;
     }
 
     /** Serialize an Instagram Pando/Tree object to JSON via its own json-returning method. */
     private static String toJson(Object tree) {
         try {
-            Method m;
-            synchronized (JSON_WRITER) {
-                if (!JSON_WRITER.containsKey(tree.getClass())) {
-                    Method found = null;
-                    for (Class<?> c = tree.getClass(); c != null && found == null; c = c.getSuperclass()) {
-                        for (Method x : c.getDeclaredMethods()) {
-                            if (x.getReturnType() != String.class) continue;
-                            if (!x.getName().toLowerCase(Locale.ROOT).contains("json")) continue;
-                            boolean ok = true;
-                            for (Class<?> p : x.getParameterTypes()) if (p != boolean.class) ok = false;
-                            if (ok) { found = x; break; }
-                        }
+            Class<?> tc = tree.getClass();
+            Method m = JSON_WRITER.get(tc);
+            if (m == null) {
+                Method found = null;
+                for (Class<?> c = tc; c != null && found == null; c = c.getSuperclass()) {
+                    for (Method x : c.getDeclaredMethods()) {
+                        if (x.getReturnType() != String.class) continue;
+                        if (!x.getName().toLowerCase(Locale.ROOT).contains("json")) continue;
+                        boolean ok = true;
+                        for (Class<?> p : x.getParameterTypes()) if (p != boolean.class) ok = false;
+                        if (ok) { found = x; break; }
                     }
-                    if (found != null) found.setAccessible(true);
-                    JSON_WRITER.put(tree.getClass(), found);
                 }
-                m = JSON_WRITER.get(tree.getClass());
+                if (found != null) {
+                    found.setAccessible(true);
+                    JSON_WRITER.putIfAbsent(tc, found);
+                    m = found;
+                } else {
+                    if (NO_METHOD != null) JSON_WRITER.putIfAbsent(tc, NO_METHOD);
+                    return null;
+                }
             }
-            if (m == null) return null;
+            if (m == NO_METHOD) return null;
             Object[] args = new Object[m.getParameterCount()];
             for (int i = 0; i < args.length; i++) args[i] = Boolean.FALSE;
             Object out = m.invoke(tree, args);
@@ -316,9 +378,13 @@ public final class MediaCapture {
     }
 
     private static Application app() {
+        Application a = cachedApp;
+        if (a != null) return a;
         try {
-            return (Application) Class.forName("android.app.ActivityThread")
+            a = (Application) Class.forName("android.app.ActivityThread")
                     .getMethod("currentApplication").invoke(null);
+            if (a != null) cachedApp = a;
+            return a;
         } catch (Throwable t) { return null; }
     }
 }

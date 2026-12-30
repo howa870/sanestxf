@@ -109,9 +109,12 @@ public final class MenuExtras {
     }
 
     private static View find(List<View> roots, String name) {
-        int id = id(activity, name);
+        Activity a = activity;
+        if (a == null) return null;
+        int id = id(a, name);
         if (id == 0) return null;
         for (View root : roots) {
+            if (root == null) continue;
             View v = root.findViewById(id);
             if (v != null && v.isShown() && v.getWidth() > 0 && v.getGlobalVisibleRect(RECT)) return v;
         }
@@ -119,7 +122,8 @@ public final class MenuExtras {
     }
 
     private static void look() {
-        if (activity == null) return;
+        Activity a = activity;
+        if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
         List<View> roots = new ArrayList<>(WindowInspector.getGlobalWindowViews());
         try {
             SheetExtras.look(activity, roots);
@@ -231,13 +235,21 @@ public final class MenuExtras {
             venista.app.trace.Trace.event("ACT", "SAFSATA button: " + b.getText());
             click.onClick(v);
         });
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || activity.getWindow() == null) return;
+        View decor = activity.getWindow().getDecorView();
+        if (decor == null) return;
         popup = new PopupWindow(b, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
         popupFor = anchor;
         int[] at = new int[2];
         anchor.getLocationOnScreen(at);
-        int screen = activity.getWindow().getDecorView().getHeight();
+        int screen = decor.getHeight();
         int y = Math.min(at[1] + anchor.getHeight() + dp(12), screen - dp(96));
-        popup.showAtLocation(activity.getWindow().getDecorView(), Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, y);
+        try {
+            popup.showAtLocation(decor, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, y);
+        } catch (Throwable t) {
+            popup = null;
+            popupFor = null;
+        }
     }
 
     private static void dismiss() {
@@ -258,10 +270,13 @@ public final class MenuExtras {
      */
     private static void messageRows(LinearLayout menu, View options, int x, int y) {
         Activity a = activity;
+        if (a == null || a.getWindow() == null) return;
+        View decor = a.getWindow().getDecorView();
+        if (decor == null) return;
         int id = id(a, "direct_thread_lazy_column_host");
-        View list = id == 0 ? null : a.getWindow().getDecorView().findViewById(id);
+        View list = id == 0 ? null : decor.findViewById(id);
         if (list == null) return;
-        int width = a.getWindow().getDecorView().getWidth();
+        int width = decor.getWidth();
         ComposeNodes.Node voice = null, text = null, media = null;
         for (ComposeNodes.Node n : ComposeNodes.read(list)) {
             if (n.bounds.top > y || n.bounds.bottom < y) continue;
@@ -343,7 +358,7 @@ public final class MenuExtras {
             ImageView image = (ImageView) v;
             Object mine = image.getTag();
             if (mine != null && mine == image.getDrawable()) continue;
-            BitmapDrawable drawn = new BitmapDrawable(activity.getResources(), draw(m.group(), v.getWidth()));
+            BitmapDrawable drawn = new BitmapDrawable(group.getResources(), draw(m.group(), v.getWidth()));
             image.setTag(drawn);
             image.setImageDrawable(drawn);
         }
