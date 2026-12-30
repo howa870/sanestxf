@@ -1125,6 +1125,9 @@ jobs:
               native_m = re.search(r"(?m)^native-code:\s*(.+)", badg)
               if not native_m or "'armeabi-v7a'" not in native_m.group(1):
                   raise SystemExit(f"{label} native-code missing 'armeabi-v7a': {native_m.group(1) if native_m else 'NONE'}")
+              for req_perm in ("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"):
+                  if f"uses-permission: name='{req_perm}'" not in badg and f"'{req_perm}'" not in badg:
+                      raise SystemExit(f"{label} APK is missing required permission {req_perm} in AndroidManifest.xml!")
               target_sdk_m = re.search(r"(?m)^targetSdkVersion:'([^']+)'", badg)
               target_sdk = int(target_sdk_m.group(1)) if (target_sdk_m and target_sdk_m.group(1).isdigit()) else None
               min_sdk_m = re.search(r"(?m)^(?:minSdkVersion|sdkVersion):'([^']+)'", badg)

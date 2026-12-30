@@ -293,16 +293,14 @@ class CloneGeneral: InstafelPatch() {
                     addAll(ResourceParser.getElementsFromResFile(manifest, "uses-permission-sdk-23"))
                 }
 
+                // Only exclude system/vendor permissions (e.g. android.permission.*, com.google.android.*,
+                // com.android.*) from the renaming loop below — NEVER remove them from the XML DOM,
+                // or Android strips INTERNET / ACCESS_NETWORK_STATE / WAKE_LOCK and crashes at launch.
                 permissions.removeIf { perm ->
                     val permName = perm.getAttribute(TN_ANDROID_NAME)
-                    val blacklisted = (0 until blacklistedPermissions.length()).any { i ->
+                    (0 until blacklistedPermissions.length()).any { i ->
                         permName.startsWith(blacklistedPermissions.getString(i))
                     }
-                    if (blacklisted) {
-                        perm.parentNode?.removeChild(perm)
-                        Log.info("Removed blacklisted <${perm.tagName}>: $permName")
-                    }
-                    blacklisted
                 }
 
                 val renamedPermissions = mutableMapOf<String, String>()
