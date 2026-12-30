@@ -52,6 +52,9 @@
         <activity android:name="venista.app.activity.ifl_a_hidden_chats" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_archive" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_config_files" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <activity android:name="venista.app.activity.ifl_a_mc_browser" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <activity android:name="venista.app.activity.ifl_a_experiment_editor" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <activity android:name="venista.app.activity.ifl_a_dev_tools" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_usage" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_private_vault" android:exported="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
         <activity android:name="venista.app.activity.ifl_a_ota" android:exported="false" />

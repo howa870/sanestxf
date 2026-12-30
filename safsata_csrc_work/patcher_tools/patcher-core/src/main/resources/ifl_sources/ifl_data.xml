@@ -18,6 +18,9 @@
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_hidden_chats" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_archive" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_config_files" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_mc_browser" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_experiment_editor" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_dev_tools" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_usage" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_ota"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_language"/>

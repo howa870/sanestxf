@@ -101,6 +101,7 @@ public class ifl_a_menu extends AppCompatActivity {
         addFontsAndEmoji(menu);
         addAppearance(menu);
         addGeneralSettings(menu, preferenceManager);
+        addDeveloperSection(menu);
         addAboutSection(menu);
         menu.paginate();
         setContentView(menu.buildRoot());
@@ -568,6 +569,45 @@ public class ifl_a_menu extends AppCompatActivity {
 
         link(s, menu, R.drawable.ifl_crashlog, R.string.ifl_ui_crashes, ifl_a_crash_reports.class);
         link(s, menu, R.drawable.ifl_misc, R.string.ifl_a0_08, ifl_a_misc.class);
+    }
+
+    private void addDeveloperSection(MenuView menu) {
+        boolean ar = isArabic();
+        MenuView.Section s = menu.section(
+                ar ? "خيارات المطوّر و MetaConfig" : "Developer & MetaConfig",
+                Icons.of(this, R.string.ifl_mc_title));
+        menu.setSectionMeta(s,
+                ar ? "النظام وحول التطبيق" : "SYSTEM & ABOUT",
+                ar ? "إعدادات MetaConfig، محرر التجارب، خيارات المطوّر وملفات JSON"
+                        : "MetaConfig, Experiment Editor, Developer Options & JSON files");
+
+        MenuView.Row mcRow = s.action(Icons.of(this, R.string.ifl_mc_title), R.string.ifl_mc_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_mc_browser.class)));
+        mcRow.setTitle(ar ? "إعدادات MetaConfig والتعديلات" : "MetaConfig Settings & Overrides");
+        mcRow.setDescription(ar
+                ? "تصفح 6,187 مجموعة، بحث بالاسم والمعرّف، وتعديل mc_overrides.json بأمان"
+                : "Browse 6,187 configs, search by name/ID & edit mc_overrides.json safely");
+
+        MenuView.Row expRow = s.action(Icons.defaultTile(), R.string.ifl_mc_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_experiment_editor.class)));
+        expRow.setTitle(ar ? "محرر التجارب (Experiment Editor)" : "Experiment Editor");
+        expRow.setDescription(ar
+                ? "إضافة وتعديل وحذف التجارب المحلية داخل mc_overrides.json"
+                : "Add, edit, flip & revert local experiments in mc_overrides.json");
+
+        MenuView.Row devRow = s.action(Icons.of(this, R.string.ifl_diag_tile), R.string.ifl_section_tools, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_dev_tools.class)));
+        devRow.setTitle(ar ? "خيارات المطوّر (SAFSATA)" : "Developer Options");
+        devRow.setDescription(ar
+                ? "مركز أدوات المطوّر والتشخيص الفعلية دون صلاحيات موظف إنستغرام"
+                : "Real local developer & diagnostic tools (no fake employee claims)");
+
+        MenuView.Row filesRow = s.action(Icons.download(), R.string.ifl_mc_title, 0,
+                () -> startActivity(new Intent(ifl_a_menu.this, ifl_a_config_files.class)));
+        filesRow.setTitle(ar ? "استيراد وتصدير ملفات JSON" : "Import & Export Config Files (JSON)");
+        filesRow.setDescription(ar
+                ? "إدارة ملفَي mc_overrides.json و id_name_mapping.json مع نسخ احتياطي"
+                : "Manage mc_overrides.json & id_name_mapping.json with backups");
     }
 
     private void addAboutSection(MenuView menu) {
