@@ -26,7 +26,11 @@ public class AppInit {
     public static Context ctx;
 
     public static void setContext(Application application) {
+        if (application == null) return;
         ctx = application;
+        try {
+            AppCrashHandler.install(application);
+        } catch (Throwable ignored) { }
         Locale iflLocale = Locale.getDefault();
         try {
             iflLocale = LocalizationUtils.getIflLocale(ctx);

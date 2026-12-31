@@ -133,6 +133,12 @@ class AddAppTrigger : InstafelPatch() {
                 val isRegistersForm = fContent[regLine].trim().startsWith(".registers")
                 // onCreate(Landroid/os/Bundle;)V has 2 parameter registers (this + Bundle).
                 val freeRegister = if (isRegistersForm) regCount - PARAM_COUNT else regCount
+                val p0RealRegister = freeRegister + 1
+                if (freeRegister > 15 || p0RealRegister > 15) {
+                    Log.warning("BaseFragmentActivity.onCreate has too many registers (free=v$freeRegister, p0=v$p0RealRegister); skipping trigger injection to prevent VerifyError.")
+                    success("Trigger skipped safely due to high register count")
+                    return
+                }
                 val newRegLine = fContent[regLine].replaceFirst(regCount.toString(), (regCount + 1).toString())
 
                 if ((methodStart..methodEnd).any { fContent[it].trim() == SKIP_LABEL }) {
@@ -146,9 +152,9 @@ class AddAppTrigger : InstafelPatch() {
                     "",
                     "    instance-of v$freeRegister, p0, $MAIN_ACTIVITY_TYPE",
                     "    if-eqz v$freeRegister, $SKIP_LABEL",
-                    "    invoke-static {p0}, Lvenista/app/utils/AppInit;->triggerCheckUpdates(Landroid/app/Activity;)V",
+                    "    invoke-static/range {p0 .. p0}, Lvenista/app/utils/AppInit;->triggerCheckUpdates(Landroid/app/Activity;)V",
                     "",
-                    "    invoke-static {p0}, Lvenista/app/utils/AppInit;->triggerUploadMapping(Landroid/app/Activity;)V",
+                    "    invoke-static/range {p0 .. p0}, Lvenista/app/utils/AppInit;->triggerUploadMapping(Landroid/app/Activity;)V",
                     "",
                     "    $SKIP_LABEL"
                 )

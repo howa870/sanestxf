@@ -620,6 +620,9 @@ public final class IntegrityGuard {
     }
 
     private static void stop() {
+        try {
+            android.util.Log.e("INSTAVION", "IntegrityGuard stopped process: state=" + state + ", apkTampered=" + apkTampered);
+        } catch (Throwable ignored) { }
         Process.killProcess(Process.myPid());
         System.exit(11);
     }

@@ -58,7 +58,7 @@ object ResourceHelper {
 
         categorizedIDs.forEach { (key, ids) ->
             when (key) {
-                "attr", "color", "string", "id", "layout", "drawable", "xml", "style" -> {
+                "attr", "color", "string", "id", "layout", "drawable", "mipmap", "xml", "style" -> {
                     ids.forEach { id ->
                         if (id > lastResourceIds.get(key)) {
                             lastResourceIds.set(key, id)

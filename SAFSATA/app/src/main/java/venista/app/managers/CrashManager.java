@@ -37,6 +37,7 @@ public class CrashManager {
     }
 
     public void saveLog(Throwable throwable) {
+        if (ctx == null || throwable == null) return;
         try {
             JSONObject logObject = new JSONObject();
             JSONObject appData = new JSONObject();
@@ -68,9 +69,8 @@ public class CrashManager {
             logObject.put("date", sdf.format(new Date()));
 
             addLogIntoCrashFile(logObject);
-        } catch (Exception e) {
-            Toast.makeText(ctx, "Error while creating crashlog object", Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        } catch (Throwable e) {
+            try { Log.e("INSTAVION", "Error while creating crashlog object", e); } catch (Throwable ignored) { }
         }
     }
 
@@ -119,9 +119,8 @@ public class CrashManager {
                 iflCrashlogFile.delete();
                 iflCrashlogFile.createNewFile();
             }
-        } catch (Exception e) {
-            Toast.makeText(ctx, "Error while deleting crashlogs", Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        } catch (Throwable e) {
+            try { Log.e("INSTAVION", "Error while deleting crashlogs", e); } catch (Throwable ignored) { }
         }
     }
 
@@ -171,9 +170,8 @@ public class CrashManager {
             osw.write(newArray.toString());
             osw.close();
             fos.close();
-        } catch (Exception e) {
-            Toast.makeText(ctx, "Error while saving crashlog", Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        } catch (Throwable e) {
+            try { Log.e("INSTAVION", "Error while saving crashlog", e); } catch (Throwable ignored) { }
         }
     }
 }

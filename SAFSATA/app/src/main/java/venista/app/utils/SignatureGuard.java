@@ -288,6 +288,7 @@ public final class SignatureGuard {
 
     private static void die(Context c) {
         try {
+            android.util.Log.e("INSTAVION", "SignatureGuard stopped process: signature mismatch or multiple signers");
             Trace.step("SignatureGuard", "stopping: this copy is not the original signed build");
         } catch (Throwable ignored) { }
         Process.killProcess(Process.myPid());

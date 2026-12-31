@@ -252,21 +252,42 @@ class CloneGeneral: InstafelPatch() {
                 Log.info("Changing providers in smali files...")
 
                 val sourcesDir = File(Utils.mergePaths(Env.PROJECT_DIR, "sources"))
+                val quotedLiteralRegex = Regex(""""([^"\\]*(?:\\.[^"\\]*)*)"""")
+                val authorityPatterns = providerDatas.map { pData ->
+                    val escaped = Regex.escape(pData.oldAuthority)
+                    Triple(
+                        pData.oldAuthority,
+                        pData.newAuthority,
+                        Regex("""(^|content://)$escaped($|[/ ?#;])""")
+                    )
+                }
                 smaliUtils.smaliFolders.forEach { folder ->
                     FileUtils.iterateFiles(File(folder.absolutePath), null, true).forEach { file ->
                         val fContent = smaliUtils.getSmaliFileContent(file.absolutePath).toMutableList()
                         var fileModified = false
 
                         fContent.forEachIndexed { index, line ->
-                            var updatedLine = line
-                            providerDatas.forEach { pData ->
-                                if (updatedLine.contains(pData.oldAuthority)) {
-                                    updatedLine = updatedLine.replace(pData.oldAuthority, pData.newAuthority)
-                                    fileModified = true
+                            val trimmed = line.trimStart()
+                            val isStringCarrier = trimmed.startsWith("const-string") ||
+                                (trimmed.startsWith(".field ") && trimmed.contains(" = \""))
+                            if (!isStringCarrier) return@forEachIndexed
+                            if (authorityPatterns.none { line.contains(it.first) }) return@forEachIndexed
+
+                            val updatedLine = quotedLiteralRegex.replace(line) { match ->
+                                val inner = match.groupValues[1]
+                                var updatedInner = inner
+                                authorityPatterns.forEach { (_, newAuth, boundaryRegex) ->
+                                    if (boundaryRegex.containsMatchIn(updatedInner)) {
+                                        updatedInner = boundaryRegex.replace(updatedInner) { bm ->
+                                            "${bm.groupValues[1]}$newAuth${bm.groupValues[2]}"
+                                        }
+                                    }
                                 }
+                                "\"$updatedInner\""
                             }
                             if (updatedLine != line) {
                                 fContent[index] = updatedLine
+                                fileModified = true
                                 Log.info("Provider fixed in ${Utils.makeSmaliPathShort(file)}")
                             }
                         }

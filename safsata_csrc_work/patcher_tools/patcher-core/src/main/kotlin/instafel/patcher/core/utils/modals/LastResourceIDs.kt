@@ -19,6 +19,7 @@ class LastResourceIDs {
         data.put("drawable", 0)
         data.put("id", 0)
         data.put("layout", 0)
+        data.put("mipmap", 0)
         data.put("string", 0)
         data.put("style", 0)
         data.put("xml", 0)
