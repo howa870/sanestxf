@@ -84,7 +84,7 @@
     public <init>(android.content.Context);
 }
 -keep class venista.app.utils.AppHomeSheet {
-    public void dismissSheetDialog();
+    public static void dismissSheetDialog();
 }
 -keep class venista.app.utils.DevHolder {
     public static com.instagram.mainactivity.InstagramMainActivity getActivity();
@@ -108,9 +108,6 @@
 -keep class venista.app.font.FontManager {
     public static boolean emojiReplaced();
     public static android.graphics.Typeface map(android.graphics.Typeface);
-    public static void setTextViewTypeface(android.widget.TextView, android.graphics.Typeface);
-    public static void setTextViewTypeface(android.widget.TextView, android.graphics.Typeface, int);
-    public static android.graphics.Typeface setPaintTypeface(android.graphics.Paint, android.graphics.Typeface);
 }
 
 -keep class venista.app.dm.DmDates {
@@ -118,6 +115,7 @@
 }
 
 -keep class venista.app.features.Features {
+    public static boolean employee();
     public static boolean screenshotShield();
     public static boolean maxVideoQuality();
 }

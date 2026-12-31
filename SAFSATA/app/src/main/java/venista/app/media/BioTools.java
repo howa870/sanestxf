@@ -25,10 +25,6 @@ public final class BioTools extends Overlay {
         INSTANCE.install(application);
     }
 
-    @Override protected boolean enabled(android.app.Activity a) {
-        return venista.app.features.Features.get(a, venista.app.features.Features.COPY_TOOLS);
-    }
-
     @Override protected int sizeDp() {
         return 28;
     }
@@ -180,7 +176,7 @@ public final class BioTools extends Overlay {
         venista.app.trace.Trace.step("account.info", "profile picture link " + (picUrl != null ? "found" : "not found"));
         venista.app.ui.InfoSheet.show(a, pic, ViewText.of(name).trim(), user, rows, full.toString(),
                 Txt.s(R.string.ifl_account_save_pic), () -> {
-                    if (picUrl != null) MediaGrab.saveEntry(a, UrlCatalog.Entry.of(UrlCatalog.Kind.IMAGE, picUrl, MediaGrab.imageExtension(picUrl)));
+                    if (picUrl != null) MediaGrab.saveEntry(a, UrlCatalog.Entry.of(UrlCatalog.Kind.IMAGE, picUrl, "jpg"));
                     else savePictureFromScreen(a, screen);
                 });
     }
@@ -214,10 +210,7 @@ public final class BioTools extends Overlay {
         new Thread(() -> {
             try {
                 UrlDownloader.saveBitmap(a.getApplicationContext(), b);
-                a.runOnUiThread(() -> {
-                    if (a.isFinishing() || a.isDestroyed()) return;
-                    MediaGrab.toast(a, R.string.ifl_dl_done);
-                });
+                a.runOnUiThread(() -> MediaGrab.toast(a, R.string.ifl_dl_done));
             } catch (Throwable t) {
                 venista.app.diag.Diag.fail("account.pic", t);
             }

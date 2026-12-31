@@ -126,22 +126,14 @@ class AddAppTrigger : InstafelPatch() {
                 }
                 val regParts = fContent[regLine].trim().split(Regex("\\s+"))
                 val regCount = regParts.getOrNull(1)?.toIntOrNull()
-                if (regCount == null || regCount < 0) {
+                if (regCount == null) {
                     failure("Cannot parse register count in onCreate.")
                     return
                 }
                 val isRegistersForm = fContent[regLine].trim().startsWith(".registers")
                 // onCreate(Landroid/os/Bundle;)V has 2 parameter registers (this + Bundle).
-                val newRegCount = regCount + 1
                 val freeRegister = if (isRegistersForm) regCount - PARAM_COUNT else regCount
-                val p0Register = if (isRegistersForm) newRegCount - PARAM_COUNT else newRegCount
-                if (freeRegister < 0 || freeRegister > 15 || p0Register > 15) {
-                    failure("onCreate register index out of Dalvik 4-bit range for instance-of (free=v$freeRegister, p0=v$p0Register).")
-                    return
-                }
-                val indent = fContent[regLine].takeWhile { it == ' ' || it == '\t' }
-                val directive = if (isRegistersForm) ".registers" else ".locals"
-                val newRegLine = "$indent$directive $newRegCount"
+                val newRegLine = fContent[regLine].replaceFirst(regCount.toString(), (regCount + 1).toString())
 
                 if ((methodStart..methodEnd).any { fContent[it].trim() == SKIP_LABEL }) {
                     failure("Trigger label already present in onCreate.")

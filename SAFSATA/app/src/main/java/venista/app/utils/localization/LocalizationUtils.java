@@ -52,12 +52,11 @@ public class LocalizationUtils {
 
     public static Locale getDeviceLocale() {
         Locale systemLocale = Resources.getSystem().getConfiguration().locale;
-        if (systemLocale != null) {
-            for (int i = 0; i < AppEnv.getSupportedLocaleList().size(); i++) {
-                Locale locale = AppEnv.getSupportedLocaleList().get(i);
-                if (systemLocale.equals(locale)) {
-                    return locale;
-                }
+
+        for (int i = 0; i < AppEnv.getSupportedLocaleList().size(); i++) {
+            Locale locale =  AppEnv.getSupportedLocaleList().get(i);
+            if (systemLocale.equals(locale)) {
+                return locale;
             }
         }
 
@@ -123,12 +122,9 @@ public class LocalizationUtils {
     }
 
     public static Locale convertToLocale(String langCode) {
-        if (langCode == null || langCode.trim().isEmpty()) {
-            return AppEnv.getSupportedLocaleList().get(0);
-        }
-        String[] parts = langCode.split("-", 2);
+        String[] parts = langCode.split("-");
         String language = parts[0];
-        String country = parts.length > 1 ? parts[1] : "";
+        String country = parts[1];
 
         return new Locale(language, country);
     }

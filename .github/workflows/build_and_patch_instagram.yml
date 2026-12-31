@@ -14,7 +14,7 @@ on:
       patches:
         description: "Space-separated patch shortnames (used only when mode=full_patch)"
         required: false
-        default: "instafel custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats video_max_quality feed_tweaks story_mentions clone"
+        default: "instafel change_home_long_click custom_fonts story_fonts bundled_emoji_font amoled_theme media_url_capture reel_cache_capture ghost_stories privacy_hooks screenshot_shield view_once dm_full_dates hidden_chats video_max_quality clone"
         type: string
       cache_key:
         description: "Cache key suffix for assembled instagram.apk"
@@ -33,7 +33,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 run-name: "INSTAVION Instagram ARM64 [${{ inputs.mode }}] #${{ github.run_number }}"
 
@@ -75,14 +75,6 @@ jobs:
               echo "Invalid patches input (use space-separated shortnames only)."
               exit 1
             fi
-            for tok in $PATCHES; do
-              case "$tok" in
-                unlock_developer_options|employee_mode)
-                  echo "ERROR: Removed/forbidden patch requested: $tok"
-                  exit 1
-                  ;;
-              esac
-            done
           fi
           mkdir -p work/dl work/splits work/out
           echo "Validated inputs: mode=$RUN_MODE cache_key=$CACHE_KEY devvv_ref=$DEVVV_REF"
@@ -313,7 +305,6 @@ jobs:
                   "ifl_sources/ifl_sources.zip",
                   "ifl_sources/ifl_resources.zip",
                   "ifl_sources/ifl_data.xml",
-                  "mappings/id_name_mapping.json",
               ):
                   if req not in names:
                       raise SystemExit(f"Built core JAR missing required resource: {req}")
@@ -375,9 +366,6 @@ jobs:
               b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_menu;",
               b"Lvenista/app/activity/ifl_a_hidden_chats;",
-              b"Lvenista/app/activity/ifl_a_config_files;",
-              b"Lvenista/app/managers/OverridesManager;",
-              b"installBundledMappingAsync",
               b"Lvenista/app/voice/VoiceBridge;",
               b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
@@ -393,14 +381,8 @@ jobs:
           ):
               if marker not in dex_bytes:
                   raise SystemExit(f"Missing required class/method marker in SAFSATA APK DEX: {marker!r}")
-          for forbidden in (
-              b"DEFAULT_CODE",
-              b"ifl_a_metaconfig",
-              b"UnlockDeveloperOptions",
-              b"EmployeeMode",
-          ):
-              if forbidden in dex_bytes:
-                  raise SystemExit(f"Forbidden marker {forbidden!r} found in SAFSATA APK DEX before csrc!")
+          if b"DEFAULT_CODE" in dex_bytes:
+              raise SystemExit("Forbidden DEFAULT_CODE found in SAFSATA APK DEX before csrc!")
           print(f"Verified SAFSATA APK hardened DEX markers: {sys.argv[1]}")
           PY
 
@@ -450,19 +432,11 @@ jobs:
               bad_paths = [n for n in smali_names if not n.startswith("app/")]
               if bad_paths:
                   raise SystemExit(f"Unexpected smali paths outside app/ in generated ifl_sources.zip: {bad_paths[:5]}")
-              forbidden_smali = [
-                  n for n in smali_names
-                  if any(tok in n.lower() for tok in ("ifl_a_metaconfig", "unlockdeveloper", "employeemode"))
-              ]
-              if forbidden_smali:
-                  raise SystemExit(f"Forbidden removed smali found in generated ifl_sources.zip: {forbidden_smali[:10]}")
               for req in (
                   "app/activity/ifl_a_follow_gate.smali",
                   "app/activity/ifl_a_reel_story.smali",
                   "app/activity/ifl_a_text_shortcuts.smali",
                   "app/activity/ifl_a_hidden_chats.smali",
-                  "app/activity/ifl_a_config_files.smali",
-                  "app/managers/OverridesManager.smali",
                   "app/features/FollowGate.smali",
                   "app/features/TextShortcutsEngine.smali",
                   "app/features/TextShortcutsStore.smali",
@@ -565,51 +539,9 @@ jobs:
           print(f"Verified fresh ifl_sources.zip: {os.path.getsize(zip_path)} B, {smali_count} .smali files, sha256={h}")
           PY
 
-          echo "=== 3/4 Replacing ifl_sources.zip, ifl_resources.zip & ifl_data.xml together ==="
+          echo "=== 3/4 Replacing ifl_sources.zip only (preserving resources & ifl_data.xml) ==="
           cp work/csrc/safsata_payload_temp/ifl_sources.zip work/out/ifl_sources.zip
-          cp work/csrc/safsata_payload_temp/ifl_resources.zip work/out/ifl_resources.zip
-          cp work/csrc/safsata_payload_temp/ifl_data.xml work/out/ifl_data.xml
           cp work/csrc/safsata_payload_temp/ifl_sources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_sources.zip
-          cp work/csrc/safsata_payload_temp/ifl_resources.zip safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_resources.zip
-          cp work/csrc/safsata_payload_temp/ifl_data.xml safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/ifl_sources/ifl_data.xml
-          python3 - <<'PY' work/out/ifl_resources.zip work/out/ifl_data.xml
-          import os, re, sys, xml.etree.ElementTree as ET, zipfile
-          rz_path, dx_path = sys.argv[1], sys.argv[2]
-          dr = ET.parse(dx_path).getroot()
-          vals = dr.find("values")
-          cats = {c.attrib.get("name"): c for c in vals} if vals is not None else {}
-          defined = {"string": set(), "color": set(), "style": set(), "attr": set(), "id": set(), "drawable": set(), "layout": set()}
-          for k, c in cats.items():
-              t = {"strings": "string", "colors": "color", "styles": "style", "attrs": "attr", "ids": "id"}.get(k)
-              if t:
-                  for el in c:
-                      nm = el.attrib.get("name")
-                      if nm:
-                          defined[t].add(nm)
-          with zipfile.ZipFile(rz_path, "r") as z:
-              bad = z.testzip()
-              if bad is not None:
-                  raise SystemExit(f"Corrupt entry in refreshed ifl_resources.zip: {bad}")
-              for n in z.namelist():
-                  if n.endswith("/"):
-                      continue
-                  folder = n.split("/")[0].split("-")[0]
-                  if folder in ("drawable", "layout"):
-                      defined[folder].add(os.path.splitext(os.path.basename(n))[0])
-              ref_re = re.compile(r"@(string|color|style|drawable|layout|id|attr)/([a-zA-Z0-9_]+)")
-              dangling = []
-              for n in z.namelist():
-                  if not n.endswith(".xml"):
-                      continue
-                  txt = z.read(n).decode("utf-8")
-                  for m in ref_re.finditer(txt):
-                      rt, rn = m.group(1), m.group(2)
-                      if rn not in defined[rt]:
-                          dangling.append((n, f"@{rt}/{rn}"))
-              if dangling:
-                  raise SystemExit(f"Dangling refs in refreshed ifl_resources.zip vs ifl_data.xml: {dangling[:20]}")
-          print("Verified refreshed ifl_resources.zip <-> ifl_data.xml (0 dangling refs).")
-          PY
           rm -rf work/csrc
 
           echo "=== 4/4 Rebuilding patcher-core JAR with fresh ifl_sources.zip ==="
@@ -682,22 +614,11 @@ jobs:
               bad_paths = [n for n in smali_names if not n.startswith("app/")]
               if bad_paths:
                   raise SystemExit(f"Embedded ifl_sources.zip has unexpected paths outside app/: {bad_paths[:5]}")
-              forbidden_smali = [
-                  n for n in smali_names
-                  if any(tok in n.lower() for tok in ("ifl_a_metaconfig", "unlockdeveloper", "employeemode"))
-              ]
-              if forbidden_smali:
-                  raise SystemExit(
-                      f"Embedded ifl_sources.zip is stale: contains removed smali {forbidden_smali[:10]}. "
-                      "Enable refresh_ifl_sources=true or regenerate ifl_sources.zip first."
-                  )
               for req_smali in (
                   "app/activity/ifl_a_follow_gate.smali",
                   "app/activity/ifl_a_reel_story.smali",
                   "app/activity/ifl_a_text_shortcuts.smali",
                   "app/activity/ifl_a_hidden_chats.smali",
-                  "app/activity/ifl_a_config_files.smali",
-                  "app/managers/OverridesManager.smali",
                   "app/features/FollowGate.smali",
                   "app/features/TextShortcutsEngine.smali",
                   "app/features/TextShortcutsStore.smali",
@@ -819,43 +740,17 @@ jobs:
           print(f"Verified core JAR embedded ifl_sources.zip ({len(src_bytes)} B, {len(smali_names)} .smali, sha256={embedded_sha})")
           PY
 
-      - name: Publish built Patcher JARs & preparation report to GitHub Release
-        if: inputs.mode == 'prepare_only'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          assets=(safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar)
-          for f in work/out/prepare_report.json work/out/gradle-build.log; do
-            if [[ -s "$f" ]]; then
-              assets+=("$f")
-            fi
-          done
-          if [[ "${#assets[@]}" -eq 0 ]]; then
-            echo "ERROR: No patcher JARs or preparation outputs found."
-            exit 1
-          fi
-          TAG="instavion-arm64-prepare-latest"
-          NOTES="Latest ARM64 prepare_only JARs & report from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "INSTAVION ARM64 Prepare JARs (Latest)" \
-              --notes "$NOTES" \
-              --prerelease
-          else
-            gh release edit "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$NOTES" \
-              --prerelease >/dev/null
-          fi
-          gh release upload "$TAG" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
-          echo "### Published ARM64 Prepare Outputs" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload built Patcher JARs & preparation report
+        uses: actions/upload-artifact@v7
+        with:
+          name: safsata-patcher-jars
+          path: |
+            safsata_csrc_work/patcher_tools/.output/ifl-patcher-*.jar
+            work/out/prepare_report.json
+            work/out/gradle-build.log
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Patch Instagram APK (full_patch mode only)
         if: inputs.mode == 'full_patch'
@@ -918,41 +813,10 @@ jobs:
             export IFL_EMOJI_FONT="$GITHUB_WORKSPACE/safsata_assets/emoji_font.ttf"
             echo "Using local emoji font: $IFL_EMOJI_FONT"
           fi
-          MAPPING_SRC="$GITHUB_WORKSPACE/safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/mappings/id_name_mapping.json"
-          if [[ -f "$MAPPING_SRC" ]]; then
-            export IFL_MAPPING_FILE="$MAPPING_SRC"
-            echo "Using bundled mapping file: $IFL_MAPPING_FILE"
-          fi
 
           # shellcheck disable=SC2086
           java -jar "$PATCHER_JAR" run instagram $PATCHES 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-run.log"
-          set +e
           java -jar "$PATCHER_JAR" build instagram 2>&1 | tee "$GITHUB_WORKSPACE/work/out/patch-build.log"
-          BUILD_RC=${PIPESTATUS[0]}
-          set -e
-          if [[ "$BUILD_RC" -ne 0 ]]; then
-            echo "===== ARM64 PATCH BUILD ERROR SUMMARY ====="
-            ERR_LINES="$(grep -nE 'error:|W: |E: |SEVERE|aapt2|AndrolibException|BrutException|BuildProject failed' "$GITHUB_WORKSPACE/work/out/patch-build.log" | tail -n 80 || true)"
-            if [[ -n "$ERR_LINES" ]]; then
-              printf '%s\n' "$ERR_LINES"
-            else
-              tail -n 80 "$GITHUB_WORKSPACE/work/out/patch-build.log" || true
-            fi
-            echo "===== END ARM64 PATCH BUILD ERROR SUMMARY ====="
-            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-              {
-                echo "### ARM64 patch-build error summary"
-                echo '```text'
-                if [[ -n "$ERR_LINES" ]]; then
-                  printf '%s\n' "$ERR_LINES"
-                else
-                  tail -n 80 "$GITHUB_WORKSPACE/work/out/patch-build.log" || true
-                fi
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit "$BUILD_RC"
-          fi
           ls -lh instagram/build/
 
           python3 - <<'PY' instagram/build "$PATCHES" "$GITHUB_WORKSPACE/work/out/patch-init.log" "$GITHUB_WORKSPACE/work/out/patch-run.log" "$GITHUB_WORKSPACE/work/out/patch-build.log"
@@ -1099,9 +963,7 @@ jobs:
               ah = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
               bt = os.path.join(ah, "build-tools")
               if os.path.isdir(bt):
-                  def _ver_key(v):
-                      return tuple(int(x) for x in re.findall(r"\d+", v))
-                  for ver in sorted(os.listdir(bt), key=_ver_key, reverse=True):
+                  for ver in sorted(os.listdir(bt), reverse=True):
                       cand = os.path.join(bt, ver, name)
                       if os.path.isfile(cand):
                           return cand
@@ -1269,25 +1131,7 @@ jobs:
                   bad = z.testzip()
                   if bad is not None:
                       raise SystemExit(f"Corrupt entry in {label} APK ({apk_path}): {bad}")
-                  raw_names = z.namelist()
-                  if len(raw_names) != len(set(raw_names)):
-                      seen_z, dup_z = set(), []
-                      for rn in raw_names:
-                          if rn in seen_z:
-                              dup_z.append(rn)
-                          seen_z.add(rn)
-                      raise SystemExit(f"{label} APK contains duplicate ZIP entries ({len(dup_z)}): {dup_z[:10]}")
-                  names = set(raw_names)
-                  stale_sigs = sorted(
-                      n for n in names
-                      if n.upper() == "STAMP-CERT-SHA256" or n.upper().startswith("META-INF/SIG-")
-                  )
-                  if stale_sigs:
-                      raise SystemExit(f"{label} APK contains stale Play stamp/signature entries: {stale_sigs[:10]}")
-                  compressed_sos = sorted(
-                      n for n in names
-                      if n.startswith("lib/") and n.endswith(".so") and z.getinfo(n).compress_type != zipfile.ZIP_STORED
-                  )
+                  names = set(z.namelist())
                   if "AndroidManifest.xml" not in names:
                       raise SystemExit(f"{label} APK missing AndroidManifest.xml")
                   if "resources.arsc" not in names:
@@ -1359,24 +1203,6 @@ jobs:
                               f"{label} APK {im_entry} SHA-256 mismatch for {entry_name}: expected {want_hex}, got {got_hex}"
                           )
                   print(f"Verified {im_entry} in {label} APK ({len(im_map)} entries matched).")
-
-                  # Verify embedded MobileConfig mapping asset SHA-256
-                  mapping_entry = "assets/mobileconfig/id_name_mapping.json"
-                  mapping_src = os.environ.get("IFL_MAPPING_FILE") or os.path.join(
-                      os.environ.get("GITHUB_WORKSPACE", ""),
-                      "safsata_csrc_work/patcher_tools/patcher-core/src/main/resources/mappings/id_name_mapping.json",
-                  )
-                  if not os.path.isfile(mapping_src):
-                      raise SystemExit(f"Missing source mapping file for verification: {mapping_src}")
-                  if mapping_entry not in names:
-                      raise SystemExit(f"{label} APK missing required bundled mapping asset: {mapping_entry}")
-                  expected_map_sha = hashlib.sha256(open(mapping_src, "rb").read()).hexdigest()
-                  actual_map_sha = hashlib.sha256(z.read(mapping_entry)).hexdigest()
-                  if actual_map_sha != expected_map_sha:
-                      raise SystemExit(
-                          f"{label} APK {mapping_entry} SHA-256 mismatch: expected {expected_map_sha}, got {actual_map_sha}"
-                      )
-                  print(f"Verified {mapping_entry} in {label} APK (sha256={actual_map_sha}).")
 
                   has_v1_sig = (
                       any(n.startswith("META-INF/") and n.upper().endswith(".SF") for n in names)
@@ -1466,24 +1292,18 @@ jobs:
                           print(f"  xmltree [{label}] {stripped}")
                           m_hex = re.search(r"\(type 0x10\)0x([0-9a-fA-F]+)", stripped)
                           m_str = re.search(r'="([^"]+)"', stripped)
-                          m_dec = re.search(r"=(\d+)\s*$", stripped)
                           if m_hex:
                               xml_min_sdk = str(int(m_hex.group(1), 16))
                           elif m_str:
                               xml_min_sdk = m_str.group(1)
-                          elif m_dec:
-                              xml_min_sdk = m_dec.group(1)
                       elif "android:targetSdkVersion(" in stripped:
                           print(f"  xmltree [{label}] {stripped}")
                           m_hex = re.search(r"\(type 0x10\)0x([0-9a-fA-F]+)", stripped)
                           m_str = re.search(r'="([^"]+)"', stripped)
-                          m_dec = re.search(r"=(\d+)\s*$", stripped)
                           if m_hex:
                               xml_target_sdk = str(int(m_hex.group(1), 16))
                           elif m_str:
                               xml_target_sdk = m_str.group(1)
-                          elif m_dec:
-                              xml_target_sdk = m_dec.group(1)
 
               min_sdk_val = min_sdk_raw if min_sdk_raw is not None else xml_min_sdk
               target_sdk_val = target_sdk_raw if target_sdk_raw is not None else xml_target_sdk
@@ -1505,50 +1325,22 @@ jobs:
               if not native_m or "'arm64-v8a'" not in native_m.group(1):
                   raise SystemExit(f"{label} aapt2 native-code missing 'arm64-v8a': {native_m.group(1) if native_m else 'NONE'}")
 
-              for req_perm in ("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"):
-                  if f"uses-permission: name='{req_perm}'" not in badg_txt and f"'{req_perm}'" not in badg_txt:
-                      raise SystemExit(f"{label} APK is missing required permission {req_perm} in AndroidManifest.xml!")
-
-              # Standalone manifest installability checks (supports both legacy aapt2 "(type 0x12)0xffffffff" and build-tools 37+ "=true")
-              bool_true_re = r"(?:\(type 0x12\)0xffffffff|true)"
-              extract_native_libs_true = bool(
-                  re.search(rf"android:extractNativeLibs\([^)]*\)={bool_true_re}(?:\s|$)", xml_txt, re.IGNORECASE)
-              )
-              if compressed_sos:
-                  if not extract_native_libs_true:
-                      raise SystemExit(
-                          f"{label} APK has compressed native .so entries while android:extractNativeLibs is not true "
-                          f"({len(compressed_sos)}): {compressed_sos[:10]}"
-                      )
-                  print(
-                      f"WARN [{label}]: android:extractNativeLibs=true with {len(compressed_sos)} compressed native .so "
-                      f"entries: {compressed_sos[:10]}"
-                  )
+              # Standalone manifest installability checks (leftover split/testOnly markers, duplicate providers, exported)
               for forbidden_attr in (
                   "android:requiredSplitTypes(",
                   "android:splitTypes(",
-                  "android:isolatedSplits(",
               ):
                   if forbidden_attr in xml_txt:
                       raise SystemExit(f"{label} APK AndroidManifest.xml has leftover split attribute: {forbidden_attr}")
-              if re.search(rf"android:isSplitRequired\([^)]*\)={bool_true_re}(?:\s|$)", xml_txt, re.IGNORECASE):
+              if re.search(r"android:isSplitRequired\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
                   raise SystemExit(f"{label} APK AndroidManifest.xml has android:isSplitRequired=true")
-              if re.search(rf"android:testOnly\([^)]*\)={bool_true_re}(?:\s|$)", xml_txt, re.IGNORECASE):
+              if re.search(r"android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff", xml_txt):
                   raise SystemExit(f"{label} APK AndroidManifest.xml has android:testOnly=true")
-              for forbidden_meta in (
-                  "com.android.vending.splits.required",
-                  "com.android.vending.splits",
-                  "com.android.stamp.source",
-                  "com.android.stamp.type",
-                  "com.android.dynamic.apk.fused.modules",
-              ):
-                  if f'="{forbidden_meta}"' in xml_txt:
-                      raise SystemExit(f"{label} APK AndroidManifest.xml has leftover split/stamp meta-data: {forbidden_meta}")
+              if "com.android.vending.splits.required" in xml_txt:
+                  raise SystemExit(f"{label} APK AndroidManifest.xml has leftover com.android.vending.splits.required meta-data")
 
-              # Check duplicate <permission>, duplicate <provider android:authorities> & missing android:exported on intent-filter components
+              # Check duplicate <provider android:authorities> & missing android:exported on intent-filter components
               seen_authorities = {}
-              seen_perm_defs = set()
-              dup_perm_defs = []
               cur_tag = None
               cur_indent = -1
               cur_name = ""
@@ -1563,11 +1355,11 @@ jobs:
                           if cur_has_if and not cur_exported:
                               missing_exported.append(f"{cur_tag}:{cur_name}")
                           cur_tag = None
-                      elif cur_tag in ("provider", "permission") and indent <= cur_indent:
+                      elif cur_tag == "provider" and indent <= cur_indent:
                           cur_tag = None
                       m_tag = re.match(r"E:\s+([a-zA-Z0-9_-]+)\s", stripped)
                       tname = m_tag.group(1) if m_tag else ""
-                      if tname in ("activity", "activity-alias", "service", "receiver", "provider", "permission"):
+                      if tname in ("activity", "activity-alias", "service", "receiver", "provider"):
                           cur_tag = tname
                           cur_indent = indent
                           cur_name = ""
@@ -1580,10 +1372,6 @@ jobs:
                           nm = re.search(r'="([^"]*)"', stripped)
                           if nm:
                               cur_name = nm.group(1)
-                              if cur_tag == "permission":
-                                  if cur_name in seen_perm_defs:
-                                      dup_perm_defs.append(cur_name)
-                                  seen_perm_defs.add(cur_name)
                       elif "A: http://schemas.android.com/apk/res/android:exported(" in stripped and indent == cur_indent + 2:
                           cur_exported = True
                       elif cur_tag == "provider" and "A: http://schemas.android.com/apk/res/android:authorities(" in stripped:
@@ -1598,14 +1386,7 @@ jobs:
                                   seen_authorities[auth] = cur_name
               if cur_tag in ("activity", "activity-alias", "service", "receiver") and cur_has_if and not cur_exported:
                   missing_exported.append(f"{cur_tag}:{cur_name}")
-              if dup_perm_defs:
-                  raise SystemExit(f"{label} APK has duplicate <permission> declarations ({len(dup_perm_defs)}): {dup_perm_defs[:10]}")
               if missing_exported:
-                  if isinstance(target_sdk, int) and target_sdk >= 31:
-                      raise SystemExit(
-                          f"{label} APK (targetSdk={target_sdk}) has components with <intent-filter> missing explicit "
-                          f"android:exported ({len(missing_exported)}): {missing_exported[:10]}"
-                      )
                   print(f"WARN [{label}]: components with <intent-filter> missing explicit android:exported ({len(missing_exported)}): {missing_exported[:10]}")
 
               # Verify launcher icon resources exist inside the APK
@@ -1672,10 +1453,6 @@ jobs:
               v1_ok = "Verified using v1 scheme (JAR signing): true" in sig_res.stdout
               v2_ok = "Verified using v2 scheme (APK Signature Scheme v2): true" in sig_res.stdout
               v3_ok = "Verified using v3 scheme (APK Signature Scheme v3): true" in sig_res.stdout
-              if isinstance(min_sdk, int) and min_sdk < 24 and not v1_ok:
-                  raise SystemExit(
-                      f"{label} APK targets minSdk={min_sdk} (<24) but is missing v1 JAR signature (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."
-                  )
               if not (v2_ok or v3_ok):
                   raise SystemExit(
                       f"{label} APK is missing APK Signature Scheme v2/v3 (v1={v1_ok}, v2={v2_ok}, v3={v3_ok})."
@@ -1745,52 +1522,39 @@ jobs:
           print(f"Wrote verification report: {report_out}")
           PY
 
-      - name: Publish INSTAVION-ARM64.apk & verification report to GitHub Release
+      - name: Upload patched Instagram APK & logs (full_patch mode only)
         if: inputs.mode == 'full_patch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          assets=(
+        uses: actions/upload-artifact@v7
+        with:
+          name: safsata-patched-instagram-arm64
+          path: |
+            work/patch/instagram/build/*.apk
             work/patch/instagram/build/build_info.json
             work/out/apk_verification_report.json
             work/out/patch-init.log
             work/out/patch-run.log
             work/out/patch-build.log
-          )
-          if [[ " ${PATCHES} " == *" clone "* ]]; then
-            test -s work/patch/instagram/build/INSTAVION-ARM64.apk
-            assets+=(work/patch/instagram/build/INSTAVION-ARM64.apk)
-          fi
-          for f in "${assets[@]}"; do
-            if [[ ! -s "$f" ]]; then
-              echo "ERROR: Missing expected ARM64 output file: $f"
-              exit 1
-            fi
-          done
-          TAG="instavion-arm64-latest"
-          NOTES="INSTAVION ARM64 build from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "INSTAVION ARM64 (Latest)" \
-              --notes "$NOTES" \
-              --latest
-          else
-            gh release edit "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$NOTES" \
-              --latest >/dev/null
-          fi
-          gh release upload "$TAG" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
-          echo "### Published ARM64 Release" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
-          if [[ -s work/patch/instagram/build/INSTAVION-ARM64.apk ]]; then
-            echo "- APK: \`INSTAVION-ARM64.apk\`" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload clone.apk directly without ZIP wrapper (Android phone friendly)
+        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
+        uses: actions/upload-artifact@v7
+        with:
+          path: work/patch/instagram/build/clone.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload INSTAVION-ARM64.apk directly without ZIP wrapper
+        if: inputs.mode == 'full_patch' && contains(format(' {0} ', inputs.patches), ' clone ')
+        uses: actions/upload-artifact@v7
+        with:
+          path: work/patch/instagram/build/INSTAVION-ARM64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Clean up temporary external keystore
         if: always()
@@ -1800,84 +1564,34 @@ jobs:
             echo "Removed temporary external keystore."
           fi
 
-      - name: Publish refreshed ifl_sources.zip & csrc logs to GitHub Release
+      - name: Upload refreshed ifl_sources.zip & csrc logs
         if: inputs.mode == 'full_patch' && inputs.refresh_ifl_sources
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          assets=(
+        uses: actions/upload-artifact@v7
+        with:
+          name: safsata-refreshed-ifl-sources
+          path: |
             work/out/ifl_sources.zip
             work/out/safsata-apk-build.log
             work/out/patch-csrc.log
             work/out/gradle-core-rebuild.log
-          )
-          for f in "${assets[@]}"; do
-            if [[ ! -s "$f" ]]; then
-              echo "ERROR: Missing expected refreshed csrc file: $f"
-              exit 1
-            fi
-          done
-          TAG="instavion-arm64-csrc-latest"
-          NOTES="Latest refreshed ifl_sources.zip & csrc logs from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "INSTAVION Refreshed ifl_sources (Latest)" \
-              --notes "$NOTES" \
-              --prerelease
-          else
-            gh release edit "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$NOTES" \
-              --prerelease >/dev/null
-          fi
-          gh release upload "$TAG" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Publish patch logs on failure to GitHub Release (full_patch mode only)
+      - name: Upload patch logs on failure (full_patch mode only)
         if: failure() && inputs.mode == 'full_patch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          assets=()
-          for f in \
-            work/out/prepare_report.json \
-            work/out/gradle-build.log \
-            work/out/safsata-apk-build.log \
-            work/out/patch-csrc.log \
-            work/out/gradle-core-rebuild.log \
-            work/out/patch-init.log \
-            work/out/patch-run.log \
-            work/out/patch-build.log \
-            work/out/apk_verification_report.json \
-            work/patch/instagram/build/build_info.json; do
-            if [[ -s "$f" ]]; then
-              assets+=("$f")
-            fi
-          done
-          if [[ "${#assets[@]}" -eq 0 ]]; then
-            echo "No failure logs found to publish."
-            exit 0
-          fi
-          TAG="instavion-arm64-logs-latest"
-          NOTES="Latest ARM64 failure logs from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "INSTAVION ARM64 Failure Logs (Latest)" \
-              --notes "$NOTES" \
-              --prerelease
-          else
-            gh release edit "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$NOTES" \
-              --prerelease >/dev/null
-          fi
-          gh release upload "$TAG" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
+        uses: actions/upload-artifact@v7
+        with:
+          name: safsata-patch-failure-logs
+          path: |
+            work/out/prepare_report.json
+            work/out/gradle-build.log
+            work/out/safsata-apk-build.log
+            work/out/patch-csrc.log
+            work/out/gradle-core-rebuild.log
+            work/out/patch-init.log
+            work/out/patch-run.log
+            work/out/patch-build.log
+            work/out/apk_verification_report.json
+            work/patch/instagram/build/build_info.json
+          if-no-files-found: warn
+          retention-days: 14

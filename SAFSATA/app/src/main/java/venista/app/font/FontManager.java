@@ -51,13 +51,13 @@ public final class FontManager {
     public static final float SCALE_MIN = 0.85f;
     public static final float SCALE_MAX = 1.30f;
 
-    private static volatile Application app;
-    private static volatile File textFile;
-    private static volatile File emojiFile;
-    private static volatile float fontScale = 1.0f;
+    private static Application app;
+    private static File textFile;
+    private static File emojiFile;
+    private static float fontScale = 1.0f;
     private static Typeface base;
     private static boolean baseBuilt;
-    private static volatile boolean broken;
+    private static boolean broken;
 
     /** Typefaces made here (identity), so a view that already has one is skipped. */
     private static final Set<Typeface> mine = Collections.newSetFromMap(new IdentityHashMap<Typeface, Boolean>());
@@ -80,14 +80,10 @@ public final class FontManager {
             // so the first screen does not wait for it and emoji show in the user's font at once
             if (textFile != null || emojiFile != null) {
                 new Thread(() -> {
-                    try {
-                        long t0 = android.os.SystemClock.uptimeMillis();
-                        map(Typeface.DEFAULT);
-                        map(Typeface.DEFAULT_BOLD);
-                        Diag.note("font.warmup", (android.os.SystemClock.uptimeMillis() - t0) + " ms");
-                    } catch (Throwable t) {
-                        Diag.fail("font.warmup", t);
-                    }
+                    long t0 = android.os.SystemClock.uptimeMillis();
+                    map(Typeface.DEFAULT);
+                    map(Typeface.DEFAULT_BOLD);
+                    Diag.note("font.warmup", (android.os.SystemClock.uptimeMillis() - t0) + " ms");
                 }, "IflFontWarmup").start();
             }
             application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
@@ -139,15 +135,11 @@ public final class FontManager {
         try {
             if (app != null) prefs().edit().putFloat(KEY_SCALE, clamped).apply();
         } catch (Throwable ignored) { }
-        final Activity[] open;
-        synchronized (listeners) {
-            open = listeners.keySet().toArray(new Activity[0]);
-        }
+        final Activity[] open = listeners.keySet().toArray(new Activity[0]);
         onMain(new Runnable() {
             @Override public void run() {
                 try {
                     for (Activity a : open) {
-                        if (a == null || a.isFinishing() || a.isDestroyed()) continue;
                         View root = a.getWindow() == null ? null : a.getWindow().getDecorView();
                         if (root != null) guardedWalk(root);
                     }
@@ -207,8 +199,8 @@ public final class FontManager {
      * typeface untouched when no font is set. Never throws.
      */
     public static Typeface map(Typeface original) {
-        if (original == null || broken || app == null || (textFile == null && emojiFile == null)) return original;
         try {
+            if (original == null || broken || app == null || (textFile == null && emojiFile == null)) return original;
             synchronized (FontManager.class) {
                 if (mine.contains(original)) return original;
                 Typeface d = derive(original);
@@ -220,21 +212,6 @@ public final class FontManager {
             Diag.fail("font.error", t);
             return original;
         }
-    }
-
-    /** Safe static replacement for TextView.setTypeface(Typeface) without mutating caller registers. */
-    public static void setTextViewTypeface(TextView tv, Typeface tf) {
-        if (tv != null) tv.setTypeface(map(tf));
-    }
-
-    /** Safe static replacement for TextView.setTypeface(Typeface, int) without mutating caller registers. */
-    public static void setTextViewTypeface(TextView tv, Typeface tf, int style) {
-        if (tv != null) tv.setTypeface(map(tf), style);
-    }
-
-    /** Safe static replacement for Paint.setTypeface(Typeface) without mutating caller registers. */
-    public static Typeface setPaintTypeface(Paint paint, Typeface tf) {
-        return paint == null ? null : paint.setTypeface(map(tf));
     }
 
     private static final java.util.Set<String> TRACED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -408,10 +385,7 @@ public final class FontManager {
         emojiReplacedCache = null;
         broken = false;
         // Views keep our typeface until Instagram sets its own again: hand them a default first.
-        final Activity[] open;
-        synchronized (listeners) {
-            open = listeners.keySet().toArray(new Activity[0]);
-        }
+        final Activity[] open = listeners.keySet().toArray(new Activity[0]);
         onMain(new Runnable() {
             @Override public void run() {
                 for (Activity a : open) restoreAll(a);
@@ -444,17 +418,13 @@ public final class FontManager {
         derived.clear();
         mine.clear();
         // Views may only be touched on the main thread, and choose() runs on a worker thread.
-        final Activity[] open;
-        synchronized (listeners) {
-            open = listeners.keySet().toArray(new Activity[0]);
-        }
+        final Activity[] open = listeners.keySet().toArray(new Activity[0]);
         onMain(new Runnable() {
             @Override public void run() {
                 try {
                     for (Activity a : open) {
-                        if (a == null || a.isFinishing() || a.isDestroyed()) continue;
                         View root = a.getWindow() == null ? null : a.getWindow().getDecorView();
-                        if (root != null) guardedWalk(root);
+                        if (root != null) walk(root);
                     }
                 } catch (Throwable t) {
                     Diag.fail("font.error", t);
@@ -610,10 +580,8 @@ public final class FontManager {
             d = Build.VERSION.SDK_INT >= 28
                     ? Typeface.create(b, weight, italic)
                     : Typeface.create(b, (weight >= 600 ? Typeface.BOLD : 0) | (italic ? Typeface.ITALIC : 0));
-            if (d != null) {
-                derived.put(key, d);
-                mine.add(d);
-            }
+            derived.put(key, d);
+            mine.add(d);
         }
         return d;
     }
@@ -630,33 +598,18 @@ public final class FontManager {
             if (activity.getWindow() == null) return;
             View root = activity.getWindow().getDecorView();
             if (root == null) return;
-            ViewTreeObserver vto = root.getViewTreeObserver();
-            if (vto == null || !vto.isAlive()) return;
-            ViewTreeObserver.OnGlobalLayoutListener old;
-            synchronized (listeners) {
-                old = listeners.remove(activity);
-            }
-            if (old != null) {
-                vto.removeOnGlobalLayoutListener(old);
+            ViewTreeObserver.OnGlobalLayoutListener old = listeners.remove(activity);
+            if (old != null && root.getViewTreeObserver().isAlive()) {
+                root.getViewTreeObserver().removeOnGlobalLayoutListener(old);
             }
             final View decor = root;
-            final java.lang.ref.WeakReference<Activity> actRef = new java.lang.ref.WeakReference<>(activity);
             ViewTreeObserver.OnGlobalLayoutListener l = new ViewTreeObserver.OnGlobalLayoutListener() {
-                private long lastWalkAt;
                 @Override public void onGlobalLayout() {
-                    if (broken || !shouldWalk()) return;
-                    Activity a = actRef.get();
-                    if (a == null || a.isFinishing() || a.isDestroyed()) return;
-                    long now = android.os.SystemClock.uptimeMillis();
-                    if (now - lastWalkAt < 120L) return;
-                    lastWalkAt = now;
-                    guardedWalk(decor);
+                    if (!broken && shouldWalk()) guardedWalk(decor);
                 }
             };
-            synchronized (listeners) {
-                listeners.put(activity, l);
-            }
-            vto.addOnGlobalLayoutListener(l);
+            listeners.put(activity, l);
+            root.getViewTreeObserver().addOnGlobalLayoutListener(l);
             if (shouldWalk()) guardedWalk(root);
         } catch (Throwable t) {
             Diag.fail("font.attach", t);
@@ -665,15 +618,11 @@ public final class FontManager {
 
     private static void detach(Activity activity) {
         try {
-            ViewTreeObserver.OnGlobalLayoutListener l;
-            synchronized (listeners) {
-                l = listeners.remove(activity);
-            }
+            ViewTreeObserver.OnGlobalLayoutListener l = listeners.remove(activity);
             if (l != null && activity != null && activity.getWindow() != null) {
                 View root = activity.getWindow().getDecorView();
-                if (root != null) {
-                    ViewTreeObserver vto = root.getViewTreeObserver();
-                    if (vto != null && vto.isAlive()) vto.removeOnGlobalLayoutListener(l);
+                if (root != null && root.getViewTreeObserver().isAlive()) {
+                    root.getViewTreeObserver().removeOnGlobalLayoutListener(l);
                 }
             }
         } catch (Throwable ignored) { }
@@ -759,9 +708,8 @@ public final class FontManager {
     /** After a reset, give each of our TextViews back a default typeface so Instagram can restyle it. */
     private static void restoreAll(Activity a) {
         try {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
             View root = a.getWindow().getDecorView();
-            if (root != null) restore(root);
+            restore(root);
         } catch (Throwable ignored) { }
     }
 

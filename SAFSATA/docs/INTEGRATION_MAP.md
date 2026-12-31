@@ -15,7 +15,7 @@
 | الريلز والستوري | `ifl_a_menu.addReelsStories` | `Features.STORY_MENTIONS`, `MAX_VIDEO_QUALITY`, `NO_AUTOPLAY` | `StoryMentionsHook.kt`, `VideoMaxQuality.kt`, `FeedTweaks.kt` | منقول — لم يُختبر |
 | إخفاء العناصر | `ifl_a_menu.addHiding` | `ui/FeedHider.java`, `ui/UiHider.java`, `media/ThreadsHider.java` | `FeedTweaks.kt`, `RemoveAds.kt` | منقول — لم يُختبر |
 | المظهر والخطوط | `ifl_a_menu.addAppearance` + `ifl_a_look`, `ifl_a_story_fonts`, `ifl_a_fonts_repo` | `FontManager`, `StoryFonts`, `Translator` | `CustomFontsHook.kt`, `BundledEmojiFont.kt`, `StoryFontsHook.kt`, `AmoledThemePatch.kt` | منقول — قيد إعادة التصميم |
-| الأدوات والتشخيص | `ifl_a_menu.addTools` + `ifl_a_diag`, `ifl_a_usage`, `ifl_a_config_files` | `OverridesManager`, `TRACE*`, `Usage`, `Diag`, `DmProbe` | `BuildProject.kt` (حقن `id_name_mapping.json`) | مفعّل — أُلغي وضع المطوّر والموظف |
+| الأدوات والتشخيص | `ifl_a_menu.addTools` + `ifl_a_diag`, `ifl_a_usage`, `ifl_a_metaconfig` | `Features.EMPLOYEE`, `TRACE*`, `Usage`, `Diag`, `DmProbe` | `EmployeeMode.kt`, `UnlockDeveloperOptions.kt` | منقول — لم يُختبر |
 | الإعدادات العامة | `ifl_a_menu.addGeneral` + `ifl_a_about`, `ifl_a_ota`, `ifl_a_language`, `ifl_a_misc`, `ifl_a_devmode`, `ifl_a_crash_reports`, `ifl_a_library_menu` | `ota/*`, `managers/*`, `api/*`, `utils/localization/*` | `InstafelStuffs.kt`, `RemoveSnoozeWarning.kt`, `NetworkBlock.kt` | منقول — قيد التنظيف |
 
 ## ملاحظات تقنية مكتشفة من النقل الأولي

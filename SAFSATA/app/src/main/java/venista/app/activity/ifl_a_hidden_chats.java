@@ -55,10 +55,6 @@ public class ifl_a_hidden_chats extends Activity {
             finish();
             return;
         }
-        if (!venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED) {
-            finish();
-            return;
-        }
 
         getWindow().setFlags(
                 android.view.WindowManager.LayoutParams.FLAG_SECURE,
@@ -169,16 +165,8 @@ public class ifl_a_hidden_chats extends Activity {
         setContentView(root);
 
         new Thread(() -> {
-            try {
-                List<ChatList.Chat> c = ChatList.all(getApplicationContext());
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    chats = c;
-                    render();
-                });
-            } catch (Throwable t) {
-                venista.app.diag.Diag.fail("hidden.chats", t);
-            }
+            List<ChatList.Chat> c = ChatList.all(getApplicationContext());
+            runOnUiThread(() -> { chats = c; render(); });
         }, "IflChats").start();
         render();
     }
@@ -228,19 +216,14 @@ public class ifl_a_hidden_chats extends Activity {
             if (!warmingNames) {
                 warmingNames = true;
                 new Thread(() -> {
-                    try {
-                        HiddenChats.names();
-                    } catch (Throwable t) {
-                        venista.app.diag.Diag.fail("hidden.warm", t);
-                    } finally {
-                        runOnUiThread(() -> {
-                            warmingNames = false;
-                            if (!isFinishing() && !isDestroyed()
-                                    && (HiddenChats.namesIfLoaded() != null || HiddenChats.isDecryptLocked())) {
-                                render();
-                            }
-                        });
-                    }
+                    HiddenChats.names();
+                    runOnUiThread(() -> {
+                        warmingNames = false;
+                        if (!isFinishing() && !isDestroyed()
+                                && (HiddenChats.namesIfLoaded() != null || HiddenChats.isDecryptLocked())) {
+                            render();
+                        }
+                    });
                 }, "IflHiddenWarm").start();
             }
             return;
@@ -248,7 +231,7 @@ public class ifl_a_hidden_chats extends Activity {
         java.util.Set<String> hiddenSnap = loaded != null ? new java.util.HashSet<>(loaded) : java.util.Collections.emptySet();
         java.util.Set<String> hiddenNorm = new java.util.HashSet<>();
         for (String n : hiddenSnap) {
-            if (n != null) hiddenNorm.add(HiddenChats.norm(n));
+            if (n != null) hiddenNorm.add(n.trim().toLowerCase(Locale.ROOT));
         }
         int hiddenShown = 0;
         for (String n : new ArrayList<>(hiddenSnap)) {
@@ -262,7 +245,7 @@ public class ifl_a_hidden_chats extends Activity {
 
         int shown = 0;
         for (ChatList.Chat c : chats) {
-            String titleNorm = HiddenChats.norm(c.title);
+            String titleNorm = c.title != null ? c.title.trim().toLowerCase(Locale.ROOT) : "";
             if (!titleNorm.isEmpty() && hiddenNorm.contains(titleNorm)) continue;
             String hay = (c.title + " " + c.usernames).toLowerCase(Locale.ROOT);
             if (!filter.isEmpty() && !hay.contains(filter)) continue;
@@ -293,36 +276,26 @@ public class ifl_a_hidden_chats extends Activity {
             l.setEnabled(false);
             final android.content.Context appCtx = getApplicationContext();
             new Thread(() -> {
-                try {
-                    final boolean saved = hidden ? HiddenChats.unhide(appCtx, name) : HiddenChats.hide(appCtx, name);
-                    final boolean locked = !saved && HiddenChats.isDecryptLocked();
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        if (!saved) {
-                            act.setEnabled(true);
-                            l.setEnabled(true);
-                            boolean ar = venista.app.ui.SafsataStyle.isArabic();
-                            Toast.makeText(this,
-                                    locked
-                                            ? (ar ? "تم منع التعديل لحماية البيانات المشفرة القديمة"
-                                                  : "Edit blocked to protect existing encrypted data")
-                                            : (ar ? "تعذّر حفظ التغييرات بأمان"
-                                                  : "Could not save changes securely"),
-                                    Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        if (hidden) HiddenChatsUi.clearReveal();
-                        Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
-                        render();
-                    });
-                } catch (Throwable err) {
-                    venista.app.diag.Diag.fail("hidden.save", err);
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) return;
+                final boolean saved = hidden ? HiddenChats.unhide(appCtx, name) : HiddenChats.hide(appCtx, name);
+                final boolean locked = !saved && HiddenChats.isDecryptLocked();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!saved) {
                         act.setEnabled(true);
                         l.setEnabled(true);
-                    });
-                }
+                        boolean ar = venista.app.ui.SafsataStyle.isArabic();
+                        Toast.makeText(this,
+                                locked
+                                        ? (ar ? "تم منع التعديل لحماية البيانات المشفرة القديمة"
+                                              : "Edit blocked to protect existing encrypted data")
+                                        : (ar ? "تعذّر حفظ التغييرات بأمان"
+                                              : "Could not save changes securely"),
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Trace.event("ACT", "hidden chats page: " + (hidden ? "shown again" : "hidden"));
+                    render();
+                });
             }, "IflHiddenSave").start();
         });
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -345,8 +318,7 @@ public class ifl_a_hidden_chats extends Activity {
     private void open(String name) {
         HiddenChatsUi.reveal(name);
         ChatList.Chat c = null;
-        String targetNorm = HiddenChats.norm(name);
-        for (ChatList.Chat ch : chats) if (targetNorm.equals(HiddenChats.norm(ch.title))) { c = ch; break; }
+        for (ChatList.Chat ch : chats) if (name.equalsIgnoreCase(ch.title)) { c = ch; break; }
         Trace.step("hidden.open", "thread known=" + (c != null && c.id != null));
         try {
             Intent i;

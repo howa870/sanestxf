@@ -167,8 +167,7 @@ public final class MediaGrab {
     }
 
     /** Keeps the saved image's extension aligned with the original CDN resource. */
-    static String imageExtension(String url) {
-        if (url == null) return "jpg";
+    private static String imageExtension(String url) {
         int query = url.indexOf('?');
         String path = query < 0 ? url : url.substring(0, query);
         int dot = path.lastIndexOf('.');
@@ -332,10 +331,7 @@ public final class MediaGrab {
                     reader.setDataSource(found.get(i).url, new HashMap<>());
                     Bitmap frame = reader.getFrameAtTime(500_000);
                     ImageView target = pictures.get(i);
-                    a.runOnUiThread(() -> {
-                        if (a == null || a.isFinishing() || a.isDestroyed() || !dialog.isShowing()) return;
-                        try { target.setImageBitmap(frame); } catch (Throwable ignored) { }
-                    });
+                    a.runOnUiThread(() -> target.setImageBitmap(frame));
                 } catch (Throwable t) {
                     Diag.fail("grab.frame", t);
                 } finally {
@@ -459,8 +455,7 @@ public final class MediaGrab {
     }
 
     private static View findPostMediaAt(Activity a, float tapY) {
-        if (a == null || a.getWindow() == null) return null;
-        View decor = a.getWindow().getDecorView();
+        View decor = a.getWindow() == null ? null : a.getWindow().getDecorView();
         if (decor == null) return null;
         int menuId = id(a, "media_option_button");
         List<View> heads = new ArrayList<>();
@@ -582,10 +577,6 @@ public final class MediaGrab {
     }
 
     static void saveEntry(Activity a, UrlCatalog.Entry e) {
-        saveEntry(a, e, null, 0L);
-    }
-
-    static void saveEntry(Activity a, UrlCatalog.Entry e, String owner, long takenAt) {
         if (e == null) {
             toast(a, R.string.ifl_story_none);
             return;
@@ -593,18 +584,7 @@ public final class MediaGrab {
         toast(a, R.string.ifl_story_downloading);
         new Thread(() -> {
             try {
-                String resolvedOwner = owner;
-                long resolvedTime = takenAt;
-                if (resolvedOwner == null || resolvedOwner.isEmpty()) {
-                    resolvedOwner = MediaIndex.ownerForStream(e.url);
-                }
-                if (resolvedOwner == null || resolvedOwner.isEmpty()) {
-                    resolvedOwner = venista.app.media.StoryMentionBadge.CURRENT_OWNER;
-                }
-                if (resolvedTime <= 0L) {
-                    resolvedTime = MediaIndex.takenAtForStream(e.url);
-                }
-                UrlDownloader.save(a.getApplicationContext(), e, resolvedOwner, resolvedTime);
+                UrlDownloader.save(a.getApplicationContext(), e);
                 toast(a, R.string.ifl_comment_saved);
             } catch (Throwable t) {
                 Diag.fail("grab.error", t);
@@ -620,13 +600,8 @@ public final class MediaGrab {
     }
 
     private static void toastText(Activity a, String text, boolean longToast) {
-        if (a == null) return;
-        final android.content.Context ctx = a.getApplicationContext();
-        if (ctx == null) return;
-        new Handler(Looper.getMainLooper()).post(() -> {
-            try {
-                Toast.makeText(ctx, text, longToast ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) { }
-        });
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(a.getApplicationContext(), text,
+                        longToast ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show());
     }
 }

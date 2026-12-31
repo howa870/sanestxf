@@ -130,13 +130,7 @@ public final class HiddenChats {
         }
     }
 
-    private static volatile int namesVersion;
-
-    public static int namesVersion() {
-        return namesVersion;
-    }
-
-    public static String norm(String s) {
+    static String norm(String s) {
         return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
@@ -499,7 +493,6 @@ public final class HiddenChats {
                 p.edit().remove(KEY_LEGACY_NAMES).commit();
             }
             names = Collections.unmodifiableSet(new HashSet<>(set));
-            namesVersion++;
             namesState = NamesState.READY;
             return true;
         } catch (Throwable t) {
@@ -567,60 +560,16 @@ public final class HiddenChats {
         }
     }
 
-    /** Exact normalized match against a single chat title/username node. */
-    public static String matchExact(String text) {
-        Set<String> n = namesIfLoaded();
-        if (n == null || n.isEmpty() || text == null || text.isEmpty()) return null;
-        String t = norm(text);
-        if (t.isEmpty()) return null;
-        if (t.startsWith("@")) t = t.substring(1).trim();
-        for (String name : n) {
-            String k = norm(name);
-            if (k.startsWith("@")) k = k.substring(1).trim();
-            if (!k.isEmpty() && t.equals(k)) return name;
-        }
-        return null;
-    }
-
     /** The hidden chat's name found in this text (a row's description, a notification), or null. */
     public static String match(String text) {
         Set<String> n = names();
         if (n.isEmpty() || text == null || text.isEmpty()) return null;
-        String[] lines = text.split("\\r?\\n");
-        for (String rawLine : lines) {
-            String line = norm(rawLine);
-            if (line.isEmpty()) continue;
-            for (String name : n) {
-                String k = norm(name);
-                if (k.length() < 2) continue;
-                if (line.equals(k) || line.equals("@" + k)) return name;
-                // Leading segment match for accessibility descriptions like "Name, Sent 2m ago" or "Name: hi"
-                if (line.startsWith(k)) {
-                    char next = line.charAt(k.length());
-                    if (isBoundary(next)) return name;
-                }
-                if (line.startsWith("@" + k)) {
-                    int idx = k.length() + 1;
-                    if (idx < line.length() && isBoundary(line.charAt(idx))) return name;
-                }
-                // Comma/bullet/colon-separated segments (e.g. notification or grouped summary)
-                if (k.length() >= 3) {
-                    int pos = line.indexOf(k);
-                    while (pos >= 0) {
-                        boolean leftOk = pos == 0 || isBoundary(line.charAt(pos - 1));
-                        int end = pos + k.length();
-                        boolean rightOk = end == line.length() || isBoundary(line.charAt(end));
-                        if (leftOk && rightOk) return name;
-                        pos = line.indexOf(k, pos + 1);
-                    }
-                }
-            }
+        String t = norm(text);
+        for (String name : n) {
+            String k = norm(name);
+            if (k.length() >= 2 && t.contains(k)) return name;
         }
         return null;
-    }
-
-    private static boolean isBoundary(char c) {
-        return !Character.isLetterOrDigit(c) && c != '_' && c != '.';
     }
 
     public static boolean isHidden(String name) {
@@ -946,19 +895,9 @@ public final class HiddenChats {
         Context c = null;
         Set<String> cached = null;
         NamesState st = NamesState.UNLOADED;
-        boolean maskedOrLocked = false;
         try {
             if (n != null) {
                 c = app();
-                if (!FeatureVisibility.HIDDEN_CHATS_ENABLED) {
-                    if (c != null) {
-                        try {
-                            out = ChatNotifyRules.apply(c, nm, out, describe(out));
-                        } catch (Throwable ignored) { }
-                    }
-                    nm.notify(tag, id, out);
-                    return;
-                }
                 cached = names;
                 st = namesState;
 
@@ -968,7 +907,6 @@ public final class HiddenChats {
                         warmNamesAsync(c);
                         if (hasPersistedNamesHint(c)) {
                             out = anonymous(c, n);
-                            maskedOrLocked = true;
                             Diag.hit("hidden.notification_masked_warming");
                         }
                     }
@@ -976,7 +914,6 @@ public final class HiddenChats {
                     // Fail-safe privacy: encrypted hidden list exists but cannot be read right now.
                     if (c != null) {
                         out = anonymous(c, n);
-                        maskedOrLocked = true;
                         Diag.hit("hidden.notification_masked_locked");
                     } else {
                         return;
@@ -989,7 +926,6 @@ public final class HiddenChats {
                             return;
                         }
                         out = anonymous(c, n);
-                        maskedOrLocked = true;
                         Diag.hit("hidden.notification_masked");
                     }
                 }
@@ -1004,7 +940,6 @@ public final class HiddenChats {
                 if (c != null) {
                     try {
                         out = anonymous(c, n);
-                        maskedOrLocked = true;
                     } catch (Throwable ignoredMask) {
                         return;
                     }
@@ -1014,11 +949,6 @@ public final class HiddenChats {
             } else {
                 out = n;
             }
-        }
-        if (!maskedOrLocked && out != null && c != null) {
-            try {
-                out = ChatNotifyRules.apply(c, nm, out, describe(out));
-            } catch (Throwable ignored) { }
         }
         nm.notify(tag, id, out);
     }

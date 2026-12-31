@@ -45,43 +45,25 @@ public final class ReelInfo {
         if (video == null) video = UrlCatalog.busiest("CLIPS", 20_000);
         final UrlCatalog.Entry v = video, s = video == null ? null : UrlCatalog.audioFor(video);
         MediaGrab.toast(a, R.string.ifl_reel_info_loading);
-        final List<InfoSheet.Row> initialRows = new ArrayList<>(rows);
         new Thread(() -> {
-            try {
-                List<InfoSheet.Row> localRows = new ArrayList<>(initialRows);
-                StringBuilder all = new StringBuilder();
-                if (!user.isEmpty()) all.append("@").append(user).append('\n');
-                if (v != null) {
-                    if (venista.app.features.Features.get(a, venista.app.features.Features.EXACT_DATES)) {
-                        long takenAt = MediaIndex.takenAtForStream(v.url);
-                        if (takenAt > 0L) {
-                            String exact = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(new Date(takenAt * 1000L));
-                            localRows.add(0, new InfoSheet.Row("📅", exact, false));
-                        }
-                    }
-                    StringBuilder tech = new StringBuilder();
-                    file(tech, "", v, true);
-                    localRows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_video), tech.toString().replace("— ", "").replace(" —\n", "").trim(), true));
-                    localRows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_link_video), shortLink(v.url), false, v.url));
-                } else {
-                    localRows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_video), Txt.s(R.string.ifl_reel_info_novideo), true));
-                }
-                if (s != null) {
-                    StringBuilder tech = new StringBuilder();
-                    file(tech, "", s, false);
-                    localRows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_audio), tech.toString().replace("— ", "").replace(" —\n", "").trim(), true));
-                    localRows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_link_audio), shortLink(s.url), false, s.url));
-                }
-                for (InfoSheet.Row r : localRows) if (r.copy != null && !r.copy.isEmpty()) all.append(r.label).append(": ").append(r.copy).append('\n');
-                final String summary = all.toString().trim();
-                a.runOnUiThread(() -> {
-                    if (a.isFinishing() || a.isDestroyed()) return;
-                    InfoSheet.show(a, null, Txt.s(R.string.ifl_reel_info), user, localRows, summary);
-                });
-            } catch (Throwable t) {
-                venista.app.diag.Diag.fail("reel.info", t);
-                MediaGrab.toast(a, R.string.ifl_story_failed);
+            StringBuilder all = new StringBuilder();
+            if (!user.isEmpty()) all.append("@").append(user).append('\n');
+            if (v != null) {
+                StringBuilder tech = new StringBuilder();
+                file(tech, "", v, true);
+                rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_video), tech.toString().replace("— ", "").replace(" —\n", "").trim(), true));
+                rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_link_video), shortLink(v.url), false, v.url));
+            } else {
+                rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_video), Txt.s(R.string.ifl_reel_info_novideo), true));
             }
+            if (s != null) {
+                StringBuilder tech = new StringBuilder();
+                file(tech, "", s, false);
+                rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_info_audio), tech.toString().replace("— ", "").replace(" —\n", "").trim(), true));
+                rows.add(new InfoSheet.Row(Txt.s(R.string.ifl_reel_link_audio), shortLink(s.url), false, s.url));
+            }
+            for (InfoSheet.Row r : rows) if (r.copy != null && !r.copy.isEmpty()) all.append(r.label).append(": ").append(r.copy).append('\n');
+            a.runOnUiThread(() -> InfoSheet.show(a, null, Txt.s(R.string.ifl_reel_info), user, rows, all.toString().trim()));
         }, "IflReelInfo").start();
     }
 

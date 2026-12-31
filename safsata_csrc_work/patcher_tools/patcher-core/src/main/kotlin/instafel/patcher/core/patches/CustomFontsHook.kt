@@ -30,11 +30,8 @@ class CustomFontsHook : InstafelPatch() {
     private val createCall = Regex(
         """^\s*invoke-static(?:/range)?\s+\{[^}]*\},\s*Landroid/graphics/Typeface;->(?:create|defaultFromStyle)\([^)]*\)Landroid/graphics/Typeface;\s*$"""
     )
-    private val textViewSetCall = Regex(
-        """^(\s*)invoke-virtual(/range)?\s+\{([^}]*)\},\s*(?:Landroid/widget/(?:TextView|EditText|Button|CheckedTextView|AutoCompleteTextView|MultiAutoCompleteTextView|CompoundButton|CheckBox|RadioButton|Switch|ToggleButton|Chronometer|TextClock)|Landroidx/appcompat/widget/AppCompat(?:TextView|EditText|Button|CheckBox|RadioButton|AutoCompleteTextView|CheckedTextView));->setTypeface\((Landroid/graphics/Typeface;(?:I)?)\)V\s*$"""
-    )
-    private val paintSetCall = Regex(
-        """^(\s*)invoke-virtual(/range)?\s+\{([^}]*)\},\s*(?:Landroid/graphics/Paint|Landroid/text/TextPaint);->setTypeface\(Landroid/graphics/Typeface;\)Landroid/graphics/Typeface;\s*$"""
+    private val setCall = Regex(
+        """^\s*invoke-(?:virtual|direct|interface)\s+\{([^}]*)\},\s*L[^;]+;->setTypeface\(Landroid/graphics/Typeface;(?:I)?\)\S+\s*$"""
     )
     private val moveResult = Regex("""^\s*move-result-object\s+([vp]\d+)\s*$""")
 
@@ -146,7 +143,7 @@ class CustomFontsHook : InstafelPatch() {
                     if (t.startsWith(".method") && !t.contains(" static ") && Regex(""" \w+\(Landroid/content/Context;\)Ljava/lang/Boolean;$""").containsMatchIn(t)) {
                         val localsAt = (i + 1 until minOf(i + 6, content.size)).firstOrNull { content[it].trim().startsWith(".locals") }
                         if (localsAt != null) {
-                            val locals = content[localsAt].trim().split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
+                            val locals = content[localsAt].trim().split(" ").last().toIntOrNull() ?: 0
                             if (locals < 1) content[localsAt] = "    .locals 1"
                             content.add(localsAt + 1, """
     invoke-static {}, Lvenista/app/font/FontManager;->emojiReplaced()Z
@@ -187,7 +184,7 @@ class CustomFontsHook : InstafelPatch() {
                                 && Regex("""\(Ljava/lang/CharSequence;I*\)Ljava/lang/CharSequence;$""").containsMatchIn(t)) {
                                 val la = (j + 1 until minOf(j + 6, lines.size)).firstOrNull { lines[it].trim().startsWith(".locals") }
                                 if (la != null) {
-                                    val locals = lines[la].trim().split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
+                                    val locals = lines[la].trim().split(" ").last().toIntOrNull() ?: 0
                                     if (locals < 1) lines[la] = "    .locals 1"
                                     lines.add(la + 1, """
     invoke-static {}, Lvenista/app/font/FontManager;->emojiReplaced()Z
@@ -228,28 +225,22 @@ class CustomFontsHook : InstafelPatch() {
                     var changed = false
                     var i = 0
                     while (i < content.size) {
-                        val tv = textViewSetCall.matchEntire(content[i])
-                        if (tv != null) {
-                            val indent = tv.groupValues[1]
-                            val range = tv.groupValues[2]
-                            val regList = tv.groupValues[3]
-                            val args = tv.groupValues[4]
-                            content[i] = "${indent}invoke-static$range {$regList}, Lvenista/app/font/FontManager;->setTextViewTypeface(Landroid/widget/TextView;$args)V"
-                            changed = true
-                            sites++
-                            i++
-                            continue
-                        }
-                        val pt = paintSetCall.matchEntire(content[i])
-                        if (pt != null) {
-                            val indent = pt.groupValues[1]
-                            val range = pt.groupValues[2]
-                            val regList = pt.groupValues[3]
-                            content[i] = "${indent}invoke-static$range {$regList}, Lvenista/app/font/FontManager;->setPaintTypeface(Landroid/graphics/Paint;Landroid/graphics/Typeface;)Landroid/graphics/Typeface;"
-                            changed = true
-                            sites++
-                            i++
-                            continue
+                        val m = setCall.matchEntire(content[i])
+                        if (m != null) {
+                            if (i > 0 && content[i - 1].contains("FontManager;->map")) { i++; continue }
+                            val regs = m.groupValues[1].split(",").map { it.trim() }
+                            // {receiver, typeface[, style]}: the typeface is the second register.
+                            if (regs.size >= 2 && !regs[1].contains("..") && regs[1].isNotEmpty() && regs.count { it == regs[1] } == 1) {
+                                val reg = regs[1]
+                                val prevNonBlank = (i - 1 downTo maxOf(0, i - 4)).firstOrNull { content[it].isNotBlank() }?.let { content[it].trim() }
+                                val isNullZeroConst = prevNonBlank != null && Regex("""^const(?:/4|/16)?\s+${Regex.escape(reg)},\s*0x0$""").matches(prevNonBlank)
+                                if (!isNullZeroConst) {
+                                    content.add(i, "    " + mapCall.format(reg, reg) + "\n\n    move-result-object $reg\n")
+                                    changed = true
+                                    sites++
+                                    i++
+                                }
+                            }
                         }
                         i++
                     }

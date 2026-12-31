@@ -268,7 +268,7 @@
 
     <!-- HOME SHEETS -->
     <string name="ifl_d5_01">INSTAVION Quick-menu</string>
-    <string name="ifl_d5_02">Instagram v%2$s</string>
+    <string name="ifl_d5_02">IFL Version v%1$s (Base: v%2$s)</string>
     <string name="ifl_d5_03">Open INSTAVION Menu</string>
     <string name="ifl_d5_04">Open IG Experiment Options</string>
     <string name="ifl_d5_05">Join INSTAVION Community</string>

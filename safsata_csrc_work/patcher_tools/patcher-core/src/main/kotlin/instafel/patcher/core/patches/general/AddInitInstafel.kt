@@ -63,10 +63,15 @@ class AddInitInstafel: InstafelPatch() {
                         val onCreateVariableName = callerInstruction.registers.firstOrNull()
                             ?: run { failure("Application.onCreate receiver register not found."); return }
 
+                        val unusedRegister = smaliUtils.getUnusedRegistersOfMethod(fContent, onCreateMethodLine, i)
+                        Log.info("Unused register is v$unusedRegister before line $i in onCreate method")
+
                         val content = listOf(
-                            "    invoke-static/range {$onCreateVariableName .. $onCreateVariableName}, Lvenista/app/utils/AppInit;->setContext(Landroid/app/Application;)V"
+                            "    invoke-static {$onCreateVariableName}, Lvenista/app/utils/AppInit;->setContext(Landroid/app/Application;)V",
+                            "    new-instance v$unusedRegister, Lvenista/app/utils/AppCrashHandler;",
+                            "    invoke-direct {v$unusedRegister, $onCreateVariableName}, Lvenista/app/utils/AppCrashHandler;-><init>(Landroid/content/Context;)V",
+                            "    invoke-static {v$unusedRegister}, Ljava/lang/Thread;->setDefaultUncaughtExceptionHandler(Ljava/lang/Thread\$UncaughtExceptionHandler;)V"
                         )
-                        Log.info("Injecting register-safe AppInit.setContext($onCreateVariableName) after line $i in onCreate method")
 
                         val insertAt = (i + 1 until fContent.size).firstOrNull {
                             val t = fContent[it].trim()

@@ -96,7 +96,6 @@ public final class IntegrityGuard {
     private static volatile long lastCheckElapsedMs;
     private static volatile int consecutiveUnknown;
     private static volatile int scanErrors;
-    private static volatile String lastTamperReason = "unknown";
 
     private IntegrityGuard() {}
 
@@ -104,7 +103,7 @@ public final class IntegrityGuard {
         if (c == null) return;
         IntegrityState res = evaluateFast(c, true);
         if (res == IntegrityState.TAMPERED) {
-            stop(c, "startup");
+            stop();
         }
     }
 
@@ -114,16 +113,15 @@ public final class IntegrityGuard {
             String pkg = c.getPackageName();
             if (!isAllowedPackage(pkg)) {
                 state = IntegrityState.TAMPERED;
-                lastTamperReason = "unauthorized package identity: " + pkg;
                 lastCheckElapsedMs = now;
-                Trace.step("IntegrityGuard", lastTamperReason);
+                Trace.step("IntegrityGuard", "unauthorized package identity — disabled");
                 return IntegrityState.TAMPERED;
             }
 
             if (!verifyCoreClasses()) {
                 state = IntegrityState.TAMPERED;
                 lastCheckElapsedMs = now;
-                Trace.step("IntegrityGuard", lastTamperReason);
+                Trace.step("IntegrityGuard", "core protection class missing — disabled");
                 return IntegrityState.TAMPERED;
             }
 
@@ -138,9 +136,8 @@ public final class IntegrityGuard {
             SignatureGuard.VerifyResult sigState = SignatureGuard.verifyState(c);
             if (sigState == SignatureGuard.VerifyResult.TAMPERED) {
                 state = IntegrityState.TAMPERED;
-                lastTamperReason = "cross-check: SignatureGuard reported TAMPERED (" + SignatureGuard.getLastTamperReason() + ")";
                 lastCheckElapsedMs = now;
-                Trace.step("IntegrityGuard", lastTamperReason);
+                Trace.step("IntegrityGuard", "cross-check: SignatureGuard reported TAMPERED");
                 return IntegrityState.TAMPERED;
             }
 
@@ -207,8 +204,8 @@ public final class IntegrityGuard {
         }
         IntegrityState res = evaluateFast(c, true);
         if (res == IntegrityState.TAMPERED) {
-            Trace.step("IntegrityGuard", "secondary verification TAMPERED at " + site + ": " + lastTamperReason);
-            stop(c, site);
+            Trace.step("IntegrityGuard", "secondary verification TAMPERED at " + site);
+            stop();
             return false;
         }
         if (res == IntegrityState.UNKNOWN) {
@@ -249,21 +246,15 @@ public final class IntegrityGuard {
     }
 
     private static boolean verifyCoreClasses() {
-        String[] required = {
-            "venista.app.utils.SignatureGuard",
-            "venista.app.utils.AppInit",
-            "venista.app.features.FollowGate",
-            "venista.app.sec.LocalCrypto"
-        };
-        for (String cls : required) {
-            try {
-                Class.forName(cls);
-            } catch (ClassNotFoundException e) {
-                lastTamperReason = "core protection class missing: " + cls;
-                return false;
-            }
+        try {
+            Class.forName("venista.app.utils.SignatureGuard");
+            Class.forName("venista.app.utils.AppInit");
+            Class.forName("venista.app.features.FollowGate");
+            Class.forName("venista.app.sec.LocalCrypto");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
         }
-        return true;
     }
 
     private static void verifyCloneIdentityResource(Context c) {
@@ -384,7 +375,6 @@ public final class IntegrityGuard {
             if (digestRes == DigestResult.RETRYABLE_ERROR) {
                 scanErrors++;
                 if (requireManifest && scanErrors >= MAX_SCAN_ERRORS) {
-                    lastTamperReason = "digest check exceeded max retryable errors (" + scanErrors + ")";
                     apkTampered = true;
                     state = IntegrityState.TAMPERED;
                     apkScanCompleted = true;
@@ -401,16 +391,14 @@ public final class IntegrityGuard {
             }
         } catch (Throwable t) {
             scanErrors++;
-            String errMsg = "apk scan error (" + scanErrors + "): " + t.getClass().getSimpleName() + ": " + t.getMessage();
             if (requireManifest && scanErrors >= MAX_SCAN_ERRORS) {
-                lastTamperReason = errMsg;
                 apkTampered = true;
                 state = IntegrityState.TAMPERED;
                 apkScanCompleted = true;
             } else {
                 state = IntegrityState.UNKNOWN;
             }
-            Trace.step("IntegrityGuard", errMsg);
+            Trace.step("IntegrityGuard", "apk scan error (" + scanErrors + "): " + t.getClass().getSimpleName());
         } finally {
             if (zf != null) {
                 try { zf.close(); } catch (Throwable ignored) { }
@@ -439,21 +427,17 @@ public final class IntegrityGuard {
                     || lower.endsWith(".pk8")
                     || lower.endsWith("signer.jar")
                     || lower.endsWith("uber-apk-signer.jar")) {
-                lastTamperReason = "forbidden signing artifact inside APK: " + name;
-                Trace.step("IntegrityGuard", lastTamperReason);
+                Trace.step("IntegrityGuard", "forbidden signing artifact inside APK — tampered");
                 return false;
             }
         }
 
         if (manifest == null || arsc == null || dexCount == 0) {
-            lastTamperReason = "missing core APK entry (manifest=" + (manifest != null)
-                    + ", arsc=" + (arsc != null) + ", dexCount=" + dexCount + ")";
-            Trace.step("IntegrityGuard", lastTamperReason);
+            Trace.step("IntegrityGuard", "missing core APK entry (dexCount=" + dexCount + ") — tampered");
             return false;
         }
         if (requireManifest && arsc.getMethod() != ZipEntry.STORED) {
-            lastTamperReason = "resources.arsc is not STORED (method=" + arsc.getMethod() + ")";
-            Trace.step("IntegrityGuard", lastTamperReason);
+            Trace.step("IntegrityGuard", "resources.arsc is not STORED — tampered");
             return false;
         }
         return true;
@@ -480,8 +464,7 @@ public final class IntegrityGuard {
                 digestManifestPresent = false;
                 digestVerificationActive = false;
                 if (requireManifest) {
-                    lastTamperReason = "required integrity manifest missing: " + REF_ASSET_ENTRY;
-                    Trace.step("IntegrityGuard", lastTamperReason);
+                    Trace.step("IntegrityGuard", "required integrity manifest missing — tampered");
                     return DigestResult.TAMPERED;
                 }
                 return DigestResult.OK;
@@ -491,8 +474,7 @@ public final class IntegrityGuard {
             if (refBytes == null) {
                 digestVerificationActive = false;
                 if (requireManifest) {
-                    lastTamperReason = "integrity manifest unreadable or oversized (size=" + refEntry.getSize() + ")";
-                    Trace.step("IntegrityGuard", lastTamperReason);
+                    Trace.step("IntegrityGuard", "integrity manifest unreadable or oversized — tampered");
                     return DigestResult.TAMPERED;
                 }
                 return DigestResult.RETRYABLE_ERROR;
@@ -501,8 +483,7 @@ public final class IntegrityGuard {
             if (obj.optInt("version", 0) != 1) {
                 digestVerificationActive = false;
                 if (requireManifest) {
-                    lastTamperReason = "unexpected integrity manifest version: " + obj.optInt("version", 0);
-                    Trace.step("IntegrityGuard", lastTamperReason);
+                    Trace.step("IntegrityGuard", "unexpected integrity manifest version — tampered");
                     return DigestResult.TAMPERED;
                 }
                 return DigestResult.RETRYABLE_ERROR;
@@ -511,8 +492,7 @@ public final class IntegrityGuard {
             if (entries == null || entries.length() == 0) {
                 digestVerificationActive = false;
                 if (requireManifest) {
-                    lastTamperReason = "integrity manifest has no sha256 entries";
-                    Trace.step("IntegrityGuard", lastTamperReason);
+                    Trace.step("IntegrityGuard", "integrity manifest has no sha256 entries — tampered");
                     return DigestResult.TAMPERED;
                 }
                 return DigestResult.OK;
@@ -522,7 +502,6 @@ public final class IntegrityGuard {
             int checked = 0;
             int mismatches = 0;
             int readErrors = 0;
-            String firstIssue = null;
             while (keys.hasNext()) {
                 String rawName = keys.next();
                 String entryName = normalizeEntryPath(rawName);
@@ -531,24 +510,18 @@ public final class IntegrityGuard {
                         || lower.equals(REF_ASSET_ENTRY.toLowerCase(Locale.ROOT))
                         || lower.startsWith("meta-inf/")
                         || entryName.contains("..")) {
-                    String msg = "disallowed reference entry in manifest: " + entryName;
-                    if (firstIssue == null) firstIssue = msg;
-                    Trace.step("IntegrityGuard", msg);
+                    Trace.step("IntegrityGuard", "disallowed reference entry in manifest — tampered: " + entryName);
                     mismatches++;
                     continue;
                 }
                 String expectedHex = entries.optString(rawName, "").toLowerCase(Locale.ROOT).trim();
                 if (!isValidHexSha256(expectedHex)) {
-                    String msg = "invalid sha256 hex for " + entryName;
-                    if (firstIssue == null) firstIssue = msg;
                     mismatches++;
                     continue;
                 }
                 ZipEntry target = zf.getEntry(entryName);
                 if (target == null) {
-                    String msg = "reference entry missing: " + entryName;
-                    if (firstIssue == null) firstIssue = msg;
-                    Trace.step("IntegrityGuard", msg);
+                    Trace.step("IntegrityGuard", "reference entry missing: " + entryName);
                     mismatches++;
                     continue;
                 }
@@ -560,16 +533,13 @@ public final class IntegrityGuard {
                 }
                 checked++;
                 if (!constEquals(actualHex, expectedHex)) {
-                    String msg = "digest mismatch for " + entryName;
-                    if (firstIssue == null) firstIssue = msg;
-                    Trace.step("IntegrityGuard", msg);
+                    Trace.step("IntegrityGuard", "digest mismatch for " + entryName);
                     mismatches++;
                 }
             }
             if (mismatches > 0) {
                 digestVerificationActive = false;
-                lastTamperReason = "reference digest check found " + mismatches + " mismatch(es); first=" + firstIssue;
-                Trace.step("IntegrityGuard", lastTamperReason);
+                Trace.step("IntegrityGuard", "reference digest check found " + mismatches + " mismatch(es)");
                 return DigestResult.TAMPERED;
             }
             if (readErrors > 0) {
@@ -578,15 +548,13 @@ public final class IntegrityGuard {
             }
             digestVerificationActive = checked > 0;
             if (requireManifest && checked == 0) {
-                lastTamperReason = "integrity manifest produced zero verified entries";
-                Trace.step("IntegrityGuard", lastTamperReason);
+                Trace.step("IntegrityGuard", "integrity manifest produced zero verified entries — tampered");
                 return DigestResult.TAMPERED;
             }
             return DigestResult.OK;
         } catch (Throwable t) {
             digestVerificationActive = false;
-            lastTamperReason = "digest check failed: " + t.getClass().getSimpleName() + ": " + t.getMessage();
-            Trace.step("IntegrityGuard", lastTamperReason);
+            Trace.step("IntegrityGuard", "digest check failed: " + t.getClass().getSimpleName());
             return requireManifest ? DigestResult.TAMPERED : DigestResult.RETRYABLE_ERROR;
         }
     }
@@ -651,21 +619,7 @@ public final class IntegrityGuard {
         }
     }
 
-    private static void stop(Context c, String site) {
-        String msg = "IntegrityGuard STOP at " + site + ": " + lastTamperReason;
-        try {
-            android.util.Log.e("INSTAVION", msg);
-        } catch (Throwable ignored) { }
-        try {
-            Trace.step("IntegrityGuard", msg);
-        } catch (Throwable ignored) { }
-        try {
-            if (c != null) {
-                CrashExporter.exportText(c, "instavion_guard_integrity_",
-                        msg + "\nPackage: " + c.getPackageName()
-                        + "\nSDK: " + android.os.Build.VERSION.SDK_INT + "\n");
-            }
-        } catch (Throwable ignored) { }
+    private static void stop() {
         Process.killProcess(Process.myPid());
         System.exit(11);
     }

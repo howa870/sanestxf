@@ -49,22 +49,7 @@ public final class InfoSheet {
         }
     }
 
-    private static java.lang.ref.WeakReference<Dialog> activeRef;
-
     private InfoSheet() {}
-
-    public static boolean isShowing() {
-        Dialog d = activeRef == null ? null : activeRef.get();
-        return d != null && d.isShowing();
-    }
-
-    public static void dismiss() {
-        Dialog d = activeRef == null ? null : activeRef.get();
-        activeRef = null;
-        if (d != null) {
-            try { if (d.isShowing()) d.dismiss(); } catch (Throwable ignored) { }
-        }
-    }
 
     public static void show(Activity a, Drawable avatar, String name, String username, List<Row> rows, String copyAll) {
         show(a, avatar, name, username, rows, copyAll, null, null);
@@ -73,9 +58,6 @@ public final class InfoSheet {
     /** With one more full-width button under the others (e.g. save the profile picture). */
     public static void show(Activity a, Drawable avatar, String name, String username, List<Row> rows, String copyAll,
                             String extraLabel, Runnable extra) {
-        if (a == null || a.isFinishing() || a.isDestroyed()) return;
-        TextActions.dismiss();
-        dismiss();
         final boolean dark = SafsataStyle.isDark(a);
         final SafsataStyle.Palette p = SafsataStyle.palette(dark);
 
@@ -187,11 +169,6 @@ public final class InfoSheet {
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
-        activeRef = new java.lang.ref.WeakReference<>(d);
-        d.setOnDismissListener(x -> {
-            Dialog cur = activeRef == null ? null : activeRef.get();
-            if (cur == x) activeRef = null;
-        });
         d.show();
     }
 

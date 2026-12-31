@@ -66,32 +66,6 @@ class RemoveAds: InstafelPatch() {
                 }
 
                 if (methodLine != -1) {
-                    val header = fContent[methodLine].trim()
-                    if (!header.endsWith(")Z")) {
-                        failure("Matched method does not return boolean (Z): $header")
-                        return
-                    }
-                    var localsLine = -1
-                    for (i in methodLine + 1 until minOf(methodLine + 10, fContent.size)) {
-                        val t = fContent[i].trim()
-                        if (t.startsWith(".locals ")) {
-                            localsLine = i
-                            break
-                        }
-                        if (t.startsWith(".end method")) break
-                    }
-                    if (localsLine == -1) {
-                        failure("Could not find .locals directive for RemoveAds target method.")
-                        return
-                    }
-                    val currentLocals = fContent[localsLine].trim().removePrefix(".locals ").trim().toIntOrNull()
-                    if (currentLocals == null) {
-                        failure("Invalid .locals directive in RemoveAds target method.")
-                        return
-                    }
-                    if (currentLocals < 1) {
-                        fContent[localsLine] = fContent[localsLine].replace(".locals $currentLocals", ".locals 1")
-                    }
                     val lines = listOf(
                         "",
                         "    const/4 v0, 0x1",
@@ -99,7 +73,7 @@ class RemoveAds: InstafelPatch() {
                         "    return v0"
                     )
 
-                    fContent.add(localsLine + 1, lines.joinToString("\n"))
+                    fContent.add(methodLine + 2, lines.joinToString("\n"))
                     FileUtils.writeLines(removeAdsFile, fContent)
                     success("Method return successfully applied")
                 } else {

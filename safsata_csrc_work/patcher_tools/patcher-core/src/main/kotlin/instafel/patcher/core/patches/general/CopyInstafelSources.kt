@@ -262,15 +262,9 @@ class CopyInstafelSources: InstafelPatch() {
                     })
                 }
 
-                // Remove leftover split-APK / stamp / testOnly markers that cause Android PackageParser
-                // ("package appears to be invalid") on standalone APKs.
-                for (splitAttr in listOf(
-                    "android:requiredSplitTypes",
-                    "android:splitTypes",
-                    "android:isolatedSplits",
-                    "android:splitName",
-                    "split"
-                )) {
+                // Remove leftover split-APK / testOnly markers that cause Android PackageParser
+                // ("There was a problem while parsing the package") on standalone APKs.
+                for (splitAttr in listOf("android:requiredSplitTypes", "android:splitTypes")) {
                     if (manifestElement.hasAttribute(splitAttr)) {
                         manifestElement.removeAttribute(splitAttr)
                         Log.info("Removed leftover manifest attribute: $splitAttr")
@@ -278,81 +272,28 @@ class CopyInstafelSources: InstafelPatch() {
                 }
                 val appEl = applicationElement as? org.w3c.dom.Element
                 if (appEl != null) {
-                    for (appSplitAttr in listOf("android:isSplitRequired", "android:isolatedSplits", "android:splitName")) {
-                        if (appEl.hasAttribute(appSplitAttr)) {
-                            appEl.removeAttribute(appSplitAttr)
-                            Log.info("Removed leftover application attribute: $appSplitAttr")
-                        }
+                    if (appEl.hasAttribute("android:isSplitRequired")) {
+                        appEl.removeAttribute("android:isSplitRequired")
+                        Log.info("Removed leftover application attribute: android:isSplitRequired")
                     }
                     if (appEl.getAttribute("android:testOnly").equals("true", ignoreCase = true)) {
                         appEl.removeAttribute("android:testOnly")
                         Log.info("Removed android:testOnly=\"true\" from <application>")
                     }
                     val metaNodes = appEl.getElementsByTagName("meta-data")
-                    val forbiddenMetaNames = setOf(
-                        "com.android.vending.splits.required",
-                        "com.android.vending.splits",
-                        "com.android.stamp.source",
-                        "com.android.stamp.type",
-                        "com.android.dynamic.apk.fused.modules"
-                    )
                     val metaToRemove = mutableListOf<org.w3c.dom.Element>()
                     for (i in 0 until metaNodes.length) {
                         val md = metaNodes.item(i) as? org.w3c.dom.Element ?: continue
                         val mdName = md.getAttribute("android:name")
-                        if (mdName in forbiddenMetaNames) {
+                        if (mdName == "com.android.vending.splits.required" || mdName == "com.android.vending.splits") {
                             metaToRemove.add(md)
                         }
                     }
                     metaToRemove.forEach { md ->
                         val removedName = md.getAttribute("android:name")
                         md.parentNode?.removeChild(md)
-                        Log.info("Removed leftover split/stamp meta-data: $removedName")
+                        Log.info("Removed leftover split meta-data: $removedName")
                     }
-                }
-
-                // Android 12–16 (targetSdk >= 31) strictly rejects APKs where any <activity>,
-                // <activity-alias>, <service>, or <receiver> with <intent-filter> omits android:exported.
-                var fixedExportedCount = 0
-                for (tag in listOf("activity", "activity-alias", "service", "receiver")) {
-                    val nodes = manifestDoc.getElementsByTagName(tag)
-                    for (i in 0 until nodes.length) {
-                        val el = nodes.item(i) as? org.w3c.dom.Element ?: continue
-                        if (el.hasAttribute("android:exported")) continue
-                        var hasIntentFilter = false
-                        var isLauncher = false
-                        val children = el.childNodes
-                        for (j in 0 until children.length) {
-                            val child = children.item(j) as? org.w3c.dom.Element ?: continue
-                            if (child.tagName != "intent-filter") continue
-                            hasIntentFilter = true
-                            var hasMain = false
-                            var hasLauncherCat = false
-                            val fChildren = child.childNodes
-                            for (k in 0 until fChildren.length) {
-                                val fc = fChildren.item(k) as? org.w3c.dom.Element ?: continue
-                                val n = fc.getAttribute("android:name")
-                                if (fc.tagName == "action" && n == "android.intent.action.MAIN") hasMain = true
-                                if (fc.tagName == "category" && (
-                                        n == "android.intent.category.LAUNCHER" ||
-                                            n == "android.intent.category.LEANBACK_LAUNCHER"
-                                        )
-                                ) {
-                                    hasLauncherCat = true
-                                }
-                            }
-                            if (hasMain && hasLauncherCat) isLauncher = true
-                        }
-                        if (hasIntentFilter) {
-                            val exportedVal = if (isLauncher) "true" else "false"
-                            el.setAttribute("android:exported", exportedVal)
-                            fixedExportedCount++
-                            Log.info("Added missing android:exported=\"$exportedVal\" to <$tag android:name=\"${el.getAttribute("android:name")}\">")
-                        }
-                    }
-                }
-                if (fixedExportedCount > 0) {
-                    Log.info("Fixed $fixedExportedCount component(s) missing explicit android:exported for Android 12–16 compatibility.")
                 }
 
                 ResourceParser.buildXmlFile(manifestDoc, manifestFile) // build manifest xml file

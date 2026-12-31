@@ -109,17 +109,11 @@ public final class ChatLayer {
         ChatLayer c = ACTIVE.remove(a);
         if (c != null) {
             // a name from a chat that is no longer on screen must not be used for the next one
-            if (c.chat.equals(currentChat) && a != null && a.isFinishing()) currentChat = "";
+            if (c.chat.equals(currentChat) && a.isFinishing()) currentChat = "";
             c.handler.removeCallbacks(c.tick);
-            if (a != null && a.isFinishing()) ChatLock.left();
+            if (a.isFinishing()) ChatLock.left();
             VoiceJob.leaving(a);
-            try {
-                if (c.layer.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) c.layer.getParent()).removeView(c.layer);
-                } else if (a != null && a.getWindow() != null && a.getWindow().getDecorView() instanceof ViewGroup) {
-                    ((ViewGroup) a.getWindow().getDecorView()).removeView(c.layer);
-                }
-            } catch (Throwable ignored) { }
+            ((ViewGroup) a.getWindow().getDecorView()).removeView(c.layer);
         }
     }
 
@@ -128,9 +122,7 @@ public final class ChatLayer {
         layer = new FrameLayout(a);
         layer.setTag("ifl_layer");
         layer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        View decor = a.getWindow() == null ? null : a.getWindow().getDecorView();
-        if (!(decor instanceof ViewGroup)) throw new IllegalStateException("No ViewGroup decor");
-        ((ViewGroup) decor).addView(layer, new FrameLayout.LayoutParams(-1, -1));
+        ((ViewGroup) a.getWindow().getDecorView()).addView(layer, new FrameLayout.LayoutParams(-1, -1));
         converting = pill();
     }
 
@@ -163,20 +155,15 @@ public final class ChatLayer {
     private final Rect visible = new Rect();
 
     private View byName(String name) {
-        if (activity == null || activity.getWindow() == null) return null;
-        View decor = activity.getWindow().getDecorView();
-        if (decor == null) return null;
         int id = MenuExtras.id(activity, name);
-        View v = id == 0 ? null : decor.findViewById(id);
+        View v = id == 0 ? null : activity.getWindow().getDecorView().findViewById(id);
         return v != null && v.isShown() && v.getGlobalVisibleRect(visible) ? v : null;
     }
 
     /** For diagnosis: the resource-entry-names of shown views that look like a composer/footer. */
     private String composerCandidates() {
         java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
-        try {
-            if (activity != null && activity.getWindow() != null) collectNames(activity.getWindow().getDecorView(), names, 0);
-        } catch (Throwable ignored) { }
+        try { collectNames(activity.getWindow().getDecorView(), names, 0); } catch (Throwable ignored) { }
         return names.isEmpty() ? "(none)" : android.text.TextUtils.join(", ", names);
     }
 
@@ -206,7 +193,6 @@ public final class ChatLayer {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (ACTIVE.get(activity) != ChatLayer.this || activity == null || activity.isFinishing() || activity.isDestroyed() || activity.getWindow() == null) return;
             long t0 = venista.app.diag.Perf.begin();
             try {
                 update();
@@ -214,7 +200,6 @@ public final class ChatLayer {
                 Diag.note("chat.error", android.util.Log.getStackTraceString(t));
             }
             venista.app.diag.Perf.end("chatlayer.tick", t0);
-            if (ACTIVE.get(activity) != ChatLayer.this) return;
             // the scan period is tunable from our server (falls back to the built-in default)
             handler.postDelayed(this, venista.app.sec.RemoteConfig.value("chatlayer_interval_ms", EVERY_MS));
         }
@@ -308,10 +293,8 @@ public final class ChatLayer {
      * inside a DM thread, replacing the removed floating button above the composer.
      */
     private void attachTrashToComposerMenu(int deletedCount) {
-        if (activity == null || activity.getWindow() == null) return;
         java.util.List<View> roots = new java.util.ArrayList<>();
-        View decor = activity.getWindow().getDecorView();
-        if (decor != null) roots.add(decor);
+        roots.add(activity.getWindow().getDecorView());
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try {
                 for (View v : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
@@ -630,7 +613,6 @@ public final class ChatLayer {
         }
         final String chosen = name.isEmpty() ? GLOBAL_CHAT_KEY : name;
         String[] items = {Txt.s(R.string.ifl_chatbg_pick), Txt.s(R.string.ifl_chatbg_remove)};
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         new AlertDialog.Builder(activity, SafsataStyle.dialogTheme(activity))
                 .setTitle(GLOBAL_CHAT_KEY.equals(chosen) ? Txt.s(R.string.ifl_chatbg_title) : chosen)
                 .setItems(items, (d, which) -> {

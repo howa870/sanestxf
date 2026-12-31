@@ -33,7 +33,6 @@ public class AppInit {
             AppEnv.IFL_LANG = iflLocale;
         } catch (Throwable ignored) { }
         start("Trace", () -> venista.app.trace.Trace.install(application));
-        start("AppCrashHandler", () -> venista.app.utils.AppCrashHandler.install(application));
         try {
             venista.app.utils.SignatureGuard.check(application); // stops a re-signed / repackaged copy
         } catch (Throwable ignored) { }
@@ -42,8 +41,6 @@ public class AppInit {
         } catch (Throwable ignored) { }
         // OTA, RemoteConfig, and UpdateGate disabled per user requirement (no remote server / no forced updates).
         // each feature starts on its own, so one that fails cannot take the others with it
-        start("Features", () -> venista.app.features.Features.ensureMigrated(application));
-        start("AppLock", () -> venista.app.ui.AppLock.start(application));
         start("SafsataStyle", () -> venista.app.ui.SafsataStyle.start(application));
         start("InstagramThemeEngine", () -> venista.app.ui.InstagramThemeEngine.start(application));
         start("LocalBadge", () -> venista.app.features.LocalBadge.warm(application));
@@ -73,19 +70,14 @@ public class AppInit {
         start("Cleaner", () -> venista.app.ui.Cleaner.start(application));
         start("FollowListTools", () -> venista.app.ui.FollowListTools.start(application));
         start("EmojiImages", () -> venista.app.ui.EmojiImages.start(application));
-        if (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED) {
-            start("HiddenChats", () -> venista.app.ui.HiddenChatsUi.start(application));
-            start("HiddenChatsWarm", () -> {
-                venista.app.features.HiddenChats.warmNamesAsync(application);
-                venista.app.features.HiddenChats.warmCodeMigrationAsync(application);
-            });
-        }
-        if (venista.app.features.FeatureVisibility.ARCHIVE_ENABLED) {
-            start("VisitLog", () -> venista.app.archive.VisitLog.start(application));
-        }
+        start("HiddenChats", () -> venista.app.ui.HiddenChatsUi.start(application));
+        start("HiddenChatsWarm", () -> {
+            venista.app.features.HiddenChats.warmNamesAsync(application);
+            venista.app.features.HiddenChats.warmCodeMigrationAsync(application);
+        });
+        start("VisitLog", () -> venista.app.archive.VisitLog.start(application));
         start("Usage", () -> venista.app.features.Usage.start(application));
         start("TextShortcuts", () -> venista.app.features.TextShortcutsEngine.start(application));
-        start("BundledMapping", () -> venista.app.managers.OverridesManager.installBundledMappingAsync(application));
         start("FullReport", () -> venista.app.trace.Trace.snapshotOnOpen(application));
         Log.v("IFL", "AppEnv.IFL_LANG is set to " + LocalizationUtils.convertToLangCode(iflLocale));
     }

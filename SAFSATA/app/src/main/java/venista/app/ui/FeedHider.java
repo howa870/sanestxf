@@ -46,18 +46,13 @@ public final class FeedHider {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
-                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
-                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor == null) return;
                 Watcher w = (Watcher) decor.getTag(0x7f0f1f0c);
                 if (w == null) {
-                    ViewTreeObserver vto = decor.getViewTreeObserver();
-                    if (vto == null || !vto.isAlive()) return;
                     w = new Watcher(a);
                     decor.setTag(0x7f0f1f0c, w);
-                    vto.addOnPreDrawListener(w);
+                    decor.getViewTreeObserver().addOnPreDrawListener(w);
                 }
                 w.tabs = hiddenTabs(a); // settings may have changed
             }
@@ -66,21 +61,7 @@ public final class FeedHider {
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) {
-                try {
-                    if (a == null || a.getWindow() == null) return;
-                    View decor = a.getWindow().getDecorView();
-                    if (decor == null) return;
-                    Object tag = decor.getTag(0x7f0f1f0c);
-                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
-                        ViewTreeObserver vto = decor.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
-                        }
-                        decor.setTag(0x7f0f1f0c, null);
-                    }
-                } catch (Throwable ignored) { }
-            }
+            @Override public void onActivityDestroyed(Activity a) { }
         });
     }
 
@@ -88,9 +69,7 @@ public final class FeedHider {
         final Activity a;
         Set<String> tabs = new HashSet<>();
         long last;
-        int skipped;
         final WeakHashMap<View, int[]> folded = new WeakHashMap<>();
-        final WeakHashMap<View, Float> hiddenCounts = new WeakHashMap<>();
         final int follow, secondary;
         final Set<String> noted = new HashSet<>();
 
@@ -103,14 +82,12 @@ public final class FeedHider {
         int id(String n) { return a.getResources().getIdentifier(n, "id", a.getPackageName()); }
 
         @Override public boolean onPreDraw() {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 120) return true;
             last = now;
+            boolean changed = false;
             try {
                 View decor = a.getWindow().getDecorView();
-                if (decor == null) return true;
-                tabs = hiddenTabs(a);
                 for (String t : TABS) {
                     int i = id(t);
                     View v = i == 0 ? null : decor.findViewById(i);
@@ -123,41 +100,26 @@ public final class FeedHider {
                 }
                 boolean sugg = Features.get(a, Features.HIDE_SUGGESTED_POSTS);
                 boolean counts = Features.get(a, Features.HIDE_COUNTS);
-                // Home feed only (an opened post of an account you do not follow also has a Follow button).
-                int feedTabId = id("feed_tab");
-                View home = feedTabId == 0 ? null : decor.findViewById(feedTabId);
+                // the home feed only (an opened post of an account you do not follow also has a
+                // Follow button and must stay)
+                View home = decor.findViewById(id("feed_tab"));
                 boolean onHome = a.getClass().getName().endsWith("InstagramMainActivity") && home != null && home.isSelected();
-                if (sugg && onHome) suggested(decor);
-                else if (!folded.isEmpty()) { for (View r : new java.util.ArrayList<>(folded.keySet())) unfold(r); }
-                if (counts) {
-                    counts(decor, 0);
-                } else if (!hiddenCounts.isEmpty()) {
-                    for (java.util.Map.Entry<View, Float> e : new java.util.ArrayList<>(hiddenCounts.entrySet())) {
-                        View v = e.getKey();
-                        if (v != null && v.isAttachedToWindow()) {
-                            try { v.setAlpha(e.getValue() == null ? 1f : e.getValue()); } catch (Throwable ignored) { }
-                        }
-                        hiddenCounts.remove(v);
-                    }
-                }
+                if (sugg && onHome) changed = suggested(decor);
+                else if (!folded.isEmpty()) { for (View r : new java.util.ArrayList<>(folded.keySet())) unfold(r); changed = true; }
+                if (counts) counts(decor, 0);
             } catch (Throwable t) {
                 Diag.fail("feed.hider", t);
             }
-            skipped = 0;
-            return true;
+            return !changed; // a folded row would still show at full height in this frame
         }
 
-        // ---- suggested posts (shared netego helper, independent from HIDE_REELS_SUGGESTED) ----
-
-        static boolean isNetegoFragment(String resName) {
-            return resName != null && (resName.contains("netego") || resName.startsWith("suggested_"));
-        }
+        // ---- suggested posts ----
 
         private boolean suggested(View decor) {
             boolean changed = false;
             // rows folded earlier that now show a followed account's post (rows are reused)
             for (View r : new java.util.ArrayList<>(folded.keySet())) {
-                if (!r.isAttachedToWindow()) { folded.remove(r); continue; }
+                if (!r.isAttachedToWindow()) continue;
                 if (!isSuggested(r)) { unfold(r); changed = true; }
             }
             java.util.List<View> marks = new java.util.ArrayList<>();
@@ -174,7 +136,7 @@ public final class FeedHider {
         }
 
         private void find(View v, java.util.List<View> out, int depth) {
-            if (depth > 40 || v == null || v.getVisibility() == View.GONE) return;
+            if (depth > 40 || v.getVisibility() == View.GONE) return;
             if (isMark(v)) { out.add(v); return; }
             if (v instanceof ViewGroup) {
                 ViewGroup g = (ViewGroup) v;
@@ -193,7 +155,7 @@ public final class FeedHider {
             }
             try {
                 String n = v.getResources().getResourceEntryName(i);
-                if (isNetegoFragment(n) && !n.contains("clips_netego")) return v.getHeight() > 0;
+                if (n.contains("netego") || n.startsWith("suggested_")) return v.getHeight() > 0;
             } catch (Throwable ignored) { }
             return false;
         }
@@ -227,55 +189,34 @@ public final class FeedHider {
         }
 
         private void fold(View row) {
-            if (row == null) return;
             ViewGroup.LayoutParams lp = row.getLayoutParams();
             if (lp == null) return;
             folded.put(row, new int[]{lp.height});
             row.setAlpha(0f);
-            row.post(() -> {
-                try {
-                    if (!folded.containsKey(row) || !row.isAttachedToWindow()) return;
-                    ViewGroup.LayoutParams cur = row.getLayoutParams();
-                    if (cur != null && cur.height != 1) {
-                        cur.height = 1;
-                        row.setLayoutParams(cur);
-                    }
-                } catch (Throwable ignored) { }
-            });
+            lp.height = 1;
+            row.setLayoutParams(lp);
         }
 
         private void unfold(View row) {
             int[] old = folded.remove(row);
-            if (row == null) return;
             row.setAlpha(1f);
-            if (old == null) return;
-            final int targetH = old[0];
-            row.post(() -> {
-                try {
-                    if (folded.containsKey(row) || !row.isAttachedToWindow()) return;
-                    ViewGroup.LayoutParams cur = row.getLayoutParams();
-                    if (cur != null && cur.height != targetH) {
-                        cur.height = targetH;
-                        row.setLayoutParams(cur);
-                    }
-                } catch (Throwable ignored) { }
-            });
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            if (old == null || lp == null) return;
+            lp.height = old[0];
+            row.setLayoutParams(lp);
         }
 
         // ---- numbers ----
 
         private void counts(View v, int depth) {
-            if (depth > 60 || v == null || v.getVisibility() != View.VISIBLE) return;
+            if (depth > 60 || v.getVisibility() != View.VISIBLE) return;
             if (v instanceof TextView && v.getId() != View.NO_ID) {
                 try {
                     String n = v.getResources().getResourceEntryName(v.getId());
                     boolean number = n.endsWith("_value") && n.startsWith("profile_header_")
                             || n.contains("like_count") || n.contains("likes_count") || n.equals("row_feed_textview_likes")
                             || n.contains("follower_count") || n.contains("following_count");
-                    if (number && v.getAlpha() != 0f) {
-                        hiddenCounts.put(v, v.getAlpha());
-                        v.setAlpha(0f);
-                    }
+                    if (number && v.getAlpha() != 0f) v.setAlpha(0f);
                 } catch (Throwable ignored) { }
             }
             if (v instanceof ViewGroup) {

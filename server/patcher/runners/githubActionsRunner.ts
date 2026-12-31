@@ -31,7 +31,6 @@ const DEFAULT_REPO = 'howa870/sanestxf';
 const DEFAULT_BRANCH = 'main';
 const DEFAULT_WORKFLOW = 'run_safsata_patcher.yml';
 const PAYLOAD_WORKFLOW = 'build_safsata_apk.yml';
-const CSRC_RELEASE_TAG = 'safsata-csrc-latest';
 
 interface GitHubConfig {
   repo: string;
@@ -85,18 +84,10 @@ interface GitHubArtifactsResponse {
   }[];
 }
 
-interface GitHubReleaseAsset {
-  id: number;
-  name: string;
-  size: number;
-  url: string;
-}
-
 interface GitHubReleaseResponse {
   id: number;
   tag_name: string;
   upload_url: string;
-  assets?: GitHubReleaseAsset[];
 }
 
 function readConfig(): GitHubConfig {
@@ -323,159 +314,51 @@ export class GitHubActionsRunner implements PatcherRunner {
     fs.writeFileSync(outZipPath, buf);
   }
 
-  private async downloadReleaseAsset(token: string, assetUrl: string, outPath: string): Promise<void> {
-    // Request GitHub's release asset API endpoint with auth and manual redirect so
-    // GITHUB_TOKEN is never forwarded to the signed blob storage redirect URL.
-    const first = await fetch(assetUrl, {
-      headers: this.ghHeaders(token, 'application/octet-stream'),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(30000),
-    });
-
-    let targetRes: Response;
-    if (first.status >= 300 && first.status < 400) {
-      const loc = first.headers.get('location');
-      if (!loc) {
-        throw new Error('GitHub release asset redirect missing Location header.');
-      }
-      const parsed = new URL(loc);
-      if (parsed.protocol !== 'https:') {
-        throw new Error('Refusing non-HTTPS release asset redirect.');
-      }
-      targetRes = await fetch(parsed.toString(), {
-        signal: AbortSignal.timeout(120000),
-      });
-    } else {
-      targetRes = first;
-    }
-
-    if (!targetRes.ok) {
-      throw new Error(`Failed to download release asset (HTTP ${targetRes.status}).`);
-    }
-
-    const buf = Buffer.from(await targetRes.arrayBuffer());
-    fs.writeFileSync(outPath, buf);
-  }
-
-  private async tryMaterializeFromRelease(
-    cfg: GitHubConfig,
-    job: PatcherJob,
-    extractedDir: string,
-  ): Promise<{ matched: boolean; mismatchJobId?: string }> {
-    let release: GitHubReleaseResponse;
-    try {
-      release = await this.ghFetchJson<GitHubReleaseResponse>(
-        `${GH_API}/repos/${cfg.repo}/releases/tags/${encodeURIComponent(CSRC_RELEASE_TAG)}`,
-        cfg.token,
-      );
-    } catch {
-      return { matched: false };
-    }
-
-    const assets = release.assets || [];
-    const byName = new Map(assets.map((a) => [a.name, a]));
-    const required = ['ifl_sources.zip', 'ifl_resources.zip', 'ifl_data.xml'];
-    if (!required.every((name) => byName.has(name))) {
-      return { matched: false };
-    }
-
-    const manifestAsset = byName.get('manifest.json');
-    if (manifestAsset) {
-      const manifestTmp = safeResolveUnder(extractedDir, 'manifest.json');
-      await this.downloadReleaseAsset(cfg.token, manifestAsset.url, manifestTmp);
-      try {
-        const manifest = JSON.parse(fs.readFileSync(manifestTmp, 'utf8')) as { jobId?: string };
-        if (manifest.jobId && manifest.jobId !== job.jobId) {
-          try {
-            fs.unlinkSync(manifestTmp);
-          } catch {
-            // ignore cleanup
-          }
-          return { matched: false, mismatchJobId: manifest.jobId };
-        }
-      } catch {
-        // Keep going; final verification checks all required outputs.
-      }
-    }
-
-    const toDownload = [
-      'ifl_sources.zip',
-      'ifl_resources.zip',
-      'ifl_data.xml',
-      'safsata_csrc_bundle.zip',
-      'patcher.log',
-      'safsata_payload.apk',
-    ];
-    for (const name of toDownload) {
-      const asset = byName.get(name);
-      if (!asset) continue;
-      const target = safeResolveUnder(extractedDir, name);
-      try {
-        await this.downloadReleaseAsset(cfg.token, asset.url, target);
-      } catch (err) {
-        if (required.includes(name)) {
-          throw err;
-        }
-        // Optional assets (APK / log / prebuilt bundle) do not fail core csrc verification.
-      }
-    }
-
-    return { matched: true };
-  }
-
   private async materializeAndVerifyArtifacts(cfg: GitHubConfig, job: PatcherJob): Promise<void> {
     if (!job.runId || !cfg.token || this.downloading.has(job.jobId)) return;
     this.downloading.add(job.jobId);
     try {
+      const artifactsRes = await this.ghFetchJson<GitHubArtifactsResponse>(
+        `${GH_API}/repos/${cfg.repo}/actions/runs/${job.runId}/artifacts`,
+        cfg.token,
+      );
+      const list = artifactsRes.artifacts || [];
+      const outArtifact = list.find((a) => a.name === 'safsata-csrc-outputs' && !a.expired);
+      const apkArtifact = list.find((a) => a.name === 'safsata-payload-apk' && !a.expired);
+
+      if (!outArtifact) {
+        job.status = 'failed';
+        job.error = 'Workflow succeeded but safsata-csrc-outputs artifact is missing or expired.';
+        job.updatedAt = new Date().toISOString();
+        this.saveJob(job);
+        return;
+      }
+
       const jobDir = safeResolveUnder(this.runsDir, job.jobId);
       const extractedDir = safeResolveUnder(jobDir, 'extracted');
       fs.mkdirSync(extractedDir, { recursive: true });
 
-      // Primary path: rolling GitHub Release published by run_safsata_patcher.yml.
-      const releaseRes = await this.tryMaterializeFromRelease(cfg, job, extractedDir);
+      const outZip = safeResolveUnder(jobDir, 'gh_outputs.zip');
+      await this.downloadArtifactZip(cfg.token, outArtifact.archive_download_url, outZip);
+      await extractAllowlistedArtifactZip(outZip, extractedDir);
+      try {
+        fs.unlinkSync(outZip);
+      } catch {
+        // ignore cleanup
+      }
 
-      // Fallback path: legacy GitHub Actions artifacts (for older runs before Release migration).
-      if (!releaseRes.matched) {
-        const artifactsRes = await this.ghFetchJson<GitHubArtifactsResponse>(
-          `${GH_API}/repos/${cfg.repo}/actions/runs/${job.runId}/artifacts`,
-          cfg.token,
-        );
-        const list = artifactsRes.artifacts || [];
-        const outArtifact = list.find((a) => a.name === 'safsata-csrc-outputs' && !a.expired);
-        const apkArtifact = list.find((a) => a.name === 'safsata-payload-apk' && !a.expired);
-
-        if (!outArtifact) {
-          job.status = 'failed';
-          job.error = releaseRes.mismatchJobId
-            ? `Release ${CSRC_RELEASE_TAG} belongs to a newer job (${releaseRes.mismatchJobId.slice(0, 8)}), and legacy artifact is unavailable.`
-            : `Workflow succeeded but neither Release ${CSRC_RELEASE_TAG} nor legacy safsata-csrc-outputs artifact is available.`;
-          job.updatedAt = new Date().toISOString();
-          this.saveJob(job);
-          return;
-        }
-
-        const outZip = safeResolveUnder(jobDir, 'gh_outputs.zip');
-        await this.downloadArtifactZip(cfg.token, outArtifact.archive_download_url, outZip);
-        await extractAllowlistedArtifactZip(outZip, extractedDir);
+      if (apkArtifact) {
+        const apkZip = safeResolveUnder(jobDir, 'gh_apk.zip');
         try {
-          fs.unlinkSync(outZip);
+          await this.downloadArtifactZip(cfg.token, apkArtifact.archive_download_url, apkZip);
+          await extractAllowlistedArtifactZip(apkZip, extractedDir);
         } catch {
-          // ignore cleanup
-        }
-
-        if (apkArtifact) {
-          const apkZip = safeResolveUnder(jobDir, 'gh_apk.zip');
+          // Keep csrc outputs even if optional APK artifact fails
+        } finally {
           try {
-            await this.downloadArtifactZip(cfg.token, apkArtifact.archive_download_url, apkZip);
-            await extractAllowlistedArtifactZip(apkZip, extractedDir);
+            if (fs.existsSync(apkZip)) fs.unlinkSync(apkZip);
           } catch {
-            // Keep csrc outputs even if optional APK artifact fails
-          } finally {
-            try {
-              if (fs.existsSync(apkZip)) fs.unlinkSync(apkZip);
-            } catch {
-              // ignore cleanup
-            }
+            // ignore cleanup
           }
         }
       }
@@ -835,10 +718,7 @@ export class GitHubActionsRunner implements PatcherRunner {
     const cfg = readConfig();
     const out: PatcherJob[] = [];
     for (const j of jobs) {
-      if (
-        j.runner === this.kind &&
-        (j.status === 'queued' || j.status === 'in_progress' || (!j.verified && j.conclusion === 'success'))
-      ) {
+      if (j.runner === this.kind && (j.status === 'queued' || j.status === 'in_progress')) {
         out.push(await this.syncJobWithGitHub(cfg, j));
       } else {
         out.push(j);

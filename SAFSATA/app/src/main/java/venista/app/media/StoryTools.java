@@ -215,13 +215,6 @@ public final class StoryTools extends Overlay {
     }
 
     private void toast(Activity a, int res) {
-        if (a == null) return;
-        final android.content.Context ctx = a.getApplicationContext();
-        if (ctx == null) return;
-        new Handler(Looper.getMainLooper()).post(() -> {
-            try {
-                Toast.makeText(ctx, Txt.s(res), Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) { }
-        });
+        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(a.getApplicationContext(), Txt.s(res), Toast.LENGTH_SHORT).show());
     }
 }

@@ -71,7 +71,6 @@ public final class MenuExtras {
                 MAIN.removeCallbacks(tick);
                 dismiss();
                 SheetExtras.dismiss();
-                ShareReelButton.dismiss();
             }
             @Override public void onActivityDestroyed(Activity a) { if (activity == a) activity = null; }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
@@ -109,12 +108,9 @@ public final class MenuExtras {
     }
 
     private static View find(List<View> roots, String name) {
-        Activity a = activity;
-        if (a == null) return null;
-        int id = id(a, name);
+        int id = id(activity, name);
         if (id == 0) return null;
         for (View root : roots) {
-            if (root == null) continue;
             View v = root.findViewById(id);
             if (v != null && v.isShown() && v.getWidth() > 0 && v.getGlobalVisibleRect(RECT)) return v;
         }
@@ -122,18 +118,12 @@ public final class MenuExtras {
     }
 
     private static void look() {
-        Activity a = activity;
-        if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
+        if (activity == null) return;
         List<View> roots = new ArrayList<>(WindowInspector.getGlobalWindowViews());
         try {
             SheetExtras.look(activity, roots);
         } catch (Throwable t) {
             Diag.note("sheet.error", android.util.Log.getStackTraceString(t));
-        }
-        try {
-            ShareReelButton.look(activity, roots);
-        } catch (Throwable t) {
-            Diag.note("share.reel_btn.error", android.util.Log.getStackTraceString(t));
         }
         View comment = find(roots, "comment_row_view_container");
         View options = find(roots, "context_menu_options_list");
@@ -141,8 +131,7 @@ public final class MenuExtras {
         View reactions = find(roots, "emoji_reaction_row");
         if (reactions instanceof ViewGroup) emoji((ViewGroup) reactions);
 
-        if (options != null && options.getParent() instanceof LinearLayout
-                && !InfoSheet.isShowing() && !TextActions.isShowing()) {
+        if (options != null && options.getParent() instanceof LinearLayout) {
             LinearLayout menu = (LinearLayout) options.getParent();
             if (menu.findViewWithTag(ROW) == null) {
                 boolean inReelOrClips = find(roots, "reel_viewer_root") != null
@@ -153,20 +142,14 @@ public final class MenuExtras {
                 } else if (find(roots, "message_actions_container") != null) {
                     int x = (int) Trace.lastDownX(), y = (int) Trace.lastDownY();
                     messageRows(menu, options, x, y);
-                } else if (!inReelOrClips
-                        && (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED
-                        || venista.app.features.FeatureVisibility.CHAT_INFO_ENABLED)
-                        && HiddenChatsUi.inChatList(activity)) {
+                } else if (!inReelOrClips && HiddenChatsUi.inChatList(activity)) {
                     // Strictly scoped to DM chat list / inbox search with a verified chat row name.
+                    final Activity a = activity;
                     final String name = HiddenChatsUi.nameAt(a, (int) Trace.lastDownY());
                     Diag.note("hidden.menu", "name found=" + !name.isEmpty());
                     if (!name.isEmpty()) {
-                        if (venista.app.features.FeatureVisibility.HIDDEN_CHATS_ENABLED) {
-                            addRow(menu, options, R.string.ifl_hidden_hide, v -> HiddenChatsUi.hideFromMenu(a, name));
-                        }
-                        if (venista.app.features.FeatureVisibility.CHAT_INFO_ENABLED) {
-                            addRow(menu, options, R.string.ifl_chat_info, v -> venista.app.dm.MessageInfo.showChat(a, name));
-                        }
+                        addRow(menu, options, R.string.ifl_hidden_hide, v -> HiddenChatsUi.hideFromMenu(a, name));
+                        addRow(menu, options, R.string.ifl_chat_info, v -> venista.app.dm.MessageInfo.showChat(a, name));
                     }
                 }
             }
@@ -202,9 +185,6 @@ public final class MenuExtras {
         row.setBackground(SafsataStyle.ripple(ctx, bg, SafsataStyle.R_BTN_SM, dark));
         SafsataStyle.applyPressScale(row);
         row.setOnClickListener(v -> {
-            dismiss();
-            InfoSheet.dismiss();
-            TextActions.dismiss();
             venista.app.trace.Trace.event("ACT", "SAFSATA menu row: " + textLabel);
             click.onClick(v);
         });
@@ -234,21 +214,13 @@ public final class MenuExtras {
             venista.app.trace.Trace.event("ACT", "SAFSATA button: " + b.getText());
             click.onClick(v);
         });
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || activity.getWindow() == null) return;
-        View decor = activity.getWindow().getDecorView();
-        if (decor == null) return;
         popup = new PopupWindow(b, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
         popupFor = anchor;
         int[] at = new int[2];
         anchor.getLocationOnScreen(at);
-        int screen = decor.getHeight();
+        int screen = activity.getWindow().getDecorView().getHeight();
         int y = Math.min(at[1] + anchor.getHeight() + dp(12), screen - dp(96));
-        try {
-            popup.showAtLocation(decor, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, y);
-        } catch (Throwable t) {
-            popup = null;
-            popupFor = null;
-        }
+        popup.showAtLocation(activity.getWindow().getDecorView(), Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, y);
     }
 
     private static void dismiss() {
@@ -269,13 +241,10 @@ public final class MenuExtras {
      */
     private static void messageRows(LinearLayout menu, View options, int x, int y) {
         Activity a = activity;
-        if (a == null || a.getWindow() == null) return;
-        View decor = a.getWindow().getDecorView();
-        if (decor == null) return;
         int id = id(a, "direct_thread_lazy_column_host");
-        View list = id == 0 ? null : decor.findViewById(id);
+        View list = id == 0 ? null : a.getWindow().getDecorView().findViewById(id);
         if (list == null) return;
-        int width = decor.getWidth();
+        int width = a.getWindow().getDecorView().getWidth();
         ComposeNodes.Node voice = null, text = null, media = null;
         for (ComposeNodes.Node n : ComposeNodes.read(list)) {
             if (n.bounds.top > y || n.bounds.bottom < y) continue;
@@ -332,6 +301,7 @@ public final class MenuExtras {
         } else if (text != null) {
             final String words = text.text;
             addRow(menu, options, R.string.ifl_comment_image, v -> PngExport.show(a, words));
+            addRow(menu, options, R.string.ifl_comment_copy, v -> TextActions.show(a, words));
         } else {
             addRow(menu, options, R.string.ifl_menu_save, v -> DmMedia.chooseVisual(a));
         }
@@ -357,7 +327,7 @@ public final class MenuExtras {
             ImageView image = (ImageView) v;
             Object mine = image.getTag();
             if (mine != null && mine == image.getDrawable()) continue;
-            BitmapDrawable drawn = new BitmapDrawable(group.getResources(), draw(m.group(), v.getWidth()));
+            BitmapDrawable drawn = new BitmapDrawable(activity.getResources(), draw(m.group(), v.getWidth()));
             image.setTag(drawn);
             image.setImageDrawable(drawn);
         }

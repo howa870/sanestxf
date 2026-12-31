@@ -40,15 +40,11 @@ public final class TextLongPress {
         try {
             if (activity == null) return;
             if (!enabled(activity)) { venista.app.trace.Trace.step("longpress.off", "text long-press disabled"); return; }
-            if (TextActions.isShowing() || InfoSheet.isShowing()) return; // don't stack a second dialog over our own
+            if (TextActions.isShowing()) return; // don't stack a second dialog over our own
             long now = System.currentTimeMillis();
             if (now - lastShownAt < 700) return; // debounce repeats
             if (isCommentScreen(activity)) {
                 venista.app.trace.Trace.step("longpress.skip_comment", "comments use inline copy icon button only");
-                return;
-            }
-            if (isDirectOrMenuActive(activity)) {
-                venista.app.trace.Trace.step("longpress.skip_dm_or_menu", "DM/context menu handles its own actions");
                 return;
             }
             View hit = deepest(roots(activity), (int) x, (int) y);
@@ -91,34 +87,6 @@ public final class TextLongPress {
                 if (vid == 0) continue;
                 View v = decor.findViewById(vid);
                 if (v != null && v.isShown()) return true;
-            }
-        } catch (Throwable ignored) { }
-        return false;
-    }
-
-    /** Skip DM inbox/threads and any open Instagram context menu or bottom sheet. */
-    private static boolean isDirectOrMenuActive(Activity a) {
-        try {
-            List<View> allRoots = roots(a);
-            String[] blockedIds = new String[]{
-                    "direct_thread_lazy_column_host",
-                    "direct_inbox_action_bar",
-                    "message_actions_container",
-                    "message_composer_bar",
-                    "row_thread_composer_edittext",
-                    "context_menu_options_list",
-                    "emoji_reaction_row",
-                    "bottom_sheet_container_view",
-                    "action_sheet_container"
-            };
-            for (String idName : blockedIds) {
-                int vid = MenuExtras.id(a, idName);
-                if (vid == 0) continue;
-                for (View root : allRoots) {
-                    if (root == null) continue;
-                    View v = root.findViewById(vid);
-                    if (v != null && v.isShown()) return true;
-                }
             }
         } catch (Throwable ignored) { }
         return false;

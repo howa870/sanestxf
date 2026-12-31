@@ -323,8 +323,7 @@ public class ifl_a_about extends Activity {
     private String versionLabel() {
         String ifl = AppEnv.IFL_VERSION == null ? "" : AppEnv.IFL_VERSION.trim();
         String ig = AppEnv.IG_VERSION == null ? "" : AppEnv.IG_VERSION.trim();
-        boolean validIfl = !ifl.isEmpty() && !ifl.contains("_iflver_")
-                && !"NOT_PROD_MODE".equalsIgnoreCase(ifl);
+        boolean validIfl = !ifl.isEmpty() && !ifl.contains("_iflver_");
         boolean validIg = !ig.isEmpty() && !ig.contains("_igver_");
         if (validIfl && validIg) return "v" + ifl + "  •  Instagram " + ig;
         if (validIfl) return "v" + ifl;

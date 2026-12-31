@@ -67,7 +67,6 @@ public final class StoryMentions {
 
     private static final ThreadLocal<ArrayList<String>> PENDING = ThreadLocal.withInitial(ArrayList::new);
     private static final List<Story> STORIES = new ArrayList<>();
-    private static final java.util.regex.Pattern HANDLE_PATTERN = java.util.regex.Pattern.compile("[A-Za-z0-9._]{1,30}");
     private static final int KEEP = 400;
     private static String lastMiss;
 
@@ -103,7 +102,7 @@ public final class StoryMentions {
         if (raw == null) return null;
         String s = raw.trim();
         while (s.startsWith("@")) s = s.substring(1).trim();
-        return HANDLE_PATTERN.matcher(s).matches() ? s : null;
+        return s.matches("[A-Za-z0-9._]{1,30}") ? s : null;
     }
 
     public static List<String> dedupCaseInsensitive(Collection<String> raw) {

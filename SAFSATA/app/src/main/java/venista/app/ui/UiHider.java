@@ -57,37 +57,19 @@ public final class UiHider {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
-                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
-                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor == null || decor.getTag(0x7f0f1f0f) != null) return;
-                ViewTreeObserver vto = decor.getViewTreeObserver();
-                if (vto == null || !vto.isAlive()) return;
+                if (decor.getTag(0x7f0f1f0f) != null) return;
                 Watcher w = new Watcher(a);
                 decor.setTag(0x7f0f1f0f, w);
-                vto.addOnPreDrawListener(w);
+                decor.getViewTreeObserver().addOnPreDrawListener(w);
             }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) {
-                try {
-                    if (a == null || a.getWindow() == null) return;
-                    View decor = a.getWindow().getDecorView();
-                    if (decor == null) return;
-                    Object tag = decor.getTag(0x7f0f1f0f);
-                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
-                        ViewTreeObserver vto = decor.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
-                        }
-                        decor.setTag(0x7f0f1f0f, null);
-                    }
-                } catch (Throwable ignored) { }
-            }
+            @Override public void onActivityDestroyed(Activity a) { }
         });
     }
 
@@ -96,70 +78,37 @@ public final class UiHider {
         long last;
         final java.util.Set<String> noted = new java.util.HashSet<>();
 
-        private final java.util.WeakHashMap<View, String> hiddenByRule = new java.util.WeakHashMap<>();
-
         Watcher(Activity a) { this.a = a; }
 
         @Override public boolean onPreDraw() {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 150) return true;
             last = now;
             try {
-                java.util.Set<String> activeKeys = new java.util.HashSet<>();
-                List<Object[]> on = new ArrayList<>();
-                boolean hideNotesFallback = Features.get(a, Features.HIDE_NOTES)
-                        && !venista.app.AppEnv.isPatchApplied("feed_tweaks");
+                // the fragments wanted this frame
+                List<String[]> on = new ArrayList<>();
                 for (Object[] rule : RULES) {
-                    String key = (String) rule[0];
-                    boolean enabled = Features.get(a, key)
-                            || (Features.HIDE_NOTES_ROW.equals(key) && hideNotesFallback);
-                    if (enabled) {
-                        activeKeys.add(key);
-                        on.add(rule);
-                    }
-                }
-                // Restore any view whose owning toggle was turned OFF.
-                if (!hiddenByRule.isEmpty()) {
-                    java.util.Iterator<java.util.Map.Entry<View, String>> it = hiddenByRule.entrySet().iterator();
-                    while (it.hasNext()) {
-                        java.util.Map.Entry<View, String> e = it.next();
-                        View v = e.getKey();
-                        if (v == null || !v.isAttachedToWindow()) {
-                            it.remove();
-                            continue;
-                        }
-                        if (!activeKeys.contains(e.getValue())) {
-                            try { v.setVisibility(View.VISIBLE); } catch (Throwable ignored) { }
-                            it.remove();
-                        }
-                    }
+                    if (Features.get(a, (String) rule[0])) on.add((String[]) rule[1]);
                 }
                 if (on.isEmpty()) return true;
-                View decor = a.getWindow().getDecorView();
-                if (decor != null) walk(decor, on, 0);
+                walk(a.getWindow().getDecorView(), on, 0);
             } catch (Throwable t) {
                 Diag.fail("ui.hider", t);
             }
             return true;
         }
 
-        private void walk(View v, List<Object[]> on, int depth) {
-            if (depth > 80 || v == null || v.getVisibility() == View.GONE) return;
+        private void walk(View v, List<String[]> on, int depth) {
+            if (depth > 80 || v.getVisibility() == View.GONE) return;
             int id = v.getId();
             if (id != View.NO_ID) {
                 String name = null;
                 try { name = v.getResources().getResourceEntryName(id); } catch (Throwable ignored) { }
                 if (name != null) {
-                    for (Object[] rule : on) {
-                        String key = (String) rule[0];
-                        String[] frags = (String[]) rule[1];
+                    for (String[] frags : on) {
                         for (String f : frags) {
                             if (name.contains(f)) {
-                                if (v.getVisibility() != View.GONE) {
-                                    v.setVisibility(View.GONE);
-                                    hiddenByRule.put(v, key);
-                                }
+                                if (v.getVisibility() != View.GONE) v.setVisibility(View.GONE);
                                 if (noted.add(name)) Trace.step("ui.hider", "hid " + name);
                                 return; // this view is gone; no need to walk into it
                             }

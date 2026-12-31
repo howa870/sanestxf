@@ -246,7 +246,6 @@ class CloneGeneral: InstafelPatch() {
                 seenAuthorityPairs.forEach { (oldAuth, newAuth) ->
                     providerDatas.add(ProviderData(oldAuth, newAuth))
                 }
-                providerDatas.sortByDescending { it.oldAuthority.length }
 
                 updateRefManifest(manifest)
                 Log.info("All authorities (${providerDatas.size}) of providers are changed in manifest")
@@ -293,9 +292,6 @@ class CloneGeneral: InstafelPatch() {
                     addAll(ResourceParser.getElementsFromResFile(manifest, "uses-permission-sdk-23"))
                 }
 
-                // Only exclude system/vendor permissions (e.g. android.permission.*, com.google.android.*,
-                // com.android.*) from the renaming loop below — NEVER remove them from the XML DOM,
-                // or Android strips INTERNET / ACCESS_NETWORK_STATE / WAKE_LOCK and crashes at launch.
                 permissions.removeIf { perm ->
                     val permName = perm.getAttribute(TN_ANDROID_NAME)
                     (0 until blacklistedPermissions.length()).any { i ->
@@ -332,40 +328,6 @@ class CloneGeneral: InstafelPatch() {
                                 }
                             }
                         }
-                    }
-                }
-
-                // Deduplicate <permission>, <uses-permission>, and <uses-permission-sdk-23> elements
-                // so renaming com.instagram.android -> com.safsata.app never creates colliding entries.
-                val seenPermDefs = mutableSetOf<String>()
-                val dupPermDefs = mutableListOf<Element>()
-                ResourceParser.getElementsFromResFile(manifest, "permission").forEach { el ->
-                    val name = el.getAttribute(TN_ANDROID_NAME)
-                    if (name.isNotEmpty() && !seenPermDefs.add(name)) {
-                        dupPermDefs.add(el)
-                    }
-                }
-                dupPermDefs.forEach { dup ->
-                    val name = dup.getAttribute(TN_ANDROID_NAME)
-                    dup.parentNode?.removeChild(dup)
-                    Log.info("Removed duplicate <permission> declaration: $name")
-                }
-
-                for (usesTag in listOf("uses-permission", "uses-permission-sdk-23")) {
-                    val seenUses = mutableSetOf<String>()
-                    val dupUses = mutableListOf<Element>()
-                    ResourceParser.getElementsFromResFile(manifest, usesTag).forEach { el ->
-                        val name = el.getAttribute(TN_ANDROID_NAME)
-                        val maxSdk = el.getAttribute("android:maxSdkVersion")
-                        val key = "$name|$maxSdk"
-                        if (name.isNotEmpty() && !seenUses.add(key)) {
-                            dupUses.add(el)
-                        }
-                    }
-                    dupUses.forEach { dup ->
-                        val name = dup.getAttribute(TN_ANDROID_NAME)
-                        dup.parentNode?.removeChild(dup)
-                        Log.info("Removed duplicate <$usesTag>: $name")
                     }
                 }
 

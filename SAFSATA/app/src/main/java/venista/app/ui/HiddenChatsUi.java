@@ -68,29 +68,21 @@ public final class HiddenChatsUi {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
-                if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return;
                 if (a.getClass().getName().startsWith("venista.")) return;
                 if (TRACKERS.containsKey(a)) return;
-                View decor = a.getWindow().getDecorView();
-                if (decor == null) return;
-                ViewTreeObserver vto = decor.getViewTreeObserver();
-                if (vto == null || !vto.isAlive()) return;
                 Tracker t = new Tracker(a);
                 TRACKERS.put(a, t);
-                vto.addOnPreDrawListener(t);
+                a.getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(t);
             }
             @Override public void onActivityDestroyed(Activity a) {
                 Tracker t = TRACKERS.remove(a);
                 if (t != null) {
                     t.cancelPendingSearch();
                     try {
-                        if (a != null && a.getWindow() != null && a.getWindow().getDecorView() != null) {
-                            ViewTreeObserver vto = a.getWindow().getDecorView().getViewTreeObserver();
-                            if (vto != null && vto.isAlive()) vto.removeOnPreDrawListener(t);
-                        }
+                        a.getWindow().getDecorView().getViewTreeObserver().removeOnPreDrawListener(t);
                     } catch (Throwable ignored) { }
                 }
-                if (a != null && a.getClass().getName().endsWith("ModalActivity")) revealed = null;
+                if (a.getClass().getName().endsWith("ModalActivity")) revealed = null;
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
@@ -104,24 +96,9 @@ public final class HiddenChatsUi {
 
     /** The name of the chat row at this height in the chat list or search, or "". */
 
-    private static final java.util.regex.Pattern NOISE_LABEL = java.util.regex.Pattern.compile(
-            "(?i)^(\\d+\\+?|\\d{1,2}:\\d{2}(\\s?[ap]m)?|\\d+[smhdwy]|\\d+\\s?(د|س|ي|ث|أ)|now|الآن"
-                    + "|pinned|مثبت|مثبّت|active(\\s+now)?|online|نشط(\\s+الآن)?|متصل(\\s+الآن)?"
-                    + "|draft|مسودة|unread|غير مقروء|muted?|مكتوم|seen|تمت المشاهدة|delivered|تم التسليم"
-                    + "|typing\\.{0,3}|يكتب\\.{0,3}|يكتب الآن|new|جديد|you:?|أنت:?)$");
-
-    private static boolean isNoiseLabel(String raw) {
-        if (raw == null) return true;
-        String s = raw.trim();
-        if (s.length() < 2) return true;
-        return NOISE_LABEL.matcher(s).matches();
-    }
-
     public static String nameAt(Activity a, int y) {
-        if (a == null || y <= 0 || a.getWindow() == null) return "";
         y += ComposeCollapser.touchShift; // the list is drawn with parts taken out: map back to the real row
         View decor = a.getWindow().getDecorView();
-        if (decor == null) return "";
         for (View host : hosts(a, decor)) {
             List<ComposeNodes.Node> nodes = ComposeNodes.read(host);
             for (ComposeNodes.Node row : rows(host, nodes)) {
@@ -129,8 +106,6 @@ public final class HiddenChatsUi {
                 ComposeNodes.Node title = null;
                 for (ComposeNodes.Node n : nodes) {
                     if (n.text.isEmpty() || !row.bounds.contains(n.bounds) || n == row) continue;
-                    String candidate = n.text.trim();
-                    if (isNoiseLabel(candidate)) continue;
                     if (title == null || n.bounds.top < title.bounds.top) title = n;
                 }
                 return title != null ? title.text.trim() : "";
@@ -141,9 +116,7 @@ public final class HiddenChatsUi {
 
     /** True while a chat list or inbox search is on screen (so "Hide chat" belongs in the menu). */
     public static boolean inChatList(Activity a) {
-        if (a == null || a.getWindow() == null) return false;
-        View decor = a.getWindow().getDecorView();
-        return decor != null && !hosts(a, decor).isEmpty();
+        return !hosts(a, a.getWindow().getDecorView()).isEmpty();
     }
 
     public static void hideFromMenu(Activity a, String name) {
@@ -288,45 +261,12 @@ public final class HiddenChatsUi {
         return b.height() >= 48 * d && b.height() <= 140 * d;
     }
 
-    private static String matchNodeList(List<ComposeNodes.Node> nodes) {
-        if (nodes == null || nodes.isEmpty()) return null;
+    private static String rowText(ComposeNodes.Node row, List<ComposeNodes.Node> nodes) {
+        StringBuilder sb = new StringBuilder(row.desc).append('\n').append(row.text);
         for (ComposeNodes.Node n : nodes) {
-            if (!n.text.isEmpty()) {
-                String exact = HiddenChats.matchExact(n.text);
-                if (exact != null) return exact;
-            }
+            if (n != row && row.bounds.contains(n.bounds)) sb.append('\n').append(n.text).append(' ').append(n.desc);
         }
-        for (ComposeNodes.Node n : nodes) {
-            if (!n.desc.isEmpty()) {
-                String hit = HiddenChats.match(n.desc);
-                if (hit != null) return hit;
-            }
-        }
-        return null;
-    }
-
-    private static String matchRow(ComposeNodes.Node row, List<ComposeNodes.Node> nodes) {
-        if (row != null && !row.text.isEmpty()) {
-            String exact = HiddenChats.matchExact(row.text);
-            if (exact != null) return exact;
-        }
-        for (ComposeNodes.Node n : nodes) {
-            if (n != row && row.bounds.contains(n.bounds) && !n.text.isEmpty()) {
-                String exact = HiddenChats.matchExact(n.text);
-                if (exact != null) return exact;
-            }
-        }
-        if (row != null && !row.desc.isEmpty()) {
-            String hit = HiddenChats.match(row.desc);
-            if (hit != null) return hit;
-        }
-        for (ComposeNodes.Node n : nodes) {
-            if (n != row && row.bounds.contains(n.bounds) && !n.desc.isEmpty()) {
-                String hit = HiddenChats.match(n.desc);
-                if (hit != null) return hit;
-            }
-        }
-        return null;
+        return sb.toString();
     }
 
     // ---- covering hidden rows --------------------------------------------------------------------
@@ -371,7 +311,6 @@ public final class HiddenChatsUi {
         }
 
         @Override public boolean onPreDraw() {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             try {
                 watchSearch();
                 java.util.Set<String> cached = HiddenChats.namesIfLoaded();
@@ -383,30 +322,22 @@ public final class HiddenChatsUi {
                     clear();
                     return true;
                 }
-                int ver = HiddenChats.namesVersion();
-                boolean versionChanged = ver != lastNamesVersion;
-                if (versionChanged) {
-                    lastNamesVersion = ver;
-                    lastScan = 0;
-                }
                 View decor = a.getWindow().getDecorView();
-                if (decor == null) return true;
                 long now = SystemClock.uptimeMillis();
                 // read the list before anything is drawn, every frame while that is cheap: a hidden
                 // chat coming into view (opening the inbox, scrolling, a refresh) is cut out in the
                 // very frame it first shows, never one frame later (that frame was the "flicker")
-                boolean lost = versionChanged;
+                boolean lost = false;
                 if (layer != null) layer.getLocationOnScreen(origin);
-                if (!lost) {
-                    for (Cover c : covers) {
-                        boolean same = c.inList ? HiddenChats.match(ComposeNodes.wordsOf(c.host, c.id)) != null : true;
-                        if (!same || !c.host.isShown() || !ComposeNodes.boundsOf(c.host, c.id, r) || !fits(c.host, r)) { lost = true; break; }
-                    }
+                for (Cover c : covers) {
+                    boolean same = c.inList ? HiddenChats.match(ComposeNodes.wordsOf(c.host, c.id)) != null : true;
+                    if (!same || !c.host.isShown() || !ComposeNodes.boundsOf(c.host, c.id, r) || !fits(c.host, r)) { lost = true; break; }
                 }
+                boolean folds = false;
                 if (lost || now - lastScan > (scanCost < 6 ? 0 : 120)) {
                     long t0 = SystemClock.uptimeMillis();
                     lastScan = t0;
-                    scan(decor);
+                    folds = scan(decor);
                     scanCost = SystemClock.uptimeMillis() - t0;
                     if (scanCost > slowest) { slowest = scanCost; Trace.step("hidden.scan", "slowest list read so far: " + scanCost + " ms"); }
                 }
@@ -420,6 +351,9 @@ public final class HiddenChatsUi {
                     }
                 }
                 collapse();
+                // a row was just folded: this frame would still show it at full height, so it is
+                // skipped and drawn again once the list has laid itself out without it
+                if (folds && skipped++ < 3) return false;
                 skipped = 0;
             } catch (Throwable t) {
                 Diag.fail("hidden.error", t);
@@ -429,7 +363,6 @@ public final class HiddenChatsUi {
 
         private long scanCost, slowest;
         private int skipped;
-        private int lastNamesVersion = -1;
 
         private final Rect hostRect = new Rect();
 
@@ -479,25 +412,15 @@ public final class HiddenChatsUi {
             v.setTranslationX(at.left - origin[0]);
             v.setTranslationY(at.top - origin[1]);
             ViewGroup.LayoutParams lp = v.getLayoutParams();
-            if (lp != null && (lp.width != at.width() || lp.height != at.height())) {
+            if (lp.width != at.width() || lp.height != at.height()) {
                 lp.width = at.width();
                 lp.height = at.height();
                 v.setLayoutParams(lp);
             }
         }
 
-        /** Metadata for a folded RecyclerView row so unhiding always restores it even if semantics empty out. */
-        private static final class FoldedRow {
-            final int[] old;
-            final String chatNameNorm;
-            FoldedRow(int[] old, String chatNameNorm) {
-                this.old = old;
-                this.chatNameNorm = chatNameNorm;
-            }
-        }
-
-        /** Rows folded to no height, with the normalized hidden chat name that caused the fold. */
-        private final java.util.WeakHashMap<View, FoldedRow> folded = new java.util.WeakHashMap<>();
+        /** Rows folded to no height, with the hidden name they showed. */
+        private final java.util.WeakHashMap<View, int[]> folded = new java.util.WeakHashMap<>();
 
         /** The view a RecyclerView holds for this row, when every row is its own ComposeView. */
         private View recyclerRow(View host) {
@@ -509,107 +432,60 @@ public final class HiddenChatsUi {
             return null;
         }
 
-        private boolean stillHiddenNorm(java.util.Set<String> cachedNames, String normName) {
-            if (cachedNames == null || cachedNames.isEmpty() || normName == null || normName.isEmpty()) return false;
-            String revNorm = HiddenChats.norm(revealed);
-            if (!revNorm.isEmpty() && revNorm.equals(normName)) return false;
-            for (String n : cachedNames) {
-                if (HiddenChats.norm(n).equals(normName)) return true;
-            }
-            return false;
-        }
-
         /**
          * Rows that are their own RecyclerView item are folded to no height, like Instagram never
-         * listed them: no gap and nothing to cover. A row whose chat was unhidden (or revealed) is
-         * immediately restored even if Compose emptied its accessibility nodes while folded.
+         * listed them: no gap and nothing to cover. A recycled row that now shows another chat is
+         * given its height back, read from the row's semantics even while it is folded.
          */
         private boolean foldRows(List<View> hosts) {
             boolean changed = false;
-            java.util.Set<String> cachedNames = HiddenChats.namesIfLoaded();
-            if (cachedNames == null || cachedNames.isEmpty()) {
-                for (View r : new ArrayList<>(folded.keySet())) { unfold(r); changed = true; }
-                return changed;
-            }
-            // First unfold any row whose recorded chat is no longer hidden or is currently revealed.
-            for (java.util.Map.Entry<View, FoldedRow> e : new ArrayList<>(folded.entrySet())) {
-                if (!stillHiddenNorm(cachedNames, e.getValue().chatNameNorm)) {
-                    unfold(e.getKey());
-                    changed = true;
-                }
-            }
-            String revNorm = HiddenChats.norm(revealed);
             for (View host : hosts) {
                 View row = recyclerRow(host);
                 if (row == null) continue;
                 List<ComposeNodes.Node> nodes = ComposeNodes.readAny(host);
-                String who = nodes.isEmpty() ? null : matchNodeList(nodes);
-                String whoNorm = who == null ? "" : HiddenChats.norm(who);
-                if (!whoNorm.isEmpty() && !revNorm.isEmpty() && whoNorm.equals(revNorm)) {
-                    who = null;
-                    whoNorm = "";
-                }
-                FoldedRow existing = folded.get(row);
-                if (who != null && existing == null) {
-                    fold(row, whoNorm);
-                    changed = true;
-                } else if (who != null && existing != null && !whoNorm.equals(existing.chatNameNorm)) {
-                    folded.put(row, new FoldedRow(existing.old, whoNorm));
-                } else if (who == null && existing != null && !nodes.isEmpty()) {
-                    unfold(row);
-                    changed = true;
-                }
+                StringBuilder all = new StringBuilder();
+                for (ComposeNodes.Node n : nodes) all.append(n.text).append('\n').append(n.desc).append('\n');
+                String who = nodes.isEmpty() ? null : HiddenChats.match(all.toString());
+                if (who != null && revealed != null && who.equalsIgnoreCase(revealed)) who = null;
+                boolean isFolded = folded.containsKey(row);
+                if (who != null && !isFolded) { fold(row); changed = true; }
+                else if (who == null && isFolded && !nodes.isEmpty()) { unfold(row); changed = true; }
+            }
+            // rows whose chat was unhidden
+            java.util.Set<String> cachedNames = HiddenChats.namesIfLoaded();
+            if (cachedNames == null || cachedNames.isEmpty()) {
+                for (View r : new ArrayList<>(folded.keySet())) { unfold(r); changed = true; }
             }
             return changed;
         }
 
-        private void fold(View row, String chatNameNorm) {
-            if (row == null) return;
+        private void fold(View row) {
             ViewGroup.LayoutParams lp = row.getLayoutParams();
             if (lp == null) return;
             int[] old = {lp.height, 0, 0};
             if (lp instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
                 old[1] = m.topMargin; old[2] = m.bottomMargin;
+                m.topMargin = 0; m.bottomMargin = 0;
             }
-            folded.put(row, new FoldedRow(old, chatNameNorm));
+            folded.put(row, old);
             row.setAlpha(0f); // gone in this very frame, before the list lays out again
-            row.post(() -> {
-                try {
-                    if (!folded.containsKey(row) || !row.isAttachedToWindow()) return;
-                    ViewGroup.LayoutParams cur = row.getLayoutParams();
-                    if (cur == null) return;
-                    if (cur instanceof ViewGroup.MarginLayoutParams) {
-                        ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) cur;
-                        m.topMargin = 0; m.bottomMargin = 0;
-                    }
-                    cur.height = 0;
-                    row.setLayoutParams(cur);
-                } catch (Throwable ignored) { }
-            });
+            lp.height = 0;
+            row.setLayoutParams(lp);
             Diag.note("hidden.fold", "folded rows: " + folded.size());
         }
 
         private void unfold(View row) {
-            FoldedRow fr = folded.remove(row);
-            if (row == null) return;
+            int[] old = folded.remove(row);
             row.setAlpha(1f);
-            if (row.getVisibility() != View.VISIBLE) row.setVisibility(View.VISIBLE);
-            if (fr == null) return;
-            row.post(() -> {
-                try {
-                    if (folded.containsKey(row) || !row.isAttachedToWindow()) return;
-                    ViewGroup.LayoutParams cur = row.getLayoutParams();
-                    if (cur == null) return;
-                    cur.height = fr.old[0];
-                    if (cur instanceof ViewGroup.MarginLayoutParams) {
-                        ((ViewGroup.MarginLayoutParams) cur).topMargin = fr.old[1];
-                        ((ViewGroup.MarginLayoutParams) cur).bottomMargin = fr.old[2];
-                    }
-                    row.setLayoutParams(cur);
-                    row.requestLayout();
-                } catch (Throwable ignored) { }
-            });
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            if (old == null || lp == null) return;
+            lp.height = old[0];
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) lp).topMargin = old[1];
+                ((ViewGroup.MarginLayoutParams) lp).bottomMargin = old[2];
+            }
+            row.setLayoutParams(lp);
         }
 
         /** Returns true when a row was folded or unfolded (the list must lay out again). */
@@ -617,15 +493,13 @@ public final class HiddenChatsUi {
             List<View> hosts = hosts(a, decor);
             boolean folds = foldRows(hosts);
             List<Cover> want = new ArrayList<>();
-            String revNorm = HiddenChats.norm(revealed);
             for (View host : hosts) {
                 if (recyclerRow(host) != null) continue; // folded instead of covered
                 List<ComposeNodes.Node> nodes = ComposeNodes.read(host);
                 for (ComposeNodes.Node row : rows(host, nodes)) {
-                    String who = matchRow(row, nodes);
+                    String who = HiddenChats.match(rowText(row, nodes));
                     if (who == null) continue;
-                    String whoNorm = HiddenChats.norm(who);
-                    if (!revNorm.isEmpty() && HiddenChats.isHidden(revealed) && whoNorm.equals(revNorm)) continue;
+                    if (revealed != null && HiddenChats.isHidden(revealed) && who.equalsIgnoreCase(revealed)) continue;
                     want.add(new Cover(host, row.id, null));
                 }
             }
@@ -667,7 +541,6 @@ public final class HiddenChatsUi {
         }
 
         private void ensureLayer(View decor) {
-            if (!(decor instanceof ViewGroup)) return;
             if (layer != null && layer.getParent() == decor) return;
             layer = new FrameLayout(a);
             layer.setClickable(false);
@@ -687,11 +560,8 @@ public final class HiddenChatsUi {
          * and read-only verification so normal searches never freeze or trigger lockouts.
          */
         private void watchSearch() {
-            if (a == null || a.getWindow() == null) return;
-            View decor = a.getWindow().getDecorView();
-            if (decor == null) return;
             int sid = id(a, "search_bar_real_field");
-            View v = sid == 0 ? null : decor.findViewById(sid);
+            View v = sid == 0 ? null : a.getWindow().getDecorView().findViewById(sid);
             if (!(v instanceof EditText) || WATCHED.containsKey(v)) return;
             final EditText field = (EditText) v;
             WATCHED.put(field, Boolean.TRUE);
@@ -739,10 +609,6 @@ public final class HiddenChatsUi {
     /** Lets one hidden chat show while it is opened from the hidden chats page. */
     public static void reveal(String name) {
         revealed = name;
-    }
-
-    public static void clearReveal() {
-        revealed = null;
     }
 
     /** Opens the hidden chats page, prompting for initial code setup on first activation. */
@@ -855,10 +721,6 @@ public final class HiddenChatsUi {
             }
             return;
         }
-        if (Build.VERSION.SDK_INT < 28) {
-            promptCode(a, ok);
-            return;
-        }
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 BiometricManager bm = a.getSystemService(BiometricManager.class);
@@ -878,12 +740,10 @@ public final class HiddenChatsUi {
             }
             b.build().authenticate(new CancellationSignal(), a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                    if (a.isFinishing() || a.isDestroyed()) return;
                     ok.run();
                 }
 
                 @Override public void onAuthenticationError(int code, CharSequence msg) {
-                    if (a.isFinishing() || a.isDestroyed()) return;
                     if (code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                             || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
                         return;

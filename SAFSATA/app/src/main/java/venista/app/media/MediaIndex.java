@@ -94,8 +94,6 @@ public final class MediaIndex {
                 v.manifest = manifest;
                 v.sound = soundOf(manifest);
                 v.full = fullOf(media);
-                try { v.owner = BulkDownload.ownerOf(media); } catch (Throwable ignored) { }
-                try { v.takenAt = BulkDownload.takenAt(media, System.currentTimeMillis() / 1000L); } catch (Throwable ignored) { }
                 Matcher m = BASE_URL.matcher(manifest);
                 while (m.find()) {
                     String f = StoryMentions.fileOf(m.group(1).replace("&amp;", "&"));
@@ -114,28 +112,7 @@ public final class MediaIndex {
     }
 
     public static final class Video {
-        public String manifest, sound, full, owner;
-        public long takenAt;
-    }
-
-    public static String ownerForStream(String url) {
-        if (url == null) return null;
-        try {
-            Video v = forStream(url);
-            return v == null ? null : v.owner;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    public static long takenAtForStream(String url) {
-        if (url == null) return 0L;
-        try {
-            Video v = forStream(url);
-            return v == null ? 0L : v.takenAt;
-        } catch (Throwable ignored) {
-            return 0L;
-        }
+        public String manifest, sound, full;
     }
 
     /** What Instagram knows about the video this DASH stream belongs to, or null. */

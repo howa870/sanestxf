@@ -39,37 +39,19 @@ public final class BadgePainter {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
-                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
-                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor == null || decor.getTag(0x7f0f1f0e) != null) return;
-                ViewTreeObserver vto = decor.getViewTreeObserver();
-                if (vto == null || !vto.isAlive()) return;
+                if (decor.getTag(0x7f0f1f0e) != null) return;
                 Painter p = new Painter(a);
                 decor.setTag(0x7f0f1f0e, p);
-                vto.addOnPreDrawListener(p);
+                decor.getViewTreeObserver().addOnPreDrawListener(p);
             }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) {
-                try {
-                    if (a == null || a.getWindow() == null) return;
-                    View decor = a.getWindow().getDecorView();
-                    if (decor == null) return;
-                    Object tag = decor.getTag(0x7f0f1f0e);
-                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
-                        ViewTreeObserver vto = decor.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
-                        }
-                        decor.setTag(0x7f0f1f0e, null);
-                    }
-                } catch (Throwable ignored) { }
-            }
+            @Override public void onActivityDestroyed(Activity a) { }
         });
     }
 
@@ -91,7 +73,6 @@ public final class BadgePainter {
         Painter(Activity a) { this.a = a; }
 
         @Override public boolean onPreDraw() {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             try {
                 if (!Features.localBadge()) { clear(); return true; }
                 long now = SystemClock.uptimeMillis();
@@ -107,9 +88,7 @@ public final class BadgePainter {
         }
 
         private void scan() {
-            if (a.getWindow() == null) return;
             View decor = a.getWindow().getDecorView();
-            if (decor == null) return;
             List<View> compose = new ArrayList<>();
             walk(decor, compose, 0);
             // names written by Compose
@@ -118,7 +97,7 @@ public final class BadgePainter {
             for (View host : compose) {
                 if (SystemClock.uptimeMillis() - t0 > 10) break; // keep frames smooth
                 for (ComposeNodes.Node n : ComposeNodes.read(host)) {
-                    String t = n.text == null ? "" : n.text.trim();
+                    String t = n.text.trim();
                     if (t.isEmpty() || t.length() > 30 || !LocalBadge.shows(t)) continue;
                     Pin p = new Pin();
                     p.host = host;
@@ -128,7 +107,6 @@ public final class BadgePainter {
                 }
             }
             ensureLayer(decor);
-            if (layer == null) return;
             // reuse the marks
             for (int i = 0; i < found.size(); i++) {
                 Pin p = found.get(i);
@@ -151,14 +129,13 @@ public final class BadgePainter {
             layer.getLocationOnScreen(origin);
             boolean rtlText;
             for (Pin p : pins) {
-                if (p.host == null || p.mark == null) continue;
                 if (!p.host.isShown() || !ComposeNodes.boundsOf(p.host, p.node, r) || r.height() <= 0) {
                     p.mark.setVisibility(View.GONE);
                     continue;
                 }
                 int size = Math.max(Math.round(r.height() * 0.62f), 12);
                 ViewGroup.LayoutParams lp = p.mark.getLayoutParams();
-                if (lp != null && lp.width != size) { lp.width = size; lp.height = size; p.mark.setLayoutParams(lp); }
+                if (lp.width != size) { lp.width = size; lp.height = size; p.mark.setLayoutParams(lp); }
                 // a user name is written left to right: the badge goes after its right edge
                 rtlText = false;
                 float x = rtlText ? r.left - size - size * 0.25f : r.right + size * 0.25f;
@@ -219,7 +196,6 @@ public final class BadgePainter {
         }
 
         private void ensureLayer(View decor) {
-            if (!(decor instanceof ViewGroup)) return;
             if (layer != null && layer.getParent() == decor) return;
             layer = new FrameLayout(a);
             layer.setTag("ifl_badges");

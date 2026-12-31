@@ -69,7 +69,8 @@ public class CrashManager {
 
             addLogIntoCrashFile(logObject);
         } catch (Exception e) {
-            Log.e("IFL", "Error while creating crashlog object", e);
+            Toast.makeText(ctx, "Error while creating crashlog object", Toast.LENGTH_SHORT).show();
+            e.printStackTrace();
         }
     }
 
@@ -119,7 +120,8 @@ public class CrashManager {
                 iflCrashlogFile.createNewFile();
             }
         } catch (Exception e) {
-            Log.e("IFL", "Error while deleting crashlogs", e);
+            Toast.makeText(ctx, "Error while deleting crashlogs", Toast.LENGTH_SHORT).show();
+            e.printStackTrace();
         }
     }
 
@@ -170,7 +172,8 @@ public class CrashManager {
             osw.close();
             fos.close();
         } catch (Exception e) {
-            Log.e("IFL", "Error while saving crashlog", e);
+            Toast.makeText(ctx, "Error while saving crashlog", Toast.LENGTH_SHORT).show();
+            e.printStackTrace();
         }
     }
 }

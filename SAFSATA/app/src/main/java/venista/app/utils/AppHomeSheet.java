@@ -119,24 +119,20 @@ public class AppHomeSheet {
         textBox.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView title = venista.app.ui.SafsataStyle.text(act,
-                sheetLabel("ifl_d5_01", "القائمة السريعة لـ INSTAVION", "INSTAVION Quick-menu"),
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_01"),
                 18f, mainText, true);
         title.setTypeface(venista.app.ui.SafsataStyle.typeface(true), Typeface.BOLD);
 
+        TextView sub = venista.app.ui.SafsataStyle.text(act,
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_02",
+                        AppEnv.IFL_VERSION, AppEnv.IG_VERSION),
+                12f, subText, false);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2);
+
         textBox.addView(title);
-        String iflVer = AppEnv.IFL_VERSION == null ? "" : AppEnv.IFL_VERSION.trim();
-        String igVer = AppEnv.IG_VERSION == null ? "" : AppEnv.IG_VERSION.trim();
-        boolean validIfl = !iflVer.isEmpty() && !iflVer.contains("_iflver_")
-                && !"NOT_PROD_MODE".equalsIgnoreCase(iflVer);
-        boolean validIg = !igVer.isEmpty() && !igVer.contains("_igver_");
-        if (validIfl) {
-            String line = validIg ? ("v" + iflVer + "  •  Instagram v" + igVer) : ("v" + iflVer);
-            TextView sub = venista.app.ui.SafsataStyle.text(act, line, 12f, subText, false);
-            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            subLp.topMargin = dp(2);
-            textBox.addView(sub, subLp);
-        }
+        textBox.addView(sub, subLp);
         header.addView(icon);
         header.addView(space);
         header.addView(textBox);
@@ -152,18 +148,22 @@ public class AppHomeSheet {
         card.setClipToOutline(true);
 
         card.addView(menuItem(dark, R.drawable.ifl_menu,
-                sheetLabel("ifl_d5_03", "فتح قائمة INSTAVION", "Open INSTAVION Menu"),
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_03"),
                 mainText, p.accent, v -> {
                     dismissSheetDialog();
                     AppInit.startVenista(act);
                 }));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
+        card.addView(menuItem(dark, R.drawable.ifl_metaoverrides,
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_04"),
+                mainText, p.sub, v -> openDeveloperOptions()));
+        card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_community_icon,
-                sheetLabel("ifl_d5_05", "الانضمام لمجتمع INSTAVION", "Join INSTAVION Community"),
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_05"),
                 mainText, p.sub, v -> GeneralFn.openInWebBrowser(act, venista.app.sec.Vt.g(0))));
         card.addView(venista.app.ui.SafsataStyle.divider(act, dark, 14));
         card.addView(menuItem(dark, R.drawable.ifl_sheet_reload,
-                sheetLabel("ifl_d5_06", "إعادة تشغيل Instagram", "Restart Instagram"),
+                LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, "ifl_d5_06"),
                 mainText, p.sub, v -> restartInstagram()));
 
         root.addView(card);
@@ -172,12 +172,6 @@ public class AppHomeSheet {
 
     public void restartInstagram() {
         Intent intent = act.getPackageManager().getLaunchIntentForPackage(act.getPackageName());
-        if (intent == null) {
-            android.widget.Toast.makeText(act,
-                    isArabic() ? "تعذّر إعادة تشغيل التطبيق" : "Could not restart app",
-                    android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -190,32 +184,11 @@ public class AppHomeSheet {
         if (sheetDialog != null && sheetDialog.isShowing()) sheetDialog.dismiss();
     }
 
-    private boolean isArabic() {
-        if (iflLocale != null && "ar".equals(iflLocale.getLanguage())) return true;
-        try {
-            return "ar".equals(Locale.getDefault().getLanguage());
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private String sheetLabel(String key, String arFallback, String enFallback, Object... params) {
-        boolean ar = isArabic();
-        String localized = LocalizedStringGetter.getDialogLocalizedString(act, iflLocale, key, params);
-        if (localized == null || localized.trim().isEmpty()) {
-            return ar ? arFallback : enFallback;
-        }
-        if (ar && isPureAscii(localized)) {
-            return arFallback;
-        }
-        return localized;
-    }
-
-    private static boolean isPureAscii(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            if (s.charAt(i) > 127) return false;
-        }
-        return true;
+    public void openDeveloperOptions() {
+        /*
+            This method should need to be filled by patcher.
+            If you want to inspect it, please see ChangeHomeLongClick patch.
+         */
     }
 
     private View menuItem(boolean dark, int iconRes, String text, int textColor, int iconColor, View.OnClickListener onClickListener) {

@@ -108,11 +108,9 @@ public final class StoryFontBar {
 
     private static View byName(String name) {
         Activity a = activity;
-        if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return null;
-        View decor = a.getWindow().getDecorView();
-        if (decor == null) return null;
+        if (a == null) return null;
         int id = MenuExtras.id(a, name);
-        View v = id == 0 ? null : decor.findViewById(id);
+        View v = id == 0 ? null : a.getWindow().getDecorView().findViewById(id);
         return v != null && v.isShown() && v.getGlobalVisibleRect(visible) ? v : null;
     }
 
@@ -157,8 +155,7 @@ public final class StoryFontBar {
         if (shown && (!editShown || editRef.get() != edit)) {
             editRef = new WeakReference<>(edit);
             watch(edit);
-            Editable ed = edit.getText();
-            StoryFonts.Span[] spans = ed == null ? new StoryFonts.Span[0] : ed.getSpans(0, ed.length(), StoryFonts.Span.class);
+            StoryFonts.Span[] spans = edit.getText().getSpans(0, edit.getText().length(), StoryFonts.Span.class);
             active = spans.length > 0 ? spans[0] : null;
             effect = active == null ? 0 : active.effect;
             markEffect();
@@ -185,10 +182,7 @@ public final class StoryFontBar {
     }
 
     private static void ensureStrip(Activity a) {
-        if (a == null || a.getWindow() == null) return;
-        View rawDecor = a.getWindow().getDecorView();
-        if (!(rawDecor instanceof ViewGroup)) return;
-        ViewGroup decor = (ViewGroup) rawDecor;
+        ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
         if (layer != null && layer.getParent() == decor) return;
         removeLayer();
         layer = new FrameLayout(a);
@@ -338,9 +332,8 @@ public final class StoryFontBar {
 
     private static void clear(EditText edit) {
         active = null;
-        if (edit == null) return;
         Editable t = edit.getText();
-        if (t != null) for (StoryFonts.Span s : t.getSpans(0, t.length(), StoryFonts.Span.class)) t.removeSpan(s);
+        for (StoryFonts.Span s : t.getSpans(0, t.length(), StoryFonts.Span.class)) t.removeSpan(s);
         edit.requestLayout();
         edit.invalidate();
         if (strip != null) strip.setSelected(-1);
@@ -349,7 +342,7 @@ public final class StoryFontBar {
     /** Puts the chosen font over the whole text, and only once. */
     private static void cover(Editable t) {
         StoryFonts.Span want = active;
-        if (want == null || t == null) return;
+        if (want == null) return;
         StoryFonts.Span[] spans = t.getSpans(0, t.length(), StoryFonts.Span.class);
         if (spans.length == 1 && spans[0] == want && t.getSpanStart(want) == 0 && t.getSpanEnd(want) == t.length()) return;
         for (StoryFonts.Span s : spans) t.removeSpan(s);
@@ -407,10 +400,8 @@ public final class StoryFontBar {
                                             && pickerRect.contains((int) e.getRawX(), (int) e.getRawY())) {
                                         // one of Instagram's own fonts was chosen: ours steps aside
                                         MAIN.postDelayed(() -> {
-                                            try {
-                                                EditText edit = editRef.get();
-                                                if (edit != null) clear(edit);
-                                            } catch (Throwable ignored) { }
+                                            EditText edit = editRef.get();
+                                            if (edit != null) clear(edit);
                                         }, 60);
                                     }
                                 } catch (Throwable ignored) { }

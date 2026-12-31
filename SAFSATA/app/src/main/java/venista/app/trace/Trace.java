@@ -306,7 +306,6 @@ public final class Trace {
     private static void touch(Activity activity, MotionEvent e) {
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
-            venista.app.ui.ComposeCollapser.touchShift = 0;
             downX = e.getRawX();
             downY = e.getRawY();
             downAt = e.getEventTime();
@@ -340,16 +339,12 @@ public final class Trace {
     private static String target(Activity activity, float x, float y) {
         List<View> roots = new java.util.ArrayList<>();
         try { if (Build.VERSION.SDK_INT >= 29) roots.addAll(android.view.inspector.WindowInspector.getGlobalWindowViews()); } catch (Throwable ignored) { }
-        if (roots.isEmpty()) {
-            if (activity == null || activity.getWindow() == null) return ": no window";
-            View dv = activity.getWindow().getDecorView();
-            if (dv != null) roots.add(dv);
-        }
+        if (roots.isEmpty()) roots.add(activity.getWindow().getDecorView());
         View hit = null;
         // the top-most window first
         for (int i = roots.size() - 1; i >= 0 && hit == null; i--) {
             View r = roots.get(i);
-            if (r == null || !r.isShown()) continue;
+            if (!r.isShown()) continue;
             hit = deepest(r, (int) x, (int) y, 0);
         }
         if (hit == null) return ": no view";
@@ -423,19 +418,12 @@ public final class Trace {
 
     /** Writes what is typed in the focused field (words only in deep mode, never in password fields). */
     private static void watchTyping(Activity activity) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         View f = activity.getCurrentFocus();
         if (!(f instanceof android.widget.EditText)) {
-            if (activity.getWindow() == null) return;
-            View decor = activity.getWindow().getDecorView();
-            if (decor == null) return;
             // focus moves after the tap: look again a moment later
-            decor.postDelayed(() -> {
-                try {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    View g = activity.getCurrentFocus();
-                    if (g instanceof android.widget.EditText) attachTyping((android.widget.EditText) g);
-                } catch (Throwable ignored) { }
+            activity.getWindow().getDecorView().postDelayed(() -> {
+                View g = activity.getCurrentFocus();
+                if (g instanceof android.widget.EditText) attachTyping((android.widget.EditText) g);
             }, 400);
             return;
         }
@@ -454,16 +442,13 @@ public final class Trace {
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
             public void afterTextChanged(android.text.Editable s) {
                 if (pending[0] != null) e.removeCallbacks(pending[0]);
-                final String snapshot = s == null ? "" : s.toString();
                 pending[0] = () -> {
-                    try {
-                        int type = e.getInputType() & android.text.InputType.TYPE_MASK_VARIATION;
-                        boolean secret = type == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                                || type == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-                                || type == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD;
-                        String what = secret || !deepFast() ? snapshot.length() + " chars" : snapshot.length() + " chars \"" + Screens.cut(snapshot) + "\"";
-                        event("TYPE", name + ": " + what);
-                    } catch (Throwable ignored) { }
+                    int type = e.getInputType() & android.text.InputType.TYPE_MASK_VARIATION;
+                    boolean secret = type == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                            || type == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                            || type == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+                    String what = secret || !deepFast() ? s.length() + " chars" : s.length() + " chars \"" + Screens.cut(s) + "\"";
+                    event("TYPE", name + ": " + what);
                 };
                 e.postDelayed(pending[0], 900);
             }
@@ -475,9 +460,7 @@ public final class Trace {
     private static long downAt;
 
     private static void tap(Activity activity, String kind, float x, float y) {
-        if (activity == null || activity.getWindow() == null) return;
         View root = activity.getWindow().getDecorView();
-        if (root == null) return;
         View hit = deepest(root, (int) x, (int) y, 0);
         if (hit == null) { event(kind, "no view at " + (int) x + "," + (int) y); return; }
         StringBuilder chain = new StringBuilder();

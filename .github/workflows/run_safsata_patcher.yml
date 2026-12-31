@@ -276,24 +276,10 @@ jobs:
           cp "$APK_SRC" "$GITHUB_WORKSPACE/work/safsata_payload.apk"
           echo "INPUT_APK_NAME=$(basename "$APK_SRC")" >> "$GITHUB_ENV"
 
-      - name: Fetch latest SAFSATA-Patcher-Payload (Release or legacy Artifact)
+      - name: Fetch latest SAFSATA-Patcher-Payload artifact
         if: inputs.source_mode == 'latest_payload'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p work/artifact_dl
-          if gh release download "safsata-payload-latest" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "safsata-payload.apk" \
-            --dir work/artifact_dl 2>/dev/null && [[ -s work/artifact_dl/safsata-payload.apk ]]; then
-            echo "Using safsata-payload.apk from GitHub Release 'safsata-payload-latest' (DEX markers will be strictly verified next)."
-            cp work/artifact_dl/safsata-payload.apk work/safsata_payload.apk
-            echo "INPUT_APK_NAME=safsata-payload.apk" >> "$GITHUB_ENV"
-            echo "SOURCE_BUILD_RUN_ID=release:safsata-payload-latest" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          echo "Release 'safsata-payload-latest' not found; falling back to legacy SAFSATA-Patcher-Payload Actions artifact."
           RUN_ID="$(gh run list \
             --repo "$GITHUB_REPOSITORY" \
             --workflow "build_safsata_apk.yml" \
@@ -325,15 +311,16 @@ jobs:
               --jq '.[0].databaseId')"
           fi
           if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
-            echo "No successful build_safsata_apk.yml run or release found in $GITHUB_REPOSITORY. Use source_mode=build_repo instead."
+            echo "No successful build_safsata_apk.yml run found in $GITHUB_REPOSITORY. Use source_mode=build_repo instead."
             exit 1
           fi
           echo "Using SAFSATA-Patcher-Payload from build_safsata_apk.yml run #$RUN_ID (DEX markers will be strictly verified next)."
+          mkdir -p work/artifact_dl
           if ! gh run download "$RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name "SAFSATA-Patcher-Payload" \
             --dir work/artifact_dl; then
-            echo "Failed to download SAFSATA-Patcher-Payload from run #$RUN_ID (artifact may have expired). Use source_mode=build_repo instead."
+            echo "Failed to download SAFSATA-Patcher-Payload from run #$RUN_ID (artifact may have expired after 14 days). Use source_mode=build_repo instead."
             exit 1
           fi
           APK_SRC="$(find work/artifact_dl -type f -name "*.apk" | head -n 1)"
@@ -413,9 +400,6 @@ jobs:
               b"Lvenista/app/utils/AdminUser;",
               b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_hidden_chats;",
-              b"Lvenista/app/activity/ifl_a_config_files;",
-              b"Lvenista/app/managers/OverridesManager;",
-              b"installBundledMappingAsync",
               b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
               b"Lvenista/app/ui/HomeButton;",
@@ -430,14 +414,8 @@ jobs:
           ):
               if marker not in dex_bytes:
                   raise SystemExit(f"Stale input APK before csrc: missing required DEX marker {marker!r}")
-          for forbidden in (
-              b"DEFAULT_CODE",
-              b"Lvenista/app/activity/ifl_a_metaconfig;",
-              b"UnlockDeveloperOptions",
-              b"EmployeeMode",
-          ):
-              if forbidden in dex_bytes:
-                  raise SystemExit(f"Stale input APK before csrc: forbidden marker found in DEX: {forbidden!r}")
+          if b"DEFAULT_CODE" in dex_bytes:
+              raise SystemExit("Stale input APK before csrc: forbidden DEFAULT_CODE found in DEX!")
           print(f"Validated APK structure & hardened DEX markers: {apk} ({os.path.getsize(apk)} bytes, {len(dex_names)} .dex)")
           PY
 
@@ -537,9 +515,7 @@ jobs:
                               "app/activity/ifl_a_reel_story.smali",
                               "app/activity/ifl_a_text_shortcuts.smali",
                               "app/activity/ifl_a_hidden_chats.smali",
-                              "app/activity/ifl_a_config_files.smali",
                               "app/activity/ifl_a_menu.smali",
-                              "app/managers/OverridesManager.smali",
                               "app/features/FollowGate.smali",
                               "app/features/TextShortcutsEngine.smali",
                               "app/features/TextShortcutsStore.smali",
@@ -561,8 +537,6 @@ jobs:
                               "app/voice/VoiceBridge.smali",
                           ):
                               markers.append({"name": req_smali, "found": req_smali in name_set})
-                          stale_removed = [n for n in name_set if "ifl_a_metaconfig" in n.lower() or "unlockdeveloper" in n.lower() or "employeemode" in n.lower()]
-                          markers.append({"name": "noStaleDevOrMetaconfigSmali", "found": len(stale_removed) == 0})
                           if "app/ui/InstagramChromeLayout.smali" in name_set:
                               chrome_bytes = z.read("app/ui/InstagramChromeLayout.smali")
                               markers.append({"name": "InstagramChromeLayout.SBadgeDrawable", "found": b"SBadgeDrawable" in chrome_bytes})
@@ -699,46 +673,27 @@ jobs:
           print(json.dumps(manifest, indent=2))
           PY
 
-      - name: Publish csrc outputs & payload APK to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          assets=(
+      - name: Upload csrc outputs (ZIPs & manifest)
+        uses: actions/upload-artifact@v7
+        with:
+          name: safsata-csrc-outputs
+          path: |
             work/out/ifl_sources.zip
             work/out/ifl_resources.zip
             work/out/ifl_data.xml
             work/out/safsata_csrc_bundle.zip
             work/out/manifest.json
             work/out/patcher.log
-            work/safsata_payload.apk
-          )
-          for f in "${assets[@]}"; do
-            if [[ ! -s "$f" ]]; then
-              echo "ERROR: Missing expected csrc output file: $f"
-              exit 1
-            fi
-          done
-          TAG="safsata-csrc-latest"
-          NOTES="Latest SAFSATA csrc outputs & payload APK from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7})."
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "SAFSATA csrc Outputs (Latest)" \
-              --notes "$NOTES" \
-              --prerelease
-          else
-            gh release edit "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$NOTES" \
-              --prerelease >/dev/null
-          fi
-          gh release upload "$TAG" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
-          echo "### Published csrc Release Outputs" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload input APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: safsata-payload-apk
+          path: work/safsata_payload.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Clean up temporary staging release
         if: always() && inputs.source_mode == 'staging_release' && inputs.staging_tag != ''

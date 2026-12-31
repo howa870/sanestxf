@@ -40,9 +40,6 @@ public final class VisitLog {
     private long queryChanged, queryId = -1, queryAt;
     private String lastSearch;
     private long lastSearchAt;
-    // last reel author logged
-    private String lastReelAuthor;
-    private long lastReelAt;
 
     private VisitLog() {}
 
@@ -52,43 +49,25 @@ public final class VisitLog {
         I.app = a;
         a.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity act) {
-                if (act == null || act.isFinishing() || act.isDestroyed()) return;
                 if (!act.getClass().getName().startsWith("com.instagram")) return;
-                if (act.getWindow() == null) return;
                 View decor = act.getWindow().getDecorView();
-                if (decor == null || decor.getTag(0x7f0f1f0b) != null) return;
-                ViewTreeObserver vto = decor.getViewTreeObserver();
-                if (vto == null || !vto.isAlive()) return;
+                if (decor.getTag(0x7f0f1f0b) != null) return;
                 Watcher w = new Watcher(act);
                 decor.setTag(0x7f0f1f0b, w);
-                vto.addOnPreDrawListener(w);
+                decor.getViewTreeObserver().addOnPreDrawListener(w);
             }
             @Override public void onActivityPaused(Activity act) { }
             @Override public void onActivityCreated(Activity act, Bundle b) { }
             @Override public void onActivityStarted(Activity act) { }
             @Override public void onActivityStopped(Activity act) { }
             @Override public void onActivitySaveInstanceState(Activity act, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity act) {
-                try {
-                    if (act == null || act.getWindow() == null) return;
-                    View decor = act.getWindow().getDecorView();
-                    if (decor == null) return;
-                    Object tag = decor.getTag(0x7f0f1f0b);
-                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
-                        ViewTreeObserver vto = decor.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
-                        }
-                        decor.setTag(0x7f0f1f0b, null);
-                    }
-                } catch (Throwable ignored) { }
-            }
+            @Override public void onActivityDestroyed(Activity act) { }
         });
     }
 
     private static final class Watcher implements ViewTreeObserver.OnPreDrawListener {
         final Activity a;
-        final int bar, title, search, reelAuthor;
+        final int bar, title, search;
         long last;
 
         Watcher(Activity a) {
@@ -96,22 +75,17 @@ public final class VisitLog {
             bar = id(a, "profile_action_bar");
             title = id(a, "action_bar_title");
             search = id(a, "action_bar_search_edit_text");
-            reelAuthor = id(a, "clips_author_username");
         }
 
         @Override public boolean onPreDraw() {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 400) return true;
             last = now;
-            if (!venista.app.features.FeatureVisibility.ARCHIVE_ENABLED) return true;
             try {
                 if (!venista.app.features.Features.get(a, venista.app.features.Features.VISIT_LOG)) return true;
                 View decor = a.getWindow().getDecorView();
-                if (decor == null) return true;
                 I.searchTick(decor, search);
                 I.profileTick(a, decor, bar, title);
-                I.reelTick(decor, reelAuthor);
             } catch (Throwable t) {
                 Diag.fail("visits", t);
             }
@@ -123,8 +97,7 @@ public final class VisitLog {
 
     private void searchTick(View decor, int searchId) {
         View v = searchId == 0 ? null : decor.findViewById(searchId);
-        CharSequence rawQ = v instanceof EditText && v.isShown() ? ((EditText) v).getText() : null;
-        String q = rawQ == null ? "" : rawQ.toString().trim();
+        String q = v instanceof EditText && v.isShown() ? ((EditText) v).getText().toString().trim() : "";
         long now = System.currentTimeMillis();
         if (!q.equals(query)) {
             query = q;
@@ -159,10 +132,7 @@ public final class VisitLog {
         String user = null;
         if (bar != null && bar.isShown()) {
             View t = titleId == 0 ? null : bar.findViewById(titleId);
-            if (t instanceof TextView) {
-                CharSequence rawTitle = ((TextView) t).getText();
-                user = rawTitle == null ? null : rawTitle.toString().trim();
-            }
+            if (t instanceof TextView) user = ((TextView) t).getText().toString().trim();
             if (user != null && !user.matches("[A-Za-z0-9._]{1,30}")) user = null;
         }
         long now = System.currentTimeMillis();
@@ -199,31 +169,6 @@ public final class VisitLog {
         openUser = null;
         openId = -1;
         openInfo = null;
-    }
-
-    // ---- reels ----------------------------------------------------------------------------------
-
-    private void reelTick(View decor, int authorId) {
-        if (authorId == 0 || decor == null) return;
-        View v = decor.findViewById(authorId);
-        if (!(v instanceof TextView) || !v.isShown()) return;
-        CharSequence rawAuthor = ((TextView) v).getText();
-        if (rawAuthor == null) return;
-        String user = rawAuthor.toString().trim();
-        if (user.startsWith("@")) user = user.substring(1);
-        if (!user.matches("[A-Za-z0-9._]{1,30}")) return;
-        long now = System.currentTimeMillis();
-        if (user.equalsIgnoreCase(lastReelAuthor) && now - lastReelAt < 15_000L) return;
-        lastReelAuthor = user;
-        lastReelAt = now;
-        Archive.Visit rv = new Archive.Visit();
-        rv.at = now;
-        rv.left = now;
-        rv.kind = "reel";
-        rv.username = user;
-        rv.source = "Reels viewer";
-        Archive.get(app).addVisit(rv);
-        Trace.step("visits.reel", "reel seen: @" + user);
     }
 
     /** Everything the profile header shows, by Instagram's own view names. */

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -84,10 +84,8 @@ jobs:
               b"Lvenista/app/utils/AdminUser;",
               b"Lvenista/app/api/requests/admin/AdminLogin;",
               b"Lvenista/app/activity/ifl_a_menu;",
-              b"Lvenista/app/activity/ifl_a_config_files;",
               b"Lvenista/app/activity/ifl_a_follow_gate;",
               b"Lvenista/app/activity/ifl_a_hidden_chats;",
-              b"Lvenista/app/managers/OverridesManager;",
               b"Lvenista/app/voice/VoiceBridge;",
               b"Lvenista/app/ui/MenuView;",
               b"Lvenista/app/ui/InstagramChromeLayout;",
@@ -100,55 +98,21 @@ jobs:
               b"loginSecure",
               b"IflHiddenRetry",
               b"verifyOrDie",
-              b"installBundledMappingAsync",
           ]:
               if marker not in dex_bytes:
                   raise SystemExit(f"Missing required class/method marker in DEX: {marker!r}")
-          for forbidden in (
-              b"DEFAULT_CODE",
-              b"Lvenista/app/activity/ifl_a_metaconfig;",
-              b"UnlockDeveloperOptions",
-              b"EmployeeMode",
-          ):
-              if forbidden in dex_bytes:
-                  raise SystemExit(f"Forbidden marker found in compiled DEX: {forbidden!r}")
-          print("All required Patcher, config-files & hardened security guard markers verified in DEX.")
+          if b"DEFAULT_CODE" in dex_bytes:
+              raise SystemExit("Forbidden DEFAULT_CODE marker found in compiled DEX!")
+          print("All required Patcher & hardened security guard markers verified in DEX.")
           PY
 
           sha256sum "$apk"
 
-      - name: Publish SAFSATA Patcher Payload to GitHub Release
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          apk="$(ls -1t .output/ifl-app-*-debug.apk | head -n 1)"
-          test -s "$apk"
-          stage="$(mktemp -d)"
-          cp "$apk" "$stage/safsata-payload.apk"
-          sha256sum "$stage/safsata-payload.apk" > "$stage/safsata-payload.apk.sha256"
-          TAG="safsata-payload-latest"
-          NOTES="Latest verified SAFSATA patcher payload APK from run #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7}). Source APK: $(basename "$apk")."
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "SAFSATA Patcher Payload (Latest)" \
-              --notes "$NOTES" \
-              --prerelease
-          else
-            gh release edit "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$NOTES" \
-              --prerelease >/dev/null
-          fi
-          gh release upload "$TAG" \
-            "$stage/safsata-payload.apk" \
-            "$stage/safsata-payload.apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
-          rm -rf "$stage"
-          echo "### Published Release Asset" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- File: \`safsata-payload.apk\` (source: \`$(basename "$apk")\`)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload SAFSATA Patcher Payload
+        uses: actions/upload-artifact@v7
+        with:
+          name: SAFSATA-Patcher-Payload
+          path: SAFSATA/.output/ifl-app-*-debug.apk
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

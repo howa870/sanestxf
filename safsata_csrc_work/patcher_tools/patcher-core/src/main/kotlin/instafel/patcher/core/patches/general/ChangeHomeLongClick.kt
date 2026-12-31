@@ -8,6 +8,7 @@
 
 package instafel.patcher.core.patches.general
 
+import instafel.patcher.core.source.SmaliParser
 import instafel.patcher.core.utils.Env
 import instafel.patcher.core.utils.SearchUtils
 import instafel.patcher.core.utils.Utils
@@ -29,6 +30,12 @@ class ChangeHomeLongClick : InstafelPatch() {
 
     lateinit var homeLongClickClass: File
     lateinit var activityVariableName: String
+    lateinit var fNavigatorClassName: String
+    lateinit var fNavigatorCreatorMethodName: String
+    lateinit var fNavigatorTransitionMethodName: String
+
+    var fNavigatorConstructorParams = ""
+    var fNavigatorSessionType = ""
 
     override fun initializeTasks() = mutableListOf(
 
@@ -180,13 +187,6 @@ class ChangeHomeLongClick : InstafelPatch() {
 
                         iget-object v0, p0, LX/$activityVariableName;->$mainActivityVariable:Lcom/instagram/mainactivity/InstagramMainActivity;
 
-                        if-nez v0, :cond_has_activity
-
-                        const/4 v0, 0x0
-
-                        return v0
-
-                        :cond_has_activity
                         iget-object v1, p0, LX/$activityVariableName;->$userSessionVariable:Lcom/instagram/common/session/UserSession;
 
                         invoke-static {v0, v1}, Lvenista/app/utils/DevHolder;->set(Lcom/instagram/mainactivity/InstagramMainActivity;Lcom/instagram/common/session/UserSession;)V
@@ -249,6 +249,247 @@ class ChangeHomeLongClick : InstafelPatch() {
 
                 success("DevHolder class successfully created.")
             }
+        },
+
+        @PInfos.TaskInfo(
+            "Find correct class name and method names of FragmentNavigator class"
+        )
+        object : InstafelTask() {
+            override fun execute() {
+                val refClass = smaliUtils
+                    .getSmaliFilesByName(
+                        "/com/instagram/profile/fragment/UserDetailFragment.smali"
+                    )
+                    .firstOrNull()
+
+                if (refClass == null) {
+                    failure("UserDetailFragment.smali not found.")
+                    exitProcess(-1)
+                }
+
+                val content =
+                    smaliUtils.getSmaliFileContent(refClass.absolutePath)
+
+                val navigatorCall = smaliUtils.getContainLines(
+                    content,
+                    "invoke-virtual",
+                    "(Landroidx/fragment/app/Fragment;)V"
+                )
+
+                if (navigatorCall.isEmpty()) {
+                    failure("FragmentNavigator call not found.")
+                    exitProcess(-1)
+                }
+
+                val matchLine = navigatorCall[0]
+
+                val creator = SmaliParser.parseInstruction(
+                    content[matchLine.num].trim(),
+                    matchLine.num
+                )
+
+                fNavigatorClassName =
+                    creator.className
+                        .removePrefix("LX/")
+                        .removeSuffix(";")
+
+                fNavigatorCreatorMethodName =
+                    creator.methodName
+
+                val transitionIndex = matchLine.num + 2
+
+                if (transitionIndex >= content.size) {
+                    failure("FragmentNavigator transition call not found.")
+                    exitProcess(-1)
+                }
+
+                val transition = SmaliParser.parseInstruction(
+                    content[transitionIndex].trim(),
+                    transitionIndex
+                )
+
+                fNavigatorTransitionMethodName =
+                    transition.methodName
+
+                val initNeedle =
+                    "LX/$fNavigatorClassName;-><init>("
+
+                for (
+                    index in
+                    (matchLine.num - 1) downTo maxOf(0, matchLine.num - 15)
+                ) {
+                    val line = content[index].trim()
+
+                    if (
+                        line.contains("invoke-direct") &&
+                        line.contains(initNeedle)
+                    ) {
+                        val start = line.indexOf("<init>(") + 7
+                        val end = line.lastIndexOf(")")
+
+                        if (start > 6 && end > start) {
+                            fNavigatorConstructorParams =
+                                line.substring(start, end)
+                        }
+
+                        break
+                    }
+                }
+
+                if (fNavigatorConstructorParams.isEmpty()) {
+                    val navigatorFiles = smaliUtils.getSmaliFilesByName(
+                        "/X/$fNavigatorClassName.smali"
+                    )
+
+                    if (navigatorFiles.isNotEmpty()) {
+                        val navigatorContent =
+                            smaliUtils.getSmaliFileContent(
+                                navigatorFiles[0].absolutePath
+                            )
+
+                        for (line in navigatorContent) {
+                            val trimmed = line.trim()
+
+                            if (
+                                trimmed.startsWith(
+                                    ".method public constructor <init>("
+                                ) &&
+                                !trimmed.contains("<init>()V")
+                            ) {
+                                val start = trimmed.indexOf("<init>(") + 7
+                                val end = trimmed.lastIndexOf(")")
+
+                                if (start > 6 && end > start) {
+                                    fNavigatorConstructorParams =
+                                        trimmed.substring(start, end)
+                                }
+
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if (fNavigatorConstructorParams.isEmpty()) {
+                    failure(
+                        "FragmentNavigator constructor parameters not found."
+                    )
+                    exitProcess(-1)
+                }
+
+                val constructorTypes =
+                    tokenizeDescriptor(fNavigatorConstructorParams)
+
+                if (constructorTypes.size != 2) {
+                    failure(
+                        "Unsupported FragmentNavigator constructor."
+                    )
+                    exitProcess(-1)
+                }
+
+                if (
+                    constructorTypes[0] !=
+                    "Landroidx/fragment/app/FragmentActivity;"
+                ) {
+                    failure(
+                        "FragmentNavigator does not use FragmentActivity as first parameter."
+                    )
+                    exitProcess(-1)
+                }
+
+                fNavigatorSessionType = constructorTypes[1]
+
+                success(
+                    "FragmentNavigator information found successfully."
+                )
+            }
+        },
+
+        @PInfos.TaskInfo("Update openDeveloperOptions method")
+        object : InstafelTask() {
+            override fun execute() {
+                if (
+                    fNavigatorClassName.isEmpty() ||
+                    fNavigatorConstructorParams.isEmpty() ||
+                    fNavigatorSessionType.isEmpty()
+                ) {
+                    failure(
+                        "Required FragmentNavigator information is missing."
+                    )
+                    exitProcess(-1)
+                }
+
+                val sheetClass = smaliUtils
+                    .getSmaliFilesByName(
+                        "/venista/app/utils/AppHomeSheet.smali"
+                    )
+                    .firstOrNull()
+
+                if (sheetClass == null) {
+                    failure("AppHomeSheet.smali not found.")
+                    exitProcess(-1)
+                }
+
+                val newMethod = """
+                    .method public openDeveloperOptions()V
+                        .registers 7
+
+                        invoke-static {}, Lvenista/app/utils/DevHolder;->getActivity()Lcom/instagram/mainactivity/InstagramMainActivity;
+
+                        move-result-object v0
+
+                        invoke-static {}, Lvenista/app/utils/DevHolder;->getSession()Lcom/instagram/common/session/UserSession;
+
+                        move-result-object v1
+
+                        check-cast v0, Landroidx/fragment/app/FragmentActivity;
+
+                        check-cast v1, $fNavigatorSessionType
+
+                        new-instance v2, Lcom/instagram/debug/quickexperiment/QuickExperimentCategoriesFragment;
+
+                        invoke-direct {v2}, Lcom/instagram/debug/quickexperiment/QuickExperimentCategoriesFragment;-><init>()V
+
+                        new-instance v3, LX/$fNavigatorClassName;
+
+                        invoke-direct {v3, v0, v1}, LX/$fNavigatorClassName;-><init>($fNavigatorConstructorParams)V
+
+                        invoke-virtual {v3, v2}, LX/$fNavigatorClassName;->$fNavigatorCreatorMethodName(Landroidx/fragment/app/Fragment;)V
+
+                        invoke-virtual {v3}, LX/$fNavigatorClassName;->$fNavigatorTransitionMethodName()V
+
+                        invoke-virtual {p0}, Lvenista/app/utils/AppHomeSheet;->dismissSheetDialog()V
+
+                        return-void
+                    .end method
+                """.trimIndent()
+
+                val content =
+                    smaliUtils
+                        .getSmaliFileContent(sheetClass.absolutePath)
+                        .toMutableList()
+
+                val updatedContent = smaliUtils
+                    .removeMethodContent(
+                        content,
+                        "openDeveloperOptions",
+                        "()V"
+                    )
+                    .toMutableList()
+
+                updatedContent.addAll(
+                    newMethod.split("\n")
+                )
+
+                smaliUtils.writeContentIntoFile(
+                    sheetClass.absolutePath,
+                    updatedContent
+                )
+
+                success(
+                    "openDeveloperOptions method successfully updated."
+                )
+            }
         }
     )
 
@@ -289,5 +530,68 @@ class ChangeHomeLongClick : InstafelPatch() {
         } catch (e: Exception) {
             -1
         }
+    }
+
+    private fun tokenizeDescriptor(
+        descriptor: String
+    ): List<String> {
+        val result = mutableListOf<String>()
+        var index = 0
+
+        while (index < descriptor.length) {
+            when (descriptor[index]) {
+                'L' -> {
+                    val end = descriptor.indexOf(';', index)
+                    if (end == -1) break
+
+                    result.add(
+                        descriptor.substring(index, end + 1)
+                    )
+
+                    index = end + 1
+                }
+
+                '[' -> {
+                    val start = index
+
+                    while (
+                        index < descriptor.length &&
+                        descriptor[index] == '['
+                    ) {
+                        index++
+                    }
+
+                    if (
+                        index < descriptor.length &&
+                        descriptor[index] == 'L'
+                    ) {
+                        val end =
+                            descriptor.indexOf(';', index)
+
+                        if (end == -1) break
+
+                        result.add(
+                            descriptor.substring(start, end + 1)
+                        )
+
+                        index = end + 1
+                    } else {
+                        result.add(
+                            descriptor.substring(start, index + 1)
+                        )
+                        index++
+                    }
+                }
+
+                else -> {
+                    result.add(
+                        descriptor[index].toString()
+                    )
+                    index++
+                }
+            }
+        }
+
+        return result
     }
 }

@@ -38,37 +38,19 @@ public final class VerifiedMark {
         installed = true;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
-                if (a == null || a.isFinishing() || a.isDestroyed()) return;
                 if (!a.getClass().getName().startsWith("com.instagram")) return;
-                if (a.getWindow() == null) return;
                 View decor = a.getWindow().getDecorView();
-                if (decor == null || decor.getTag(0x7f0f1f04) != null) return;
-                ViewTreeObserver vto = decor.getViewTreeObserver();
-                if (vto == null || !vto.isAlive()) return;
+                if (decor.getTag(0x7f0f1f04) != null) return;
                 Watcher w = new Watcher(a);
                 decor.setTag(0x7f0f1f04, w);
-                vto.addOnPreDrawListener(w);
+                decor.getViewTreeObserver().addOnPreDrawListener(w);
             }
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityStarted(Activity a) { }
             @Override public void onActivityPaused(Activity a) { }
             @Override public void onActivityStopped(Activity a) { }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-            @Override public void onActivityDestroyed(Activity a) {
-                try {
-                    if (a == null || a.getWindow() == null) return;
-                    View decor = a.getWindow().getDecorView();
-                    if (decor == null) return;
-                    Object tag = decor.getTag(0x7f0f1f04);
-                    if (tag instanceof ViewTreeObserver.OnPreDrawListener) {
-                        ViewTreeObserver vto = decor.getViewTreeObserver();
-                        if (vto != null && vto.isAlive()) {
-                            vto.removeOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) tag);
-                        }
-                        decor.setTag(0x7f0f1f04, null);
-                    }
-                } catch (Throwable ignored) { }
-            }
+            @Override public void onActivityDestroyed(Activity a) { }
         });
     }
 
@@ -115,7 +97,6 @@ public final class VerifiedMark {
                 if (follow != null) follow.setVisibility(View.GONE);
                 return;
             }
-            if (!(decor instanceof ViewGroup)) return;
             ViewGroup root = (ViewGroup) decor;
             if (follow == null || follow.getParent() == null) {
                 follow = new TextView(a);
@@ -153,13 +134,11 @@ public final class VerifiedMark {
         }
 
         @Override public boolean onPreDraw() {
-            if (a == null || a.isFinishing() || a.isDestroyed() || a.getWindow() == null) return true;
             long now = SystemClock.uptimeMillis();
             if (now - last < 250 || title == 0) return true;
             last = now;
             try {
                 View decor = a.getWindow().getDecorView();
-                if (decor == null) return true;
                 longNotes(decor);
                 View t = decor.findViewById(title);
                 if (!(t instanceof TextView) || !t.isShown()) {
@@ -167,9 +146,7 @@ public final class VerifiedMark {
                     return true;
                 }
                 TextView tv = (TextView) t;
-                CharSequence rawText = tv.getText();
-                if (rawText == null) return true;
-                String name = rawText.toString();
+                String name = tv.getText().toString();
                 boolean want = LocalBadge.shows(name);
                 if (want) {
                     // Instagram's own badge view can come up empty (its picture is never drawn): it is
@@ -235,9 +212,7 @@ public final class VerifiedMark {
 
     /** Instagram's own badge view next to this title, while it is shown; null when there is none. */
     private static View ownBadge(TextView title) {
-        Object parent = title.getParent();
-        if (!(parent instanceof View)) return null;
-        View p = (View) parent;
+        View p = (View) title.getParent();
         for (int up = 0; up < 3 && p instanceof ViewGroup; up++, p = p.getParent() instanceof View ? (View) p.getParent() : null) {
             View v = ownBadgeIn((ViewGroup) p, 0);
             if (v != null) return v;

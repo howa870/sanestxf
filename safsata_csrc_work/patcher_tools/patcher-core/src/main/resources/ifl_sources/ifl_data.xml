@@ -17,10 +17,7 @@
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_text_shortcuts" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_hidden_chats" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_archive" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_config_files" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_mc_browser" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_experiment_editor" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
-            <activity android:exported="false" android:name="venista.app.activity.ifl_a_dev_tools" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+            <activity android:exported="false" android:name="venista.app.activity.ifl_a_metaconfig" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_usage" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_ota"/>
             <activity android:exported="false" android:name="venista.app.activity.ifl_a_language"/>
@@ -29,6 +26,13 @@
             <activity android:exported="false" android:launchMode="singleTask" android:name="venista.app.activity.update.ifl_a_update" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
             <activity android:exported="false" android:name="venista.app.activity.about.ifl_a_build_info"/>
             <activity android:exported="false" android:name="venista.app.activity.about.ifl_a_patches_info"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.comparator.ifl_a_devmode_backup_comparator"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.comparator.ifl_a_devmode_backup_comparator_menu"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.backup.ifl_a_export_backup"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.ifl_a_devmode"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.ifl_a_devmode_import"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.analyzer.ifl_a_devmode_backup_analyzer"/>
+            <activity android:exported="false" android:name="venista.app.activity.devmode.analyzer.ifl_a_devmode_backup_analyzer_menu"/>
             <activity android:exported="false" android:name="venista.app.activity.crash_manager.ifl_a_crash_viewer"/>
             <activity android:exported="false" android:name="venista.app.activity.crash_manager.ifl_a_crash_reports"/>
             <activity android:exported="false" android:name="venista.app.activity.library.ifl_a_library_menu"/>
@@ -419,8 +423,11 @@
             <public name="ifl_tile_join_community" type="id"/>
             <public name="ifl_tile_lang_device" type="id"/>
             <public name="ifl_tile_menu_about" type="id"/>
+            <public name="ifl_tile_menu_adminmenu" type="id"/>
             <public name="ifl_tile_menu_crashlogs" type="id"/>
+            <public name="ifl_tile_menu_devopt" type="id"/>
             <public name="ifl_tile_menu_lang" type="id"/>
+            <public name="ifl_tile_menu_library" type="id"/>
             <public name="ifl_tile_menu_misc" type="id"/>
             <public name="ifl_tile_menu_ota" type="id"/>
             <public name="ifl_tile_menu_sections" type="id"/>
@@ -467,6 +474,13 @@
             <public name="ifl_at_build_info" type="layout"/>
             <public name="ifl_at_crash_reports" type="layout"/>
             <public name="ifl_at_crash_viewer" type="layout"/>
+            <public name="ifl_at_devmode" type="layout"/>
+            <public name="ifl_at_devmode_backup_analyzer" type="layout"/>
+            <public name="ifl_at_devmode_backup_analyzer_menu" type="layout"/>
+            <public name="ifl_at_devmode_backup_comparator" type="layout"/>
+            <public name="ifl_at_devmode_backup_comparator_menu" type="layout"/>
+            <public name="ifl_at_devmode_import" type="layout"/>
+            <public name="ifl_at_export_backup" type="layout"/>
             <public name="ifl_at_language" type="layout"/>
             <public name="ifl_at_library_backup" type="layout"/>
             <public name="ifl_at_library_backup_info" type="layout"/>
@@ -1321,8 +1335,11 @@
             <item name="ifl_tile_join_community" type="id"/>
             <item name="ifl_tile_lang_device" type="id"/>
             <item name="ifl_tile_menu_about" type="id"/>
+            <item name="ifl_tile_menu_adminmenu" type="id"/>
             <item name="ifl_tile_menu_crashlogs" type="id"/>
+            <item name="ifl_tile_menu_devopt" type="id"/>
             <item name="ifl_tile_menu_lang" type="id"/>
+            <item name="ifl_tile_menu_library" type="id"/>
             <item name="ifl_tile_menu_misc" type="id"/>
             <item name="ifl_tile_menu_ota" type="id"/>
             <item name="ifl_tile_menu_sections" type="id"/>
